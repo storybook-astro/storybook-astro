@@ -341,9 +341,10 @@ export const experimental_docgenProvider = async (
  * the `csf-tools` helpers it uses landed in Storybook 10.6 and this file loads
  * on every version in our peer range.
  *
- * Storybook 10.6 chains providers as functions. Storybook 11 chains objects
- * that carry the function as `extract` (storybookjs/storybook#37205, #420), so
- * this hands back whichever shape it was given.
+ * Storybook 10.6, and Storybook 11 before 11.0.0-rc.2, chain providers as
+ * functions. From 11.0.0-rc.2 they're objects that carry the function as
+ * `extract` (storybookjs/storybook#37205, #420). This checks the shape it was
+ * given rather than the Storybook version, and hands back the same shape.
  */
 // eslint-disable-next-line camelcase -- the preset key Storybook core reads.
 export const experimental_storyDocsProvider = async (
@@ -366,7 +367,9 @@ export const experimental_storyDocsProvider = async (
     }
 
     // Merged over the rest of the chain, as `@storybook/react` merges its own.
-    return ours ? { ...(await extractNext(input)), ...ours } : extractNext(input);
+    // Our snippets each import their component, so another provider's `import`
+    // (which core prints above every snippet) is dropped.
+    return ours ? { ...(await extractNext(input)), ...ours, import: undefined } : extractNext(input);
   };
 
   return typeof next === 'function' ? extract : { ...next, extract };
@@ -374,7 +377,7 @@ export const experimental_storyDocsProvider = async (
 
 type ExtractStoryDocs = (input: StoryDocsProviderInput) => Promise<StoryDocsPayload | undefined>;
 
-/** Storybook 10.6's provider is the function; Storybook 11's is an object holding it. */
+/** Before Storybook 11.0.0-rc.2 the provider is the function; from rc.2 it's an object holding it. */
 type StoryDocsProviderOnAnyVersion = ExtractStoryDocs | { extract: ExtractStoryDocs, printHole?: string };
 
 /**
