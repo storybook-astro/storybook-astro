@@ -57,13 +57,22 @@ jobs:
           VERSION=$(node -p "require('./packages/@storybook-astro/renderer/package.json').version")
           # Extract pre-release label (e.g. "beta" from "0.1.0-beta.14", "next" from "0.1.0-next.1")
           PRERELEASE=$(node -e "const v='$VERSION',m=v.match(/-([a-zA-Z]+)[.\d]/);process.stdout.write(m?m[1]:'')")
-          # Promote to latest only for beta and stable releases; test/preview labels (next, alpha, canary, rc, test) stay on their own dist-tag
-          if [ -z "$PRERELEASE" ] || [ "$PRERELEASE" = "beta" ]; then
-            echo "dist_tag=beta" >> "$GITHUB_OUTPUT"
-            echo "promote_latest=true" >> "$GITHUB_OUTPUT"
-          else
+          # The version `latest` points to now. If npm can't be reached, this
+          # step fails before anything is published.
+          LATEST=$(npm view @storybook-astro/renderer dist-tags.latest)
+          if [ -n "$PRERELEASE" ] && [ "$PRERELEASE" != "beta" ]; then
+            # Test and preview labels (next, alpha, canary, rc, test) stay on their own dist-tag
             echo "dist_tag=$PRERELEASE" >> "$GITHUB_OUTPUT"
             echo "promote_latest=false" >> "$GITHUB_OUTPUT"
+          elif [ "${VERSION%%.*}" -lt "${LATEST%%.*}" ]; then
+            # An older major's release (a 1.x hotfix once 2.x is out) gets
+            # `latest-<major>` and leaves `latest` alone
+            echo "dist_tag=latest-${VERSION%%.*}" >> "$GITHUB_OUTPUT"
+            echo "promote_latest=false" >> "$GITHUB_OUTPUT"
+          else
+            # Stable and beta releases publish under beta, then move latest
+            echo "dist_tag=beta" >> "$GITHUB_OUTPUT"
+            echo "promote_latest=true" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Publish renderer
