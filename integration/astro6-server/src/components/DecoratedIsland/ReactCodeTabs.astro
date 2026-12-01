@@ -1,0 +1,8 @@
+---
+// CodeTabs.astro imports every framework's version; this app has only
+// React and Preact, so hydrate the React one directly.
+import ReactCodeTabs from '@storybook-astro/components/CodeTabs/react/CodeTabs.jsx';
+---
+<div data-testid="astro-code-tabs">
+  <ReactCodeTabs client:load />
+</div>

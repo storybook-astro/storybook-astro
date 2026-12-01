@@ -79,6 +79,18 @@ jobs:
         env:
           STORYBOOK_DISABLE_TELEMETRY: 1
 
+      # Each builds Storybook and the render app with @astrojs/node, then
+      # tests the standalone server.
+      - name: Browser tests (Astro 7 server)
+        run: yarn workspace @storybook-astro/integration-astro7-server test:browser
+        env:
+          STORYBOOK_DISABLE_TELEMETRY: 1
+
+      - name: Browser tests (Astro 6 server)
+        run: yarn workspace @storybook-astro/integration-astro6-server test:browser
+        env:
+          STORYBOOK_DISABLE_TELEMETRY: 1
+
       - name: Storybook Test addon (Astro 7)
         run: yarn workspace @storybook-astro/integration-astro7 test:storybook
         env:
