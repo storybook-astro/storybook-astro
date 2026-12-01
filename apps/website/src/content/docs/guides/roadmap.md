@@ -11,11 +11,11 @@ This page lists what's planned for Storybook Astro. Each item links to the GitHu
 
 ### Builds through `astro build`
 
-📋 **Planned** · [Issue #423](https://github.com/storybook-astro/storybook-astro/issues/423)
+🚧 **In Progress** · [Issue #423](https://github.com/storybook-astro/storybook-astro/issues/423)
 
 `storybook build` builds Astro stories with a real Astro build of a generated app, one page per story file, in both static and server mode. Astro then handles what Storybook Astro reimplements today: component CSS, `url()` assets, islands, scripts, fonts and images, the way your own site gets them. In server mode the render app deploys with Astro's own adapters (`@astrojs/node`, `@astrojs/vercel` and so on). It's also the base for keeping Controls live for Astro stories in a deployed Storybook, planned for 2.1 ([Issue #156](https://github.com/storybook-astro/storybook-astro/issues/156)).
 
-A spike in December 2026 built and deployed both modes this way on Astro 6 and 7.
+Server mode builds this way now. Static mode is next.
 
 ### Settings from `astro.config`
 
@@ -125,9 +125,9 @@ This table tracks compatibility of Astro's built-in framework features with Stor
 | UI Framework Components | ✅ Supported | Astro components and client-side UI components render together (React, Vue, Svelte, Preact, Solid, Alpine.js) |
 | Client Directives | ✅ Supported | `client:load`, `client:only`, etc. for framework components |
 | Static Builds | ✅ Supported | `storybook build` with build-time pre-rendering of Astro component stories (default mode) |
-| Server Builds | 🚧 In Progress | `renderMode: 'server'` with on-demand rendering via HTTP server. Requires Node.js runtime. |
+| Server Builds | ✅ Supported | `renderMode: 'server'` renders stories on request in an Astro app built with `astro build` and your Astro adapter. See [`server`](/reference/configuration/#server) |
 | `astro:assets` (Image) | ✅ Supported | Components using `<Image>` render correctly. Import image assets as `ImageMetadata` and pass as props. [See Images guide](/guides/images/) |
-| Font Provider API | 🚧 Partial | `<Font>` component renders with provider-resolved URLs (Google, Bunny, Fontsource) in dev and static builds. In server builds, `<Font>` throws `FontFamilyNotFound` (the CSS variables still work). Missing: the `local` provider, preload links, Capsize fallback metrics, font file emission. [See Styling guide](/guides/styling/#astro-font-provider-api) |
+| Font Provider API | 🚧 Partial | `<Font>` component renders with provider-resolved URLs (Google, Bunny, Fontsource) in dev, static and server builds. Missing in dev and static builds: the `local` provider, preload links, Capsize fallback metrics, font file emission. [See Styling guide](/guides/styling/#astro-font-provider-api) |
 | Nested Components (Template) | ✅ Supported | Components using other Astro components in templates render correctly |
 | Nested Components (Props) | ✅ Supported | Pass Astro component factories as props (e.g. `args: { Icon: MyIcon }`). See [Props guide](/writing-stories/props/) |
 | Nested Components (Slots) | ✅ Supported | Pass Astro component factories as slot content (e.g. `slots: { default: ChildComponent }`). See [Slots guide](/writing-stories/slots/) |
@@ -144,7 +144,7 @@ This table tracks compatibility of Astro's built-in framework features with Stor
 | Prefetch | ❌ Not Supported | Automatic page prefetching utilities |
 | Dev Toolbar | ❌ Not Supported | Development toolbar integrations |
 | Markdown/MDX Features | ❌ Not Supported | Advanced markdown processing beyond basic rendering |
-| Adapters | 📋 Planned | 2.0's server mode deploys with Astro's own adapters (Node, Vercel, etc.). See [Issue #423](https://github.com/storybook-astro/storybook-astro/issues/423) |
+| Adapters | ✅ Supported | Server mode deploys with Astro's own adapters (Node, Vercel, etc.). See [`server`](/reference/configuration/#server) |
 
 **Legend**: ✅ Supported | 🚧 Partial/In Progress | 📋 Planned | ❌ Not Supported
 

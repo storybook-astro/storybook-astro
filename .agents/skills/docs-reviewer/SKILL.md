@@ -19,7 +19,7 @@ This skill covers:
 
 ### `docs/`
 - **GETTING_STARTED.md**, **TROUBLESHOOTING.md**, **RELEASING.md**
-- **`docs/specs/`** - Design records for features that have shipped: behavior contracts and the rationale behind them. Source comments cite them by anchor (`docs/specs/decorators.md#server-snapshot`), so renaming a heading breaks those references
+- **`docs/specs/`** - Design records for features that have shipped: behavior contracts and the rationale behind them. Source comments cite them by anchor (`docs/specs/decorators.md#server-render-pages`), so renaming a heading breaks those references
 
 ### Website Docs
 - **`apps/website/src/content/docs/`** - User-facing docs: `getting-started/`, `writing-stories/`, `guides/`, `how-it-works/`, `reference/`

@@ -266,10 +266,6 @@ open an issue so it can be handled by default.
 
 Storybook Astro is currently optimized for development. Production builds (`npm run build`) are still more limited than dev mode.
 
-### `url()` assets in server mode
-
-In a server-mode deployment (`renderMode: 'server'`), an asset that component CSS loads with `url()`, such as `background: url('./bg.png')` in a `<style>` block or a local `@font-face` `src`, returns 404. The same CSS works in dev and static builds. Until this is fixed ([#305](https://github.com/storybook-astro/storybook-astro/issues/305)), put those assets in `public/`, serve it with [`staticDirs`](/guides/styling/#static-assets), and refer to them by their root path (`url('/images/bg.png')`).
-
 ---
 
 ## Getting Help

@@ -1,6 +1,6 @@
 // Verifies every reference to a repo doc resolves — including the ones in source
 // comments, which ordinary markdown link checkers never look at. Source files cite
-// design records by anchor (docs/specs/decorators.md#server-snapshot), so a renamed
+// design records by anchor (docs/specs/decorators.md#server-render-pages), so a renamed
 // heading or a moved file is a silent break until something like this catches it.
 import { execFileSync } from 'node:child_process';
 import { readFileSync, existsSync, statSync } from 'node:fs';
