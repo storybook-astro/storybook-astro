@@ -299,7 +299,7 @@ Branch from the latest stable tag instead of `main`, and publish from the fix br
 
 2.0 drops Astro 5 ([#433](https://github.com/storybook-astro/storybook-astro/issues/433)). The `1.x` branch starts at the 1.19.1 release and takes fixes that Astro 5 users need. It's protected like `develop`: a PR needs one approving review, and only `lukemcd` and `slawekkolodziej` can push to it directly. Fix on `1.x` only what can't wait for those users to move to 2.x.
 
-`1.x` never merges into `develop` or `main`, and they never merge into it. The `Branch Protection` workflow fails a PR to `develop` or `main` that brings in `1.x` commits, and a PR to `1.x` that brings in `develop` commits, whatever the branch is called. A fix that also applies to 2.x goes to `develop` in its own PR. PRs to `1.x` run the build and smoke checks, and `1.x`'s `publish.yml` has the `latest-<major>` rule from [step 7](#7-tag-on-main-and-push) of the standard release.
+`1.x` never merges into `develop` or `main`, and they never merge into it. The `Branch Protection` workflow fails a PR to `develop` or `main` that brings in `1.x` commits, and a PR to `1.x` that brings in `develop` commits, whatever the branch is called. It's a required check on `develop` and `1.x`, so such a PR can't merge there; `main` has no branch protection, so check a PR to `main` yourself. A fix that also applies to 2.x goes to `develop` in its own PR. PRs to `1.x` run the build and smoke checks, and `1.x`'s `publish.yml` has the `latest-<major>` rule from [step 7](#7-tag-on-main-and-push) of the standard release.
 
 ### 1. Branch from `1.x`
 
