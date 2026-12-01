@@ -329,3 +329,16 @@ const config = {
 
 Stories in `.mdx` files are documentation-only and produce no tests, so they are
 reported as skipped.
+
+## Play functions and Controls changes
+
+Play functions run on Astro component stories, in the dev canvas and under the
+Storybook Test addon. One difference from framework components: changing a Control
+after a play function has run re-renders the story from fresh server HTML, which
+discards whatever the play function did to the DOM. A React component keeps that
+state, because React reconciles the existing tree.
+
+Neither re-runs the play function on an args change, which matches Storybook's
+normal behavior. So after you change a Control, the Interactions panel shows a
+result that no longer describes what is on screen. Select the story again to run
+the play function again.
