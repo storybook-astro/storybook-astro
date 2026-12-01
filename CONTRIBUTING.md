@@ -61,8 +61,9 @@ Thank you for your interest in contributing! This project is community-driven an
 | `main` | Stable, deployable branch. All releases are tagged from here. |
 | `develop` | Integration branch for in-progress work. PRs merge here first. |
 | `website` | What Cloudflare deploys to storybook-astro.org. Gets stable releases, published hotfixes and website-only changes |
+| `1.x` | The last 1.x release, for Astro 5 hotfixes now that 2.0 drops Astro 5 |
 | `feature/*` | Feature branches off `develop` (e.g. `feature/vue-slots`) |
-| `fix/*` | Bug fix branches off `develop` (hotfixes branch off `main`) |
+| `fix/*` | Bug fix branches off `develop` (hotfixes branch off `main`, 1.x hotfixes off `1.x`) |
 
 ### Workflow
 
@@ -88,7 +89,7 @@ Thank you for your interest in contributing! This project is community-driven an
 
 ### Releases and hotfixes
 
-Maintainers release by merging `develop` into `main` and `website` and tagging `main`, which publishes to npm. Hotfixes branch from `main`, go to `main` and `develop` by PR, and reach `website` after the patch is published. See [`docs/RELEASING.md`](./docs/RELEASING.md) for both.
+Maintainers release by merging `develop` into `main` and `website` and tagging `main`, which publishes to npm. Hotfixes branch from `main`, go to `main` and `develop` by PR, and reach `website` after the patch is published. Astro 5 fixes go to `1.x` by PR and are tagged there. See [`docs/RELEASING.md`](./docs/RELEASING.md) for all three.
 
 ## Code Conventions
 
