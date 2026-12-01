@@ -1,4 +1,5 @@
 import type { CompatibleString, Options, StorybookConfig as StorybookConfigBase } from 'storybook/internal/types';
+import type { AstroIntegration } from 'astro';
 import type { InlineConfig } from 'vite';
 import type { AstroDocgenOptions } from './docgen/index.ts';
 import type { Integration } from './integrations/index.ts';
@@ -9,10 +10,9 @@ import type { StorybookFontFamily } from './vitePluginAstroFonts.ts';
 type FrameworkName = CompatibleString<'@storybook-astro/framework'>;
 
 export type { AstroDocgenOptions, Integration, SanitizationOptions, StoryRulesOptions, StorybookFontFamily };
-export type RenderMode = 'server' | 'static';
+export type RenderMode = 'static' | 'server';
 
 export type ServerBuildOptions = {
-  serverUrl?: string;
   authToken?: string;
   authHeader?: string;
 };
@@ -44,14 +44,21 @@ type BaseFrameworkOptions = {
   docgen?: false | AstroDocgenOptions;
 };
 
-type ServerFrameworkOptions = BaseFrameworkOptions & {
-  renderMode?: 'server';
+export type ServerFrameworkOptions = BaseFrameworkOptions & {
+  renderMode: 'server';
   storyRules?: StoryRulesOptions;
-  server?: ServerBuildOptions;
+  server: ServerBuildOptions & {
+    /**
+     * The Astro adapter `storybook build` builds the render app with, such as
+     * `node({ mode: 'standalone' })` from `@astrojs/node` or `vercel()` from
+     * `@astrojs/vercel`. Use the adapter version that matches your Astro.
+     */
+    adapter: AstroIntegration;
+  };
 };
 
 type StaticFrameworkOptions = BaseFrameworkOptions & {
-  renderMode: 'static';
+  renderMode?: 'static';
   storyRules?: StoryRulesOptions;
   server?: never;
 };

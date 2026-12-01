@@ -286,6 +286,12 @@ describe('a prop filter cannot cross the worker boundary', () => {
   });
 });
 
+test('a server build without an Astro adapter fails with a clear message', async () => {
+  const options = storybookOptions({ configType: 'PRODUCTION', frameworkOptions: { renderMode: 'server' } });
+
+  await expect(viteFinal!({}, options)).rejects.toThrow('Server builds need an Astro adapter');
+});
+
 describe('the flag name follows the installed Storybook', () => {
   test('Storybook 11 reads features.docgenServer', async () => {
     installed.storybook = '11.0.0-alpha.8';

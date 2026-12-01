@@ -1,0 +1,132 @@
+import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { AstroIntegration } from 'astro';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { forStoryBuild, groupStoriesByFile, storyAstroImportsFile } from './build.ts';
+
+type SetupParams = Parameters<NonNullable<AstroIntegration['hooks']['astro:config:setup']>>[0];
+
+/** Runs an integration's setup hook as Astro would, recording what it asks for. */
+async function runSetup(integration: AstroIntegration) {
+  const injectRoute = vi.fn();
+  const updateConfig = vi.fn();
+
+  await integration.hooks['astro:config:setup']?.({ injectRoute, updateConfig } as unknown as SetupParams);
+
+  return { injectRoute, updateConfig };
+}
+
+describe('forStoryBuild', () => {
+  test("an integration's renderers and config changes still apply, but its routes don't", async () => {
+    const docs: AstroIntegration = {
+      name: 'docs',
+      hooks: {
+        'astro:config:setup': ({ injectRoute, updateConfig, addRenderer }) => {
+          injectRoute({ pattern: '/docs', entrypoint: './docs.astro' });
+          updateConfig({ vite: { define: { DOCS: 'true' } } });
+          addRenderer?.({ name: 'docs-renderer', serverEntrypoint: 'docs/server.js' });
+        }
+      }
+    };
+    const addRenderer = vi.fn();
+    const injectRoute = vi.fn();
+    const updateConfig = vi.fn();
+
+    await forStoryBuild(docs).hooks['astro:config:setup']?.({
+      injectRoute,
+      updateConfig,
+      addRenderer
+    } as unknown as SetupParams);
+
+    expect(injectRoute).not.toHaveBeenCalled();
+    expect(updateConfig).toHaveBeenCalledWith({ vite: { define: { DOCS: 'true' } } });
+    expect(addRenderer).toHaveBeenCalledWith({ name: 'docs-renderer', serverEntrypoint: 'docs/server.js' });
+  });
+
+  test("an integration doesn't post-process Storybook's output", () => {
+    const sitemap: AstroIntegration = {
+      name: 'sitemap',
+      hooks: { 'astro:build:done': vi.fn(), 'astro:config:done': vi.fn() }
+    };
+
+    expect(Object.keys(forStoryBuild(sitemap).hooks)).toEqual(['astro:config:done']);
+  });
+
+  test('integrations an integration adds get the same treatment', async () => {
+    const pagefind: AstroIntegration = {
+      name: 'pagefind',
+      hooks: { 'astro:config:setup': ({ injectRoute }) => injectRoute({ pattern: '/search', entrypoint: './search.astro' }), 'astro:build:done': vi.fn() }
+    };
+    const starlight: AstroIntegration = {
+      name: 'starlight',
+      hooks: { 'astro:config:setup': ({ updateConfig }) => updateConfig({ integrations: [[pagefind], undefined] as never }) }
+    };
+    const { updateConfig } = await runSetup(forStoryBuild(starlight));
+    const [{ integrations }] = updateConfig.mock.calls[0] as [{ integrations: AstroIntegration[] }];
+
+    expect(integrations).toHaveLength(1);
+    expect(Object.keys(integrations[0].hooks)).toEqual(['astro:config:setup']);
+    expect((await runSetup(integrations[0])).injectRoute).not.toHaveBeenCalled();
+  });
+});
+
+describe('groupStoriesByFile', () => {
+  let projectDir: string;
+
+  beforeEach(async () => {
+    projectDir = await realpath(await mkdtemp(join(tmpdir(), 'storybook-astro-groups-')));
+  });
+
+  afterEach(async () => {
+    await rm(projectDir, { recursive: true, force: true });
+  });
+
+  /** A built Storybook: its story index, and the `.astro` components each module reaches. */
+  async function writeBuild(entries: Record<string, unknown>, astroImports: Record<string, string[]>) {
+    const staticDir = join(projectDir, 'storybook-static');
+
+    await mkdir(join(projectDir, 'src'), { recursive: true });
+    await mkdir(join(projectDir, '.storybook'), { recursive: true });
+    await mkdir(staticDir, { recursive: true });
+
+    for (const file of ['src/Card.stories.js', 'src/Card.astro', 'src/Button.stories.jsx', 'src/Wrapper.astro']) {
+      await writeFile(join(projectDir, file), '');
+    }
+
+    await writeFile(join(staticDir, 'index.json'), JSON.stringify({ entries }));
+    await mkdir(join(projectDir, '.astro', 'storybook-server'), { recursive: true });
+    await writeFile(storyAstroImportsFile(projectDir), JSON.stringify(astroImports));
+
+    return { projectDir, resolveFrom: projectDir, configDir: join(projectDir, '.storybook'), staticDir };
+  }
+
+  test('one group per story file, with every Astro component the file and the preview reach', async () => {
+    const options = await writeBuild(
+      {
+        'card--default': { type: 'story', id: 'card--default', importPath: './src/Card.stories.js', componentPath: './src/Card.astro' },
+        'card--wide': { type: 'story', id: 'card--wide', importPath: './src/Card.stories.js', componentPath: './src/Card.astro' },
+        'card--docs': { type: 'docs', id: 'card--docs', importPath: './src/Card.stories.js' }
+      },
+      {
+        [join(projectDir, '.storybook', 'preview.js')]: [join(projectDir, 'src', 'Wrapper.astro')]
+      }
+    );
+
+    expect(await groupStoriesByFile(options)).toEqual([
+      {
+        storyIds: ['card--default', 'card--wide'],
+        components: [join(projectDir, 'src', 'Wrapper.astro'), join(projectDir, 'src', 'Card.astro')]
+      }
+    ]);
+  });
+
+  test('a story file that reaches no Astro component gets no render page', async () => {
+    const options = await writeBuild(
+      { 'button--primary': { type: 'story', id: 'button--primary', importPath: './src/Button.stories.jsx', componentPath: './src/Button.jsx' } },
+      {}
+    );
+
+    expect(await groupStoriesByFile(options)).toEqual([]);
+  });
+});
