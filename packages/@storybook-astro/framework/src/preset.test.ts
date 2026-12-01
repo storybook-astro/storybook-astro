@@ -121,10 +121,11 @@ vi.mock('storybook/internal/common', async (importOriginal) => {
 });
 
 // Lets a test make the story docs builder throw, as an unexpected stories
-// file shape could.
+// file shape could, or document a stories file without reading it from disk.
 const storyDocsBuilder = vi.hoisted(() => ({
   error: undefined as Error | undefined,
-  loadError: undefined as Error | undefined
+  loadError: undefined as Error | undefined,
+  payload: undefined as StoryDocsPayload | undefined
 }));
 
 vi.mock('./docgen/story-docs-payload.ts', async (importOriginal) => {
@@ -141,6 +142,10 @@ vi.mock('./docgen/story-docs-payload.ts', async (importOriginal) => {
       return (...args: Parameters<typeof actual.buildStoryDocsPayload>) => {
         if (storyDocsBuilder.error) {
           throw storyDocsBuilder.error;
+        }
+
+        if (storyDocsBuilder.payload) {
+          return Promise.resolve(storyDocsBuilder.payload);
         }
 
         return actual.buildStoryDocsPayload(...args);
@@ -162,6 +167,7 @@ afterEach(() => {
   mainConfig.features = undefined;
   storybook11.typescriptResolvedTo = undefined;
   storyDocsBuilder.error = undefined;
+  storyDocsBuilder.payload = undefined;
   storyDocsBuilder.loadError = undefined;
 });
 
@@ -521,6 +527,12 @@ describe('the components manifest is on by default on Storybook 11 (issue #214)'
   });
 });
 
+/** The provider's extract function, in either of the shapes Storybook chains. */
+// eslint-disable-next-line camelcase -- the preset key Storybook core reads.
+function extractOf(provider: Awaited<ReturnType<typeof experimental_storyDocsProvider>>) {
+  return typeof provider === 'function' ? provider : provider.extract;
+}
+
 describe('providing story docs for AI agents (issue #354)', () => {
   const reactEntry = {
     type: 'story',
@@ -541,7 +553,8 @@ describe('providing story docs for AI agents (issue #354)', () => {
     const next = vi.fn(async () => theirs);
     const provider = await experimental_storyDocsProvider(next);
 
-    expect(await provider({ entry: reactEntry })).toBe(theirs);
+    expect(typeof provider).toBe('function');
+    expect(await extractOf(provider)({ entry: reactEntry })).toBe(theirs);
     expect(next).toHaveBeenCalledWith({ entry: reactEntry });
   });
 
@@ -557,7 +570,7 @@ describe('providing story docs for AI agents (issue #354)', () => {
     const next = vi.fn(async () => theirs);
     const provider = await experimental_storyDocsProvider(next);
 
-    expect(await provider({ entry: reactEntry })).toBe(theirs);
+    expect(await extractOf(provider)({ entry: reactEntry })).toBe(theirs);
   });
 
   test('passes the request on to the next provider when the story docs module fails to load', async () => {
@@ -572,7 +585,71 @@ describe('providing story docs for AI agents (issue #354)', () => {
     const next = vi.fn(async () => theirs);
     const provider = await experimental_storyDocsProvider(next);
 
-    expect(await provider({ entry: reactEntry })).toBe(theirs);
+    expect(await extractOf(provider)({ entry: reactEntry })).toBe(theirs);
+  });
+});
+
+describe('story docs on Storybook 11, where providers are objects (issue #420)', () => {
+  const reactEntry = {
+    type: 'story',
+    subtype: 'story',
+    id: 'react-widget--default',
+    name: 'Default',
+    title: 'React/Widget',
+    importPath: './src/Widget.stories.jsx'
+  } as IndexEntry;
+
+  const theirs: StoryDocsPayload = {
+    id: 'react-widget',
+    name: 'Widget',
+    path: './src/Widget.stories.jsx',
+    stories: {}
+  };
+
+  test('hands back an object, keeping the next provider\'s printHole', async () => {
+    const next = { extract: vi.fn(async () => theirs), printHole: '/react/print-hole.js' };
+    const provider = await experimental_storyDocsProvider(next);
+
+    expect(typeof provider).toBe('object');
+    expect(provider).toMatchObject({ printHole: '/react/print-hole.js' });
+  });
+
+  test('passes a stories file it does not document to the next provider\'s extract', async () => {
+    const next = { extract: vi.fn(async () => theirs) };
+    const provider = await experimental_storyDocsProvider(next);
+
+    expect(await extractOf(provider)({ entry: reactEntry })).toBe(theirs);
+    expect(next.extract).toHaveBeenCalledWith({ entry: reactEntry });
+  });
+
+  test('documents an Astro stories file over the next provider, without its import', async () => {
+    const ours: StoryDocsPayload = {
+      id: 'components-card',
+      name: 'Card',
+      path: './src/Card.stories.jsx',
+      stories: {
+        'components-card--default': { id: 'components-card--default', name: 'Default', snippet: '<Card title="Hello" />' }
+      }
+    };
+
+    storyDocsBuilder.payload = ours;
+
+    const next = {
+      extract: vi.fn(async () => ({ ...theirs, import: "import { Card } from './Card';" }))
+    };
+    const provider = await experimental_storyDocsProvider(next);
+    const astroEntry = { ...reactEntry, id: 'components-card--default', importPath: './src/Card.stories.jsx' } as IndexEntry;
+
+    expect(await extractOf(provider)({ entry: astroEntry })).toEqual({ ...ours, import: undefined });
+  });
+
+  test('passes the request on when building the story docs throws', async () => {
+    storyDocsBuilder.error = new Error('Unexpected stories file');
+
+    const next = { extract: vi.fn(async () => theirs) };
+    const provider = await experimental_storyDocsProvider(next);
+
+    expect(await extractOf(provider)({ entry: reactEntry })).toBe(theirs);
   });
 });
 
