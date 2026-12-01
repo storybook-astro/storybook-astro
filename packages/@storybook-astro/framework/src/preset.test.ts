@@ -521,6 +521,12 @@ describe('the components manifest is on by default on Storybook 11 (issue #214)'
   });
 });
 
+/** The provider's extract function, in either of the shapes Storybook chains. */
+// eslint-disable-next-line camelcase -- the preset key Storybook core reads.
+function extractOf(provider: Awaited<ReturnType<typeof experimental_storyDocsProvider>>) {
+  return typeof provider === 'function' ? provider : provider.extract;
+}
+
 describe('providing story docs for AI agents (issue #354)', () => {
   const reactEntry = {
     type: 'story',
@@ -541,7 +547,8 @@ describe('providing story docs for AI agents (issue #354)', () => {
     const next = vi.fn(async () => theirs);
     const provider = await experimental_storyDocsProvider(next);
 
-    expect(await provider({ entry: reactEntry })).toBe(theirs);
+    expect(typeof provider).toBe('function');
+    expect(await extractOf(provider)({ entry: reactEntry })).toBe(theirs);
     expect(next).toHaveBeenCalledWith({ entry: reactEntry });
   });
 
@@ -557,7 +564,7 @@ describe('providing story docs for AI agents (issue #354)', () => {
     const next = vi.fn(async () => theirs);
     const provider = await experimental_storyDocsProvider(next);
 
-    expect(await provider({ entry: reactEntry })).toBe(theirs);
+    expect(await extractOf(provider)({ entry: reactEntry })).toBe(theirs);
   });
 
   test('passes the request on to the next provider when the story docs module fails to load', async () => {
@@ -572,7 +579,50 @@ describe('providing story docs for AI agents (issue #354)', () => {
     const next = vi.fn(async () => theirs);
     const provider = await experimental_storyDocsProvider(next);
 
-    expect(await provider({ entry: reactEntry })).toBe(theirs);
+    expect(await extractOf(provider)({ entry: reactEntry })).toBe(theirs);
+  });
+});
+
+describe('story docs on Storybook 11, where providers are objects (issue #420)', () => {
+  const reactEntry = {
+    type: 'story',
+    subtype: 'story',
+    id: 'react-widget--default',
+    name: 'Default',
+    title: 'React/Widget',
+    importPath: './src/Widget.stories.jsx'
+  } as IndexEntry;
+
+  const theirs: StoryDocsPayload = {
+    id: 'react-widget',
+    name: 'Widget',
+    path: './src/Widget.stories.jsx',
+    stories: {}
+  };
+
+  test('hands back an object, keeping the next provider\'s printHole', async () => {
+    const next = { extract: vi.fn(async () => theirs), printHole: '/react/print-hole.js' };
+    const provider = await experimental_storyDocsProvider(next);
+
+    expect(typeof provider).toBe('object');
+    expect(provider).toMatchObject({ printHole: '/react/print-hole.js' });
+  });
+
+  test('passes a stories file it does not document to the next provider\'s extract', async () => {
+    const next = { extract: vi.fn(async () => theirs) };
+    const provider = await experimental_storyDocsProvider(next);
+
+    expect(await extractOf(provider)({ entry: reactEntry })).toBe(theirs);
+    expect(next.extract).toHaveBeenCalledWith({ entry: reactEntry });
+  });
+
+  test('passes the request on when building the story docs throws', async () => {
+    storyDocsBuilder.error = new Error('Unexpected stories file');
+
+    const next = { extract: vi.fn(async () => theirs) };
+    const provider = await experimental_storyDocsProvider(next);
+
+    expect(await extractOf(provider)({ entry: reactEntry })).toBe(theirs);
   });
 });
 

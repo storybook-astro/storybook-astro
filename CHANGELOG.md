@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- On Storybook 11.0.0-rc.2 and later, story docs for AI agents (`docs-show`, `docs-show-story`) no longer fail (#420). Storybook 11 changed `experimental_storyDocsProvider` to pass and expect an object with an `extract` function instead of a function (storybookjs/storybook#37205). The framework now accepts either shape, so Storybook 10.6 keeps working too.
+
 ## [1.19.0] - 2026-11-27
 
 ### Fixed

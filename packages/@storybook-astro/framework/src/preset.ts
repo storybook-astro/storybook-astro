@@ -6,7 +6,7 @@ import type {
   Manifests,
   Options,
   StoryDocsPayload,
-  StoryDocsProvider
+  StoryDocsProviderInput
 } from 'storybook/internal/types';
 import type { StorybookConfigVite, FrameworkOptions } from './types.ts';
 import { vitePluginStorybookAstroMiddleware } from './viteStorybookAstroMiddlewarePlugin.ts';
@@ -340,12 +340,18 @@ export const experimental_docgenProvider = async (
  * flag check of its own. The builder is imported on the first request, since
  * the `csf-tools` helpers it uses landed in Storybook 10.6 and this file loads
  * on every version in our peer range.
+ *
+ * Storybook 10.6 chains providers as functions. Storybook 11 chains objects
+ * that carry the function as `extract` (storybookjs/storybook#37205, #420), so
+ * this hands back whichever shape it was given.
  */
 // eslint-disable-next-line camelcase -- the preset key Storybook core reads.
 export const experimental_storyDocsProvider = async (
-  next: StoryDocsProvider
-): Promise<StoryDocsProvider> => {
-  return async (input) => {
+  next: StoryDocsProviderOnAnyVersion
+): Promise<StoryDocsProviderOnAnyVersion> => {
+  const extractNext = typeof next === 'function' ? next : next.extract;
+
+  const extract: ExtractStoryDocs = async (input) => {
     let ours: StoryDocsPayload | undefined;
 
     try {
@@ -356,13 +362,20 @@ export const experimental_storyDocsProvider = async (
       // A stories file this provider can't handle, or a module that fails to
       // load on this Storybook version, shouldn't fail the request: the rest
       // of the chain may still document it, as `@storybook/vue3` does.
-      return next(input);
+      return extractNext(input);
     }
 
     // Merged over the rest of the chain, as `@storybook/react` merges its own.
-    return ours ? { ...(await next(input)), ...ours } : next(input);
+    return ours ? { ...(await extractNext(input)), ...ours } : extractNext(input);
   };
+
+  return typeof next === 'function' ? extract : { ...next, extract };
 };
+
+type ExtractStoryDocs = (input: StoryDocsProviderInput) => Promise<StoryDocsPayload | undefined>;
+
+/** Storybook 10.6's provider is the function; Storybook 11's is an object holding it. */
+type StoryDocsProviderOnAnyVersion = ExtractStoryDocs | { extract: ExtractStoryDocs, printHole?: string };
 
 /**
  * Declares which engine produced the Docgen Server's payloads. With the
