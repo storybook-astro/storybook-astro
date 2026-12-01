@@ -13,7 +13,7 @@ This page lists what's planned for Storybook Astro. Each item links to the GitHu
 
 📋 **Planned** · [Issue #423](https://github.com/storybook-astro/storybook-astro/issues/423)
 
-`storybook build` builds Astro stories with a real Astro build of a generated app, one page per story file, in both static and server mode. Astro then handles what Storybook Astro reimplements today: component CSS, `url()` assets, islands, scripts, fonts and images, the way your own site gets them. In server mode the render app deploys with Astro's own adapters (`@astrojs/node`, `@astrojs/vercel` and so on), and Controls stay live for Astro stories in the deployed Storybook ([Issue #156](https://github.com/storybook-astro/storybook-astro/issues/156)).
+`storybook build` builds Astro stories with a real Astro build of a generated app, one page per story file, in both static and server mode. Astro then handles what Storybook Astro reimplements today: component CSS, `url()` assets, islands, scripts, fonts and images, the way your own site gets them. In server mode the render app deploys with Astro's own adapters (`@astrojs/node`, `@astrojs/vercel` and so on). It's also the base for keeping Controls live for Astro stories in a deployed Storybook, planned for 2.1 ([Issue #156](https://github.com/storybook-astro/storybook-astro/issues/156)).
 
 A spike in December 2026 built and deployed both modes this way on Astro 6 and 7.
 
@@ -47,7 +47,7 @@ An "Astro" tab in the Storybook panel that shows, for the selected story, the HT
 
 ### Render Performance
 
-[Issue #164](https://github.com/storybook-astro/storybook-astro/issues/164)
+📋 **Planned** · [Issue #164](https://github.com/storybook-astro/storybook-astro/issues/164)
 
 2.0's HTTP render transport adds cancellation. Further work, such as preloading stories during idle time, comes after 2.0. The issue links the design notes.
 
@@ -146,7 +146,7 @@ This table tracks compatibility of Astro's built-in framework features with Stor
 | Markdown/MDX Features | ❌ Not Supported | Advanced markdown processing beyond basic rendering |
 | Adapters | 📋 Planned | 2.0's server mode deploys with Astro's own adapters (Node, Vercel, etc.). See [Issue #423](https://github.com/storybook-astro/storybook-astro/issues/423) |
 
-**Legend**: ✅ Supported | 🚧 Partial/In Progress | 📋 Planned | ❌ Not Supported | 🔮 Future Consideration
+**Legend**: ✅ Supported | 🚧 Partial/In Progress | 📋 Planned | ❌ Not Supported
 
 ### Storybook Features
 
@@ -170,7 +170,7 @@ This table tracks compatibility of Storybook's built-in features when used with 
 | Portable Stories | ✅ Supported | `composeStories`, `composeStory`, `setProjectAnnotations` for testing |
 | Portable Stories Testing (Vitest) | ✅ Supported | Test stories with `@storybook-astro/framework/testing`'s `composeStories`/`renderStory` and Vitest, outside Storybook |
 | Storybook Test Addon (`@storybook/addon-vitest`) | ✅ Supported | Runs stories as Vitest browser tests on Astro 5, 6 and 7. See the [Testing guide](/guides/testing/) |
-| Play Functions | ✅ Supported | Works for both framework and Astro component stories, in the dev canvas and under the Storybook Test addon. One caveat on args changes — see roadmap item above |
+| Play Functions | ✅ Supported | Works for both framework and Astro component stories, in the dev canvas and under the Storybook Test addon. One caveat on Controls changes; see [Play functions and Controls changes](/guides/testing/#play-functions-and-controls-changes) |
 | Interactions Panel | ✅ Supported | Debug play function interactions |
 | Accessibility Addon | ✅ Supported | Automated accessibility testing with a11y addon |
 | Theming | ✅ Supported | Storybook UI theming and customization |
