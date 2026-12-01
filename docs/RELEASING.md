@@ -160,7 +160,7 @@ npm view @storybook-astro/framework dist-tags
 npm view @storybook-astro/renderer dist-tags
 ```
 
-`latest` should point to the new version. If it doesn't, see [If the workflow fails](#if-the-workflow-fails) below.
+`latest` should point to the new version. If it doesn't, see [If the workflow fails](#if-the-workflow-fails) below. A release of an older major than `latest` (a [1.x hotfix](#1x-hotfix-astro-5) once 2.x is out) should instead be on `latest-<major>`, with `latest` unchanged.
 
 ### 9. Sync `develop` with `main` (optional)
 
@@ -299,7 +299,7 @@ Branch from the latest stable tag instead of `main`, and publish from the fix br
 
 2.0 drops Astro 5 ([#433](https://github.com/storybook-astro/storybook-astro/issues/433)). The `1.x` branch starts at the 1.19.1 release and takes fixes that Astro 5 users need. It's protected like `develop`: a PR needs one approving review, and only `lukemcd` and `slawekkolodziej` can push to it directly. Fix on `1.x` only what can't wait for those users to move to 2.x.
 
-`1.x` never merges into `develop` or `main`, and they never merge into it. A fix that also applies to 2.x goes to `develop` in its own PR.
+`1.x` never merges into `develop` or `main`, and they never merge into it; the `Branch Protection` workflow rejects such PRs. A fix that also applies to 2.x goes to `develop` in its own PR. PRs to `1.x` run the build and smoke checks, and `1.x`'s `publish.yml` has the `latest-<major>` rule from [step 7](#7-tag-on-main-and-push) of the standard release.
 
 ### 1. Branch from `1.x`
 
@@ -342,14 +342,14 @@ The tag runs the publish workflow as it is on `1.x`, which tests Astro 5, 6 and 
 
 Check the workflow and dist-tags as in [step 8](#8-verify-the-publish) of the standard release. Which tag the hotfix gets depends on what `latest` is:
 
-- **Until 2.0.0 is on npm**, `latest` is a 1.x version, so the hotfix becomes `latest` like any stable release.
+- **While `latest` is a 1.x version** (until the first 2.x stable or beta publishes), the hotfix becomes `latest` like any stable release.
 - **Once `latest` is 2.x**, the hotfix is published under `latest-1` and `latest` doesn't move. `npm view @storybook-astro/framework dist-tags` shows `latest-1: 1.19.2`. Astro 5 users install it with `npm install @storybook-astro/framework@latest-1`.
 
 ### 7. Changelogs on `develop` and the website
 
 Add the release's entries to `CHANGELOG.md` and the website changelog on `develop` in a changelog-only PR, so the history on `main` lists it.
 
-Until 2.0.0 ships, the site documents 1.x: also merge `1.x` into `website` after the publish (`git checkout website && git pull origin website && git merge --no-ff 1.x && git push origin website`). After that, the site documents 2.x, and the changelog line reaches it with the next 2.x release.
+While `latest` is 1.x, the site documents 1.x: also merge `1.x` into `website` after the publish (`git checkout website && git pull origin website && git merge --no-ff 1.x && git push origin website`). Once 2.x ships to `website`, the site documents 2.x, and the changelog line reaches it with the next 2.x release.
 
 ### 8. Thank the reporter
 
@@ -393,7 +393,7 @@ npm view @storybook-astro/renderer dist-tags
 npm view @storybook-astro/framework dist-tags
 ```
 
-If the `beta` tag is set but `latest` isn't promoted, promote manually:
+If the `beta` tag is set but `latest` isn't promoted, promote manually. For a release of an older major than `latest` (a 1.x hotfix once 2.x is out), use `latest-<major>` (`latest-1`) instead of `latest` here and in the fallback below, and never move `latest` to it:
 
 ```bash
 npm dist-tag add @storybook-astro/renderer@1.0.4 latest
@@ -428,7 +428,7 @@ npm dist-tag add @storybook-astro/framework@1.0.4 latest
 | Feature / fix | `develop` | `develop` → `main` + `website` | Yes | `main` |
 | Canary / preview | `develop` | `main` only (not `website`) | Yes (pre-release label) | `main` |
 | Hotfix | `main` | PRs to `main` + `develop`, then `main` → `website` after publish | Patch only | `main` |
-| 1.x hotfix (Astro 5) | `1.x` | PR to `1.x`; changelog PR to `develop`; `1.x` → `website` only until 2.0.0 ships | Patch only | `1.x` |
+| 1.x hotfix (Astro 5) | `1.x` | PR to `1.x`; changelog PR to `develop`; `1.x` → `website` only while `latest` is 1.x | Patch only | `1.x` |
 | Website-only | `main` | `main` + `website` | No | — |
 
 ### Key commands

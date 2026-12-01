@@ -20,5 +20,12 @@ jobs:
             echo "::error::❌ Cannot merge main into develop. Please reverse the PR direction."
             exit 1
           fi
+
+          # 1.x holds Astro 5 hotfixes; it never merges with the 2.x branches
+          if [[ ("$BASE_BRANCH" == "1.x" && ("$HEAD_BRANCH" == "develop" || "$HEAD_BRANCH" == "main")) ||
+                (("$BASE_BRANCH" == "develop" || "$BASE_BRANCH" == "main") && "$HEAD_BRANCH" == "1.x") ]]; then
+            echo "::error::❌ 1.x doesn't merge with develop or main. Port a fix in its own PR instead."
+            exit 1
+          fi
           
           echo "✅ PR direction is valid"

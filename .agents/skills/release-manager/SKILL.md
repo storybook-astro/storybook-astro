@@ -32,6 +32,7 @@ Both packages always share the same version and are released together. Only pack
 | `1.16.0-next.1` | `next` | No |
 | `1.16.0-alpha.1` | `alpha` | No |
 | `1.16.0-rc.1` | `rc` | No |
+| `1.19.2` (or `1.19.2-beta.1`) once `latest` is 2.x | `latest-1` | No |
 
 A stable version is published under `beta` first, then promoted to `latest`. A stable release of an older major than `latest` (a 1.x hotfix once 2.x is out, e.g. `1.19.2`) goes to `latest-<major>` (`latest-1`) instead and isn't promoted.
 
@@ -40,7 +41,7 @@ A stable version is published under `beta` first, then promoted to `latest`. A s
 - **`main`** — Releases are tagged here. Every release, canary included, merges here to trigger the publish workflow.
 - **`website`** — What Cloudflare deploys to storybook-astro.org. Only stable releases, published hotfixes (merged from `main` after the publish) and website-only changes reach it, so the site matches the `latest` dist-tag. Canaries never touch it.
 - **`develop`** — Integration branch. Features and fixes merge here first. It's protected: a PR needs one approving review, and only `lukemcd` and `slawekkolodziej` can push to it directly (as the release commit does). Anyone else opens a PR.
-- **`1.x`** — The last 1.x release, for Astro 5 hotfixes after 2.0 dropped Astro 5. Protected like `develop`. Never merges into `develop` or `main`, or they into it.
+- **`1.x`** — The last 1.x release, for Astro 5 hotfixes after 2.0 dropped Astro 5. Protected like `develop`. Never merges into `develop` or `main`, or they into it (the `Branch Protection` workflow rejects those PRs). PRs to it run the build and smoke checks.
 - **`feature/*`**, **`fix/*`** — Branched from `develop`. Hotfix `fix/*` branches come from `main`, and 1.x hotfix branches from `1.x`.
 - **`website/*`** — Website-only changes, branched from `main`.
 
@@ -115,10 +116,10 @@ Only tag on `main`: the publish workflow runs on any `v*` tag, whatever branch i
 
 The tag runs `.github/workflows/publish.yml`, which:
 1. Lints and clean-builds both packages
-2. Runs the Astro 7, 6 and 5 integration tests
+2. Runs the Astro 7 and 6 integration tests
 3. Runs the smoke test (`scripts/smoke-test.sh both fresh`: tarball install on Astro 6 and 7, `storybook build` and vitest)
 4. Publishes the renderer, then the framework, under the dist-tag from the table above
-5. Promotes both to `latest` for stable and beta versions
+5. Promotes both to `latest` for stable and beta versions, unless their major is older than `latest`'s
 
 **7. Verify the publish** — `docs/RELEASING.md#8-verify-the-publish`
 
@@ -222,8 +223,8 @@ Full walkthrough: `docs/RELEASING.md#1x-hotfix-astro-5`. For fixes Astro 5 users
    git tag v1.19.2
    git push origin v1.19.2
    ```
-6. Verify the publish. Until 2.0.0 is on npm the hotfix becomes `latest`; once `latest` is 2.x it goes to `latest-1` and `latest` doesn't move
-7. Add the changelog entries to `develop` in a changelog-only PR. Until 2.0.0 ships, also merge `1.x` into `website` after the publish
+6. Verify the publish. While `latest` is a 1.x version the hotfix becomes `latest`; once `latest` is 2.x it goes to `latest-1` and `latest` doesn't move
+7. Add the changelog entries to `develop` in a changelog-only PR. While `latest` is 1.x, also merge `1.x` into `website` after the publish
 8. Thank the reporter if they're outside the core team
 
 ## If the Workflow Fails
@@ -231,7 +232,7 @@ Full walkthrough: `docs/RELEASING.md#1x-hotfix-astro-5`. For fixes Astro 5 users
 Follow `docs/RELEASING.md#if-the-workflow-fails`. In short:
 
 - **Smoke test failed**: the compiled dist is broken. Don't publish. Reproduce with `yarn smoke 6 fresh` (or `7`). Locally, the working directory is kept at `/tmp/sb-smoke-*`. Common causes are a missing `external` or entry point in `tsup.config.ts`, or a package `exports` path that doesn't exist in `dist/`.
-- **Publish step failed after smoke passed**: check `npm view @storybook-astro/<package> dist-tags` for a partial publish before doing anything. If the version is published but not `latest`, promote it with `npm dist-tag add @storybook-astro/<package>@<version> latest`. Only if neither package was published, run the manual fallback in RELEASING.md.
+- **Publish step failed after smoke passed**: check `npm view @storybook-astro/<package> dist-tags` for a partial publish before doing anything. If the version is published but not `latest`, promote it with `npm dist-tag add @storybook-astro/<package>@<version> latest`. A release of an older major than `latest` (a 1.x hotfix once 2.x is out) gets `latest-<major>` instead; never move `latest` to it. Only if neither package was published, run the manual fallback in RELEASING.md.
 
 Manual publishing always uses `yarn npm publish`, never `npm publish`: Yarn resolves the framework's `workspace:*` renderer dependency to a real version. Always `rm -rf dist` before building, and `grep` `dist/` for a recent string to confirm the build is current.
 
@@ -291,6 +292,6 @@ A change that touches both packages and the website follows the standard release
 - `apps/website/src/content/docs/reference/changelog.md` - Website changelog (released versions only)
 - `.github/workflows/publish.yml` - Publishes on `v*` tag push
 - `.github/workflows/smoke-test.yml` - Smoke test on PRs to `main` (Astro 6, 7), with manual dispatch for the `upgrade` scenario after a publish
-- `.github/workflows/branch-protection.yml` - Rejects PRs from `main` into `develop`
+- `.github/workflows/branch-protection.yml` - Rejects PRs from `main` into `develop`, and between `1.x` and `develop` or `main`
 - `scripts/smoke-test.sh` - Smoke test script (`yarn smoke [6|7|both] [fresh|upgrade|both]`)
 - `smoke/templates/` - Minimal Astro project templates used by smoke tests
