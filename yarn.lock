@@ -52,7 +52,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@astrojs/alpinejs@npm:0.5.0":
+"@astrojs/alpinejs@npm:0.5.0, @astrojs/alpinejs@npm:^0.5.0":
   version: 0.5.0
   resolution: "@astrojs/alpinejs@npm:0.5.0"
   peerDependencies:
@@ -69,16 +69,6 @@ __metadata:
     "@types/alpinejs": ^3.0.0
     alpinejs: ^3.0.0
   checksum: 10c0/cd38492953ab007a33e57819ba100649dae5faeba4754ab67871f5642b70b4fbd27873c5ff8e46ab8ea62a511e555166c9852cfd59685b6ba88bb56799e9cb64
-  languageName: node
-  linkType: hard
-
-"@astrojs/alpinejs@npm:^0.4.5":
-  version: 0.4.9
-  resolution: "@astrojs/alpinejs@npm:0.4.9"
-  peerDependencies:
-    "@types/alpinejs": ^3.0.0
-    alpinejs: ^3.0.0
-  checksum: 10c0/50b6c60e05d359a618538ba02c2e6048b890e9e06f533fedb39516d8ab8d57d2e3a28d4f29da6e7e74712b4d53d6bec5ace45314d053fd1d1ced6bf65fe99893
   languageName: node
   linkType: hard
 
@@ -5551,7 +5541,7 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "@storybook-astro/components@workspace:packages/components"
   dependencies:
-    "@astrojs/alpinejs": "npm:^0.4.5"
+    "@astrojs/alpinejs": "npm:^0.5.0"
     "@octokit/rest": "npm:^22.0.0"
     "@preact/preset-vite": "npm:^2.10.3"
     "@storybook-astro/framework": "workspace:*"
@@ -5566,7 +5556,7 @@ __metadata:
     "@testing-library/jest-dom": "npm:^6.9.1"
     "@testing-library/react": "npm:^16.3.2"
     "@vitejs/plugin-react": "npm:^5.1.4"
-    "@vitejs/plugin-vue": "npm:^5.2.3"
+    "@vitejs/plugin-vue": "npm:^6.0.4"
     "@vitest/coverage-v8": "npm:4.1.9"
     astro: "npm:6.4.8"
     eslint: "npm:^9.39.2"
@@ -5579,7 +5569,7 @@ __metadata:
     vitest: "npm:^4.1.9"
   peerDependencies:
     alpinejs: ^3.14.0
-    astro: ^5.5.3 || ^6.0.0 || ^7.0.0
+    astro: ^6.0.0 || ^7.0.0
     preact: ^10.28.0
     react: ^18.3.0 || ^19.0.0
     react-dom: ^18.3.0 || ^19.0.0
@@ -5644,8 +5634,8 @@ __metadata:
     "@storybook/svelte": ^10.0.0 || ^11.0.0-beta.0
     "@storybook/vue3": ^10.0.0 || ^11.0.0-beta.0
     "@vitejs/plugin-react": ^5.0.0 || ^6.0.0
-    "@vitejs/plugin-vue": ^5.2.3 || ^6.0.0
-    "@vitejs/plugin-vue-jsx": ^4.1.2 || ^5.0.0
+    "@vitejs/plugin-vue": ^6.0.0
+    "@vitejs/plugin-vue-jsx": ^5.0.0
     astro: ^6.0.0 || ^7.0.0
     storybook: ^10.0.0 || ^11.0.0-beta.0
     storybook-solidjs-vite: ">=10.0.0 <10.1.0 || ^10.6.0 || ^11.0.0-beta.0"
@@ -7008,16 +6998,6 @@ __metadata:
     vite: ^5.0.0 || ^6.0.0 || ^7.0.0 || ^8.0.0
     vue: ^3.0.0
   checksum: 10c0/7995e2b93a6242fafcee3d5b01b3b54be93c1e12363a5dd78bd760507ee8c7737003f0e63208c1d5f954a661bf2a5f37ca9ec895c5965ddb6a151c1f57537be9
-  languageName: node
-  linkType: hard
-
-"@vitejs/plugin-vue@npm:^5.2.3":
-  version: 5.2.4
-  resolution: "@vitejs/plugin-vue@npm:5.2.4"
-  peerDependencies:
-    vite: ^5.0.0 || ^6.0.0
-    vue: ^3.2.25
-  checksum: 10c0/9559224f178daf35e3a665410d09089b0ce7c0402981f8757481c24c22f29df377f96cc6161d92f74d16c37c6e32ac19fea99086f75338ad6ceb9b5ee8375509
   languageName: node
   linkType: hard
 

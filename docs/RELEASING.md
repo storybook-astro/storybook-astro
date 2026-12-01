@@ -141,7 +141,7 @@ git push origin v1.0.4
 This triggers the **Publish to npm** workflow (`.github/workflows/publish.yml`), which:
 
 1. Lints and clean-builds both packages
-2. Runs the Astro 7, 6 and 5 integration tests
+2. Runs the Astro 7 and 6 integration tests
 3. Runs smoke tests — tarball install on Astro 6 and 7, storybook build + vitest
 4. Publishes renderer then framework with the `beta` dist-tag
 5. Promotes both to `latest`

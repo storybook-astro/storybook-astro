@@ -35,29 +35,30 @@ async function clientPluginNames(plugins: PluginOption[]) {
 
 type ConfigResolvedHook = (this: unknown, config: { plugins: readonly unknown[] }) => void;
 
-// Runs the plugin's `configResolved` the way a given Vite calls it: Vite 6
-// with no `this`, Vite 7 and 8 with their `meta`.
+// Runs the plugin's `configResolved` the way a given Vite calls it: Vite 7
+// and 8 with their `meta`, or with no `this` at all.
 function runConfigResolved(context: unknown, plugins: readonly unknown[]) {
   const plugin = vitePluginSkipNativeReactRefresh() as unknown as { configResolved: ConfigResolvedHook };
 
   plugin.configResolved.call(context, { plugins });
 }
 
-// The plugin as Vite 6 runs it: its `configResolved` gets no `this`. In
-// `resolveConfig` it still runs in Vite's own hook order, so a test can check
-// the patch lands before Vite resolves each environment's plugins.
-function asOnVite6() {
+// The plugin with its `configResolved` called with no `this`, as a Vite that
+// passes no plugin context would. In `resolveConfig` it still runs in Vite's
+// own hook order, so a test can check the patch lands before Vite resolves
+// each environment's plugins.
+function withNoPluginContext() {
   const plugin = vitePluginSkipNativeReactRefresh() as unknown as { configResolved: ConfigResolvedHook };
 
   return {
-    name: 'skip-native-react-refresh-as-on-vite6',
+    name: 'skip-native-react-refresh-with-no-plugin-context',
     configResolved(config: { plugins: readonly unknown[] }) {
       plugin.configResolved.call(undefined, config);
     }
   };
 }
 
-const vite6 = undefined;
+const noPluginContext = undefined;
 const plainVite7 = { meta: { viteVersion: '7.3.1', rollupVersion: '4.0.0' } };
 const rolldownVite7 = { meta: { viteVersion: '7.3.1', rolldownVersion: '1.0.0-beta.50' } };
 const vite8 = { meta: { viteVersion: '8.0.16', rolldownVersion: '1.0.0' } };
@@ -87,10 +88,10 @@ describe("plugin-react's refresh wrapper on a Rolldown Vite (#380)", () => {
 });
 
 describe("plugin-react's refresh wrapper on a Vite that can't run the builtin (#379)", () => {
-  test('is left out on Vite 6 when plugin-react sees a hoisted Vite 8', async () => {
+  test('is left out when the hook gets no plugin context and plugin-react sees a hoisted Vite 8', async () => {
     const wrapper = refreshWrapper(nativeBuiltin);
 
-    runConfigResolved(vite6, [wrapper]);
+    runConfigResolved(noPluginContext, [wrapper]);
 
     expect(await wrapper.applyToEnvironment()).toBe(false);
   });
@@ -106,7 +107,7 @@ describe("plugin-react's refresh wrapper on a Vite that can't run the builtin (#
   test('keeps its JavaScript transform where it chooses that, so Fast Refresh keeps working', async () => {
     const wrapper = refreshWrapper(true);
 
-    runConfigResolved(vite6, [wrapper]);
+    runConfigResolved(noPluginContext, [wrapper]);
 
     expect(await wrapper.applyToEnvironment()).toBe(true);
   });
@@ -115,19 +116,19 @@ describe("plugin-react's refresh wrapper on a Vite that can't run the builtin (#
     const otherPlugin = { name: 'some-other-plugin' };
     const wrapper = refreshWrapper(otherPlugin);
 
-    runConfigResolved(vite6, [wrapper]);
+    runConfigResolved(noPluginContext, [wrapper]);
 
     expect(await wrapper.applyToEnvironment()).toBe(otherPlugin);
   });
 
-  // The suite runs on Vite 8, so these check Vite 8's hook order with Vite 6's `this`.
+  // The suite runs on Vite 8, so these check Vite 8's hook order with no plugin context.
   test('is found however plugin-react was listed, nested arrays and Promises included', async () => {
     const config = await resolveConfig(
       {
         root,
         configFile: false,
         logLevel: 'silent',
-        plugins: [asOnVite6(), Promise.resolve([[refreshWrapper(nativeBuiltin)]])]
+        plugins: [withNoPluginContext(), Promise.resolve([[refreshWrapper(nativeBuiltin)]])]
       },
       'serve'
     );
@@ -139,7 +140,7 @@ describe("plugin-react's refresh wrapper on a Vite that can't run the builtin (#
 
   test('is found when plugin-react is listed before this plugin, as a later viteFinal or a Vitest config may', async () => {
     const config = await resolveConfig(
-      { root, configFile: false, logLevel: 'silent', plugins: [refreshWrapper(nativeBuiltin), asOnVite6()] },
+      { root, configFile: false, logLevel: 'silent', plugins: [refreshWrapper(nativeBuiltin), withNoPluginContext()] },
       'serve'
     );
 
@@ -151,10 +152,10 @@ describe("plugin-react's refresh wrapper on a Vite that can't run the builtin (#
   test('is patched once when the same plugin-react object is resolved again, as on a server restart', async () => {
     const wrapper = refreshWrapper(nativeBuiltin);
 
-    runConfigResolved(vite6, [wrapper]);
+    runConfigResolved(noPluginContext, [wrapper]);
     const patched = wrapper.applyToEnvironment;
 
-    runConfigResolved(vite6, [wrapper]);
+    runConfigResolved(noPluginContext, [wrapper]);
 
     expect(wrapper.applyToEnvironment).toBe(patched);
   });

@@ -12,7 +12,6 @@ const vite8 = { meta: { viteVersion: '8.0.16', rollupVersion: '4.0.0', rolldownV
 const rolldownVite71 = { meta: { viteVersion: '7.1.20', rollupVersion: '4.23.0', rolldownVersion: '1.0.0-beta.45' } };
 const rolldownVite70 = { meta: { viteVersion: '7.0.12', rollupVersion: '4.23.0', rolldownVersion: '1.0.0-beta.30' } };
 const vite7 = { meta: { viteVersion: '7.3.1', rollupVersion: '4.0.0' } };
-const vite6 = undefined;
 
 function optimizeDepsFor(context: unknown) {
   const { config } = vitePluginAstroOptimizeDeps() as unknown as {
@@ -43,11 +42,8 @@ describe('dependency optimizer options follow the Vite that runs the config (#37
     expect(optimizeDeps.rollupOptions.plugins.map((plugin) => plugin.name)).toEqual(['storybook-astro:dep-scan']);
   });
 
-  test.each([
-    ['Vite 7', vite7],
-    ['Vite 6', vite6]
-  ])('%s gets esbuild options', (_, context) => {
-    const optimizeDeps = optimizeDepsFor(context);
+  test('plain Vite 7 gets esbuild options', () => {
+    const optimizeDeps = optimizeDepsFor(vite7);
 
     expect(optimizeDeps.rolldownOptions).toBeUndefined();
     expect(optimizeDeps.esbuildOptions.external).toContain('astro:react:opts');

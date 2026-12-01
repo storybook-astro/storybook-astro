@@ -330,7 +330,7 @@ The framework and renderer are library packages consumed from `dist`:
 - For local development, keep the package watcher running with `yarn dev:packages` while editing framework or renderer source.
 - Integration apps import package entrypoints exactly like consumers do, so stale `dist` means stale integration behavior.
 
-The root `package.json` lists Astro 7's integration majors (`@astrojs/react` 7, `@astrojs/preact` 6 and so on) although nothing at the root imports them. They make Yarn hoist Astro 7's integrations next to the root's Vite 8, so `integration/astro6` keeps its own Astro 6 integrations in its `node_modules`, next to its Vite 7, as a real Astro 6 project has them. Without them, astro6's integrations are hoisted to the root, load Vite 8 while astro6 runs Vite 7, and its component tests fail with `NoMatchingRenderer` (#433). Keep them in step with `integration/astro7`'s versions.
+The root `package.json` lists Astro 7's integration majors (`@astrojs/react` 7, `@astrojs/preact` 6 and so on) although nothing at the root imports them. They make Yarn hoist Astro 7's integrations next to the root's Vite 8, so `integration/astro6` keeps its own Astro 6 integrations in its `node_modules`, next to its Vite 7, as a real Astro 6 project has them. Without them, astro6's integrations are hoisted to the root, load Vite 8 while astro6 runs Vite 7, and its component tests fail with `NoMatchingRenderer` (#433). Keep them in step with `integration/astro7`'s versions. Yarn warns on install that the root doesn't provide `astro`, `svelte` and the other peers these integrations ask for; that's expected, since nothing at the root loads them.
 
 ### Publishing to npm
 
