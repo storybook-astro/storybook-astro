@@ -60,6 +60,10 @@ jobs:
           # The version `latest` points to now. If npm can't be reached, this
           # step fails before anything is published.
           LATEST=$(npm view @storybook-astro/renderer dist-tags.latest)
+          if [ -z "$LATEST" ]; then
+            echo "::error::npm returned no latest version for @storybook-astro/renderer"
+            exit 1
+          fi
           if [ -n "$PRERELEASE" ] && [ "$PRERELEASE" != "beta" ]; then
             # Test and preview labels (next, alpha, canary, rc, test) stay on their own dist-tag
             echo "dist_tag=$PRERELEASE" >> "$GITHUB_OUTPUT"
