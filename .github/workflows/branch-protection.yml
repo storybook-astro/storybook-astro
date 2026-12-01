@@ -31,18 +31,19 @@ jobs:
           # 1.x holds Astro 5 hotfixes and never merges with the 2.x branches,
           # either way. Checked by history, so a branch cut from one and
           # opened against the other fails too: the PR may not bring in a
-          # commit the other line has and the base doesn't.
+          # commit another line has and the base doesn't.
           case "$BASE_BRANCH" in
-            develop|main) OTHER=1.x ;;
-            1.x) OTHER=develop ;;
-            *) OTHER= ;;
+            develop|main|website) OTHERS="1.x" ;;
+            1.x) OTHERS="develop main website" ;;
+            *) OTHERS="" ;;
           esac
-          if [[ -n "$OTHER" ]] && git rev-parse --verify --quiet "origin/$OTHER" >/dev/null; then
+          for OTHER in $OTHERS; do
+            git rev-parse --verify --quiet "origin/$OTHER" >/dev/null || continue
             SHARED=$(git merge-base "$HEAD_SHA" "origin/$OTHER")
             if ! git merge-base --is-ancestor "$SHARED" "origin/$BASE_BRANCH"; then
-              echo "::error::❌ This PR brings $OTHER commits into $BASE_BRANCH. 1.x doesn't merge with develop or main; port the fix in its own PR."
+              echo "::error::❌ This PR brings $OTHER commits into $BASE_BRANCH. 1.x doesn't merge with the 2.x branches; port the change in its own PR."
               exit 1
             fi
-          fi
+          done
 
           echo "✅ PR direction is valid"
