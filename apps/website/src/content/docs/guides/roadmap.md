@@ -1,96 +1,87 @@
 ---
 title: Roadmap
-description: Planned features and improvements for Storybook Astro, categorized by priority and implementation phase.
+description: Planned features and improvements for Storybook Astro, from the 2.0 release onward.
 ---
 
-This document outlines the planned features and improvements for Storybook Astro. Items are categorized by priority and implementation phase.
+This page lists what's planned for Storybook Astro. Each item links to the GitHub issue that tracks it.
 
-## Medium Priority
+## 2.0
 
-### Project Scaffold CLI
+2.0 is the next major release. Until it ships, 1.x stays the `latest` release on npm and gets critical fixes. The [2.0 milestone](https://github.com/storybook-astro/storybook-astro/milestone/4) lists the work.
 
-📋 **To Do**
+### Builds through `astro build`
 
-A `create-storybook-astro` CLI that generates a new Astro project with Storybook pre-configured and ready to run. The goal is to reduce time-to-first-story from a multi-step setup guide to a single command.
+📋 **Planned** · [Issue #423](https://github.com/storybook-astro/storybook-astro/issues/423)
 
-**Complexity**: Low-Medium
+`storybook build` builds Astro stories with a real Astro build of a generated app, one page per story file, in both static and server mode. Astro then handles what Storybook Astro reimplements today: component CSS, `url()` assets, islands, scripts, fonts and images, the way your own site gets them. In server mode the render app deploys with Astro's own adapters (`@astrojs/node`, `@astrojs/vercel` and so on), and Controls stay live for Astro stories in the deployed Storybook ([Issue #156](https://github.com/storybook-astro/storybook-astro/issues/156)).
 
-**What this includes**:
-- `npm create storybook-astro@latest` (or `npx create-storybook-astro`) entry point
-- Scaffolded `.storybook/main.js` and `.storybook/preview.js` with sensible defaults
-- An example Astro component and its story file so the first `yarn storybook` renders something real
-- Optional prompts for framework integrations (React, Vue, Svelte, etc.) and TypeScript
+A spike in December 2026 built and deployed both modes this way on Astro 6 and 7.
+
+### Settings from `astro.config`
+
+📋 **Planned** · [Issue #424](https://github.com/storybook-astro/storybook-astro/issues/424)
+
+Storybook Astro reads your integrations from `astro.config`, so you no longer repeat them in `.storybook/main.js` (`framework.options.integrations` becomes an optional override). The rest of the config applies too, such as aliases, `vite.css`, markdown and image settings, instead of the handful of fields read today.
+
+### Faster, cancellable renders in dev
+
+📋 **Planned** · [Issue #425](https://github.com/storybook-astro/storybook-astro/issues/425), [Issue #426](https://github.com/storybook-astro/storybook-astro/issues/426)
+
+Dev renders move from Vite's HMR channel to an HTTP request, so a render you navigate away from is cancelled and errors report clearly. Dev, tests and `@storybook/addon-vitest` share one internal Vite server.
+
+### Supported versions
+
+- Storybook 10.6 and later, including 11 ([Issue #316](https://github.com/storybook-astro/storybook-astro/issues/316))
+- Node 22.12 and later ([Issue #318](https://github.com/storybook-astro/storybook-astro/issues/318))
+- Astro 6 and 7: the current Astro major and the one before. Astro 5 projects stay on 1.x.
+
+The migration guide is tracked in [Issue #321](https://github.com/storybook-astro/storybook-astro/issues/321), and installing with `npm create storybook` on Storybook 11 in [Issue #409](https://github.com/storybook-astro/storybook-astro/issues/409).
+
+## After 2.0
 
 ### Astro Panel Addon
 
-📋 **To Do**
+📋 **Planned** · [Issue #162](https://github.com/storybook-astro/storybook-astro/issues/162)
 
-A dedicated "Astro" panel tab in the Storybook UI (alongside Actions, Controls, etc.) that surfaces Astro-specific metadata for each story as it renders. The primary target is debugging: understanding exactly what the server produced and how long it took, without hunting through DevTools or adding `console.log` to `middleware.ts`.
-
-**Complexity**: Low-Medium
-**Details**: See the [Astro panel addon design](https://github.com/storybook-astro/storybook-astro/blob/develop/docs/specs/astro-panel-addon.md) for the full implementation strategy across dev, server, and static render modes.
-
-**What the panel shows**:
-- **Raw HTML output** — the HTML string returned by the Astro Container before injection into the canvas, including scoped class names, slot output, and rendering artifacts
-- **SSR render time** — how long the server-side Container render took for the current story
-- **Rendering mode** — whether the story is using `static` (pre-rendered) or `server` (on-demand) mode
-- **Active framework integrations** — which integrations are loaded for this story (e.g. React, Solid)
-- **Scoped style modules** — which `?astro&type=style` sub-modules were loaded for the current component tree, helping diagnose missing child styles
-
-**What this requires**:
-- A Storybook addon with a panel registered via `manager.ts`
-- A channel event emitted from `render.tsx` after each render, carrying the metadata payload (render time, HTML string, active integrations)
-- The panel subscribing to those channel events and rendering the data
-
-The render time and HTML string are already available when `renderAstroComponent` resolves in `render.tsx` — this is mostly about emitting them over the addon channel rather than discarding them.
-
-## Future Enhancements
+An "Astro" tab in the Storybook panel that shows, for the selected story, the HTML the server produced, how long the render took, the render mode and the active framework integrations, for debugging without DevTools. The issue links the design notes.
 
 ### Render Performance
 
-Every story render in dev mode makes a round-trip from the browser through Vite HMR to the server-side Astro Container. On fast machines this is noticeable (a few seconds per render); on slower connections it is more pronounced.
+[Issue #164](https://github.com/storybook-astro/storybook-astro/issues/164)
 
-**Complexity**: High
+2.0's HTTP render transport adds cancellation. Further work, such as preloading stories during idle time, comes after 2.0. The issue links the design notes.
 
-**Potential directions**:
-- Cache the Astro Container instance across renders rather than recreating it per request
-- Stream the HTML response rather than waiting for a full render to complete
-- Preload containers for visible stories during idle time
+### More Astro Features
 
-### Dynamic Astro Controls in Production Builds
+Once stories build as real Astro pages, some of these may come within reach. Each is reassessed after 2.0:
 
-Astro component stories can use one of two production build modes:
-
-- **Static mode** (`renderMode: 'static'`, default) — ✅ **Complete**. Pre-renders all stories at build time. Controls are automatically disabled for Astro components since they can't be re-rendered with different args. Works on any static hosting platform (GitHub Pages, Netlify, Cloudflare Pages, S3, etc.) with no server requirements.
-
-- **Server mode** (`renderMode: 'server'`) — 🚧 **In Progress**. Enables an HTTP render server that processes render requests on-demand, keeping Controls fully functional for Astro components in production builds. Requires a deployment environment with full Node.js APIs (Vercel, Netlify Functions, custom Node.js servers). Not compatible with pure static hosts or edge runtimes. See [Configuration Reference](/reference/configuration/#rendermode) for setup details.
-
-**Future enhancements**:
-- Complete server mode deployment guides and examples
-- Service worker-based Controls for static builds (no server required)
-- Pre-configured deployment adapters for popular serverless platforms
-
-### Content Collections Support
-
-Enable the `astro:content` module for type-safe content management within stories, allowing components that depend on content collections to be documented and tested in Storybook.
-
-### View Transitions
-
-Support Astro's View Transitions API (`<ViewTransitions />` component) in the Storybook preview, enabling developers to document and preview transition effects.
-
-### API Routes & Server Islands
-
-Support for server-side endpoints and dynamic server islands would enable testing components that depend on backend data fetching within Storybook.
-
-### Middleware & Environment Variables
-
-Integration with Astro's middleware system and `astro:env` module for managing environment variables within stories.
-
-### Internationalization (i18n)
-
-Support for Astro's built-in i18n routing and helpers, enabling documentation of multi-language components.
+- **Content collections** (`astro:content`, [Issue #166](https://github.com/storybook-astro/storybook-astro/issues/166))
+- **Server islands and API routes**
+- **Middleware and environment variables** (`astro:env`)
+- **Internationalization** (i18n routing and helpers)
+- **View Transitions**
 
 ## Recently Completed
+
+The [changelog](/reference/changelog/) lists every release.
+
+### Storybook 11 Support
+
+**Shipped in**: 1.16.0
+
+Storybook Astro works on Storybook 11 as well as Storybook 10, including the Storybook 11 builds of `storybook-solidjs-vite`. Storybook 11 needs Node 22.12 or later.
+
+**Tracking**: [Issue #205](https://github.com/storybook-astro/storybook-astro/issues/205)
+
+### Props and Story Docs for AI Agents
+
+**Shipped in**: 1.16.0, on by default on Storybook 11 since 1.17.0
+
+With the Docgen Server and the components manifest on, AI agents using `@storybook/addon-mcp` get each Astro component's props and slots, and each story's description and an Astro snippet.
+
+**Tracking**: [Issue #353](https://github.com/storybook-astro/storybook-astro/issues/353), [Issue #354](https://github.com/storybook-astro/storybook-astro/issues/354), [Issue #214](https://github.com/storybook-astro/storybook-astro/issues/214)
+
+**Documentation**: See [Components manifest and AI agents](/writing-stories/controls/#components-manifest-and-ai-agents)
 
 ### Slots in Docs and Controls
 
@@ -111,130 +102,6 @@ A story now gets the CSS an Astro page would: each `<style>` block, compiled and
 **Tracking**: [Issue #189](https://github.com/storybook-astro/storybook-astro/issues/189), [Issue #223](https://github.com/storybook-astro/storybook-astro/issues/223), [Issue #224](https://github.com/storybook-astro/storybook-astro/issues/224), [Issue #234](https://github.com/storybook-astro/storybook-astro/issues/234)
 
 **Documentation**: See the [Styling guide](/guides/styling/) and [Styles missing or wrong](/guides/troubleshooting/#styles-missing-or-wrong)
-
-### Code Panel Source for Astro Components
-
-**Shipped in**: 1.12.0
-
-Docs "Show code" and the Code Panel show the Astro template a story's args describe — `<Card title="Hello" featured>` — instead of falling back to the raw story file. The snippet regenerates on every render, so it follows Controls changes, and `parameters.docs.source.code` still overrides it.
-
-See [Showing component source](/writing-stories/controls/#showing-component-source) for the serialization rules. Framework component stories are unaffected: they render through their own framework, so no Astro snippet is generated for them.
-
-Since 1.15.0, `parameters.docs.source.objectProps: 'inline'` writes object and array props out in the attribute instead of hoisting them into the frontmatter.
-
-**Tracking**: [Issue #106](https://github.com/storybook-astro/storybook-astro/issues/106), [Issue #161](https://github.com/storybook-astro/storybook-astro/issues/161), [Issue #190](https://github.com/storybook-astro/storybook-astro/issues/190)
-
-### Automatic Documentation Extraction from JSDoc
-
-**Shipped in**: 1.11.0
-
-Component descriptions and prop documentation are extracted from JSDoc in a component's `.astro` frontmatter, so autodocs pages populate without any `argTypes` boilerplate in story files. Covers per-prop descriptions, types and defaults, select controls for literal union props, and types imported from other files (including through tsconfig `paths` aliases). Inherited DOM attributes are filtered out, while props you destructure are kept.
-
-Since 1.12.0, on Storybook 10.6+ you can move extraction off the dev server into Storybook's Docgen Server with `features: { experimentalDocgenServer: true }` (`docgenServer` on Storybook 11). The output is the same; the TypeScript work runs in a worker thread core owns, and static builds get per-component JSON snapshots instead of docgen inlined in the preview bundle. It is opt-in on Storybook 10. Since 1.17.0 it is on by default on Storybook 11, together with the components manifest, unless the project sets a custom `docgen.propFilter`, turns docgen off or has no TypeScript.
-
-**Tracking**: [Issue #163](https://github.com/storybook-astro/storybook-astro/issues/163), [Issue #110](https://github.com/storybook-astro/storybook-astro/issues/110), [Issue #173](https://github.com/storybook-astro/storybook-astro/issues/173)
-
-**Documentation**: See [Controls & ArgTypes](/writing-stories/controls/) for the conventions, the `docgen` framework option and the Docgen Server flag, and the [design record](https://github.com/storybook-astro/storybook-astro/blob/develop/docs/specs/docgen.md)
-
-### Storybook Test Addon (`@storybook/addon-vitest`) Support
-
-**Shipped in**: 1.11.0
-
-Storybook's official "Storybook Test" runner (`@storybook/addon-vitest`) runs your stories as Vitest browser tests on **Astro 5, 6 and 7**. Astro component stories render through the same server-side pipeline the canvas uses, and play functions run against the resulting DOM.
-
-This was previously listed as blocked by [withastro/astro#16275](https://github.com/withastro/astro/issues/16275) and then as gated on the `astro@7.0.6` fix. Neither turned out to be accurate for Storybook Astro: the crash comes from Astro's `astro:server` Vite plugin, which Storybook Astro already strips from the Storybook Vite config, so Astro 5 and 6 work too and no version guard is needed.
-
-**Known limitation**: `@storybook/addon-vitest` resolves each `stories` entry against your `.storybook` directory, so an absolute story glob matches nothing and those stories are silently untested. Keep story globs relative — see [Story globs must be relative](/guides/testing/#story-globs-must-be-relative).
-
-**Documentation**: See the [Testing guide](/guides/testing/#storybook-test-addon-storybookaddon-vitest)
-
-### Play Functions for Astro Components
-
-**Shipped in**: 1.7.0
-
-[Play functions](https://storybook.js.org/docs/writing-stories/play-function) run on Astro component stories, on Astro 5, 6 and 7. `@testing-library/user-event` interactions and assertions resolve against the server-rendered HTML, and the Interactions panel lists each step with its pass/fail state and the usual step-through controls. The `Counter` and `Accordion` stories in the integration apps cover this.
-
-This has worked in the dev canvas since 1.7.0. Running the same play functions headlessly under [`@storybook/addon-vitest`](/guides/testing/#storybook-test-addon-storybookaddon-vitest) arrived later, in 1.11.0.
-
-**One difference from framework components**: changing a Control after a play function has run re-renders the story from fresh server HTML, which discards whatever the play function did to the DOM. A React component keeps that state, because React reconciles the existing tree. Neither re-runs the play function on an args change — that part matches Storybook's normal behavior — so after changing a Control the Interactions panel shows a result that no longer describes what is on screen. Re-select the story to run it again.
-
-### Enhanced Testing & Portable Stories
-
-**Status**: Complete — the APIs shipped across earlier releases; the remaining work was documentation, which is now live
-
-Testing helpers — `composeStories`, `composeStory`, `setProjectAnnotations`, `renderStory`, `renderAstroStory`, and `defineConfig` from `@storybook-astro/framework/vitest` — cover composing and rendering stories outside Storybook. `@testing-library/dom` queries resolve against the server-rendered output, and [`@storybook/addon-vitest`](/guides/testing/#storybook-test-addon-storybookaddon-vitest) runs stories as real browser tests (1.11.0).
-
-The [Testing guide](/guides/testing/) documents both halves: [choosing between the two approaches](/guides/testing/#choosing-an-approach) — portable stories for fast assertions on server-rendered output, the test addon when a test needs real interaction — and [testing composed components](/guides/testing/#testing-composed-components), covering slots, children with their own props and slots, components passed as props, and decorators.
-
-### Decorator Support
-
-**Shipped in**: 1.10.0
-
-Storybook's [decorator](https://storybook.js.org/docs/writing-stories/decorators) API now works for both Astro component stories and framework component stories (React, Vue, etc.) — global (`.storybook/preview.js`), component-level, and story-level decorators are all supported, in dev mode, static builds, server-mode builds, and the portable-stories testing API.
-
-**Documentation**: See the [Decorators guide](/writing-stories/decorators/) and the [design record](https://github.com/storybook-astro/storybook-astro/blob/develop/docs/specs/decorators.md)
-
-### Support Astro Components as Props and Slot Content
-
-**Shipped in**: 1.7.0
-
-Astro components can now be passed as **props** (`args: { Icon }`) and as **slot content** (`args.slots.default`) to other Astro components in stories. Component slot content keeps its own rendered markup; plain-string slots are still sanitized. This covers the `<Link Icon={MyIcon} />` and `slots: { default: ChildComponent }` patterns, and works in portable stories (testing API) too.
-
-**Documentation**: See [Props guide](/writing-stories/props/) and [Slots guide](/writing-stories/slots/)
-
-### Astro 7 Support
-
-**Shipped in**: 1.7.0
-
-Storybook Astro now supports Astro 7 alongside Astro 5 and 6. Astro 7's Rust compiler (now the default) and Vite 8 (Rolldown) are handled by the existing compatibility layers with no configuration changes — an Astro 6 setup moves to Astro 7 by bumping versions. Dedicated `integration/astro7` and `integration/astro7-server` examples are smoke-tested in CI on every release.
-
-**Documentation**: See [Version Compatibility](/how-it-works/version-compatibility/)
-
-### Auto-load Astro Config into Storybook
-
-**Shipped in**: 1.4.0
-
-Storybook picks up these `astro.config.*` options automatically: `integrations:` (e.g. `astro-icon`, `unocss/astro`, `@astrojs/tailwind`), top-level `fonts:`, `vite.plugins:` (e.g. `@tailwindcss/vite`, `unocss/vite`), and the compile options `scopedStyleStrategy` and `compressHTML`. Users no longer need to duplicate any of these into `.storybook/main.js`.
-
-**Documentation**: See [Configuration guide](/getting-started/configuration/)
-
-**Intentionally out of scope**:
-- Virtual module preview imports (e.g. `import 'virtual:uno.css'`) — Storybook can't know which ones your preview should pull in, so these stay in `.storybook/preview.js` by hand.
-
-### Astro 6 Font Provider API Integration
-
-**Shipped in**: 1.4.0
-
-The `<Font>` component works in dev and static builds and the font's `@font-face` CSS is loaded (in builds, from the iframe head), driven by the `fonts:` array in your `astro.config.*` (auto-loaded — no mirror into `.storybook/main.js` required). In server builds, the font CSS variables are defined in the iframe head, but a story that renders `<Font>` fails with a `FontFamilyNotFound` error because the render server doesn't receive the fonts yet.
-
-**Documentation**: See [Styling guide](/guides/styling/#astro-font-provider-api)
-
-**Remaining work** (moved to Future Enhancements):
-- Preload `<link>` tag emission
-- Capsize-optimized fallback metrics
-- Build-time font file emission to the static output (current builds rely on the remote URLs returned by the provider)
-- Pass fonts to the server-mode render runtime so `<Font>` stops throwing `FontFamilyNotFound` (the iframe head already gets the CSS)
-- Support the `local` font provider (its font files aren't passed to it or served yet)
-
-### Support Astro Components as Props (Phase 1 — Template Nesting)
-
-**Shipped in**: 1.3.0
-
-Components whose templates use other Astro components (transitively) render correctly, including those that use `<Image>` from `astro:assets`. No story-side changes are required.
-
-**Phase 2** (props- and slot-based nesting) shipped in 1.7.0 — see entry above.
-
-### Portable Stories Core APIs
-
-**Shipped in**: 1.2.0–1.3.0
-
-- `setProjectAnnotations`, `composeStory`, and `composeStories` are generic over renderer type for stronger TypeScript inference (1.2.0)
-- `defineStoryRules` supports factory functions for dynamic mock values (1.3.0)
-- `renderStory` helper for testing Astro components via SSR in tests
-
-**Documentation**: See [Testing Stories guide](/guides/testing/)
-
-**Next phase**: Enhanced testing utilities and patterns — see Medium Priority section above
 
 ## Known Limitations
 
@@ -277,7 +144,7 @@ This table tracks compatibility of Astro's built-in framework features with Stor
 | Prefetch | ❌ Not Supported | Automatic page prefetching utilities |
 | Dev Toolbar | ❌ Not Supported | Development toolbar integrations |
 | Markdown/MDX Features | ❌ Not Supported | Advanced markdown processing beyond basic rendering |
-| Adapters | 🔮 Future | Integration with deployment adapters (Netlify, Vercel, etc.) |
+| Adapters | 📋 Planned | 2.0's server mode deploys with Astro's own adapters (Node, Vercel, etc.). See [Issue #423](https://github.com/storybook-astro/storybook-astro/issues/423) |
 
 **Legend**: ✅ Supported | 🚧 Partial/In Progress | 📋 Planned | ❌ Not Supported | 🔮 Future Consideration
 
