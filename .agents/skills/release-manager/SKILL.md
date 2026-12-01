@@ -32,16 +32,17 @@ Both packages always share the same version and are released together. Only pack
 | `1.16.0-next.1` | `next` | No |
 | `1.16.0-alpha.1` | `alpha` | No |
 | `1.16.0-rc.1` | `rc` | No |
-| `1.19.2` (or `1.19.2-beta.1`) once `latest` is 2.x | `latest-1` | No |
+| `1.19.2` once `latest` is 2.x | `latest-1` | No |
+| `1.19.2-beta.1` once `latest` is 2.x | `beta-1` | No |
 
-A stable version is published under `beta` first, then promoted to `latest`. A stable release of an older major than `latest` (a 1.x hotfix once 2.x is out, e.g. `1.19.2`) goes to `latest-<major>` (`latest-1`) instead and isn't promoted.
+A stable version is published under `beta` first, then promoted to `latest`. A stable release of an older major than `latest` (a 1.x hotfix once 2.x is out, e.g. `1.19.2`) goes to `latest-<major>` (`latest-1`) instead and isn't promoted. A stable release older than `latest` in the same major fails the workflow before publishing.
 
 ### Branches
 
 - **`main`** — Releases are tagged here. Every release, canary included, merges here to trigger the publish workflow.
 - **`website`** — What Cloudflare deploys to storybook-astro.org. Only stable releases, published hotfixes (merged from `main` after the publish) and website-only changes reach it, so the site matches the `latest` dist-tag. Canaries never touch it.
 - **`develop`** — Integration branch. Features and fixes merge here first. It's protected: a PR needs one approving review, and only `lukemcd` and `slawekkolodziej` can push to it directly (as the release commit does). Anyone else opens a PR.
-- **`1.x`** — The last 1.x release, for Astro 5 hotfixes after 2.0 dropped Astro 5. Protected like `develop`. Never merges into `develop` or `main`, or they into it (the `Branch Protection` workflow rejects those PRs). PRs to it run the build and smoke checks.
+- **`1.x`** — The last 1.x release, for Astro 5 hotfixes after 2.0 dropped Astro 5. Protected like `develop`. Never merges into `develop` or `main`, or they into it (the `Branch Protection` workflow fails a PR that brings one line's commits into the other). PRs to it run the build and smoke checks.
 - **`feature/*`**, **`fix/*`** — Branched from `develop`. Hotfix `fix/*` branches come from `main`, and 1.x hotfix branches from `1.x`.
 - **`website/*`** — Website-only changes, branched from `main`.
 

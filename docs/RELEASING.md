@@ -146,7 +146,7 @@ This triggers the **Publish to npm** workflow (`.github/workflows/publish.yml`),
 4. Publishes renderer then framework with the `beta` dist-tag
 5. Promotes both to `latest`
 
-A stable release of an older major than `latest` (a [1.x hotfix](#1x-hotfix-astro-5) once 2.x is out) is published under `latest-<major>` instead, and `latest` stays where it is.
+A stable release of an older major than `latest` (a [1.x hotfix](#1x-hotfix-astro-5) once 2.x is out) is published under `latest-<major>` instead (`beta-<major>` for a beta), and `latest` stays where it is. A stable release older than `latest` in the same major fails the workflow before anything is published.
 
 ### 8. Verify the publish
 
@@ -299,7 +299,7 @@ Branch from the latest stable tag instead of `main`, and publish from the fix br
 
 2.0 drops Astro 5 ([#433](https://github.com/storybook-astro/storybook-astro/issues/433)). The `1.x` branch starts at the 1.19.1 release and takes fixes that Astro 5 users need. It's protected like `develop`: a PR needs one approving review, and only `lukemcd` and `slawekkolodziej` can push to it directly. Fix on `1.x` only what can't wait for those users to move to 2.x.
 
-`1.x` never merges into `develop` or `main`, and they never merge into it; the `Branch Protection` workflow rejects such PRs. A fix that also applies to 2.x goes to `develop` in its own PR. PRs to `1.x` run the build and smoke checks, and `1.x`'s `publish.yml` has the `latest-<major>` rule from [step 7](#7-tag-on-main-and-push) of the standard release.
+`1.x` never merges into `develop` or `main`, and they never merge into it. The `Branch Protection` workflow fails a PR to `develop` or `main` that brings in `1.x` commits, and a PR to `1.x` that brings in `develop` commits, whatever the branch is called. A fix that also applies to 2.x goes to `develop` in its own PR. PRs to `1.x` run the build and smoke checks, and `1.x`'s `publish.yml` has the `latest-<major>` rule from [step 7](#7-tag-on-main-and-push) of the standard release.
 
 ### 1. Branch from `1.x`
 
@@ -343,7 +343,7 @@ The tag runs the publish workflow as it is on `1.x`, which tests Astro 5, 6 and 
 Check the workflow and dist-tags as in [step 8](#8-verify-the-publish) of the standard release. Which tag the hotfix gets depends on what `latest` is:
 
 - **While `latest` is a 1.x version** (until the first 2.x stable or beta publishes), the hotfix becomes `latest` like any stable release.
-- **Once `latest` is 2.x**, the hotfix is published under `latest-1` and `latest` doesn't move. `npm view @storybook-astro/framework dist-tags` shows `latest-1: 1.19.2`. Astro 5 users install it with `npm install @storybook-astro/framework@latest-1`.
+- **Once `latest` is 2.x**, the hotfix is published under `latest-1` and `latest` doesn't move. `npm view @storybook-astro/framework dist-tags` shows `latest-1: 1.19.2`. Astro 5 users install it with `npm install @storybook-astro/framework@latest-1`. A 1.x beta goes to `beta-1`, so it never reaches them that way.
 
 ### 7. Changelogs on `develop` and the website
 

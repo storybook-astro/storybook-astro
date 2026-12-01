@@ -8,24 +8,41 @@ jobs:
   check-pr-direction:
     runs-on: ubuntu-latest
     steps:
+      - name: Checkout the PR's history
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+
       - name: Check PR direction
+        env:
+          BASE_BRANCH: ${{ github.base_ref }}
+          HEAD_BRANCH: ${{ github.head_ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
-          BASE_BRANCH="${{ github.base_ref }}"
-          HEAD_BRANCH="${{ github.head_ref }}"
-          
           echo "Base branch: $BASE_BRANCH"
           echo "Head branch: $HEAD_BRANCH"
-          
+
           if [[ "$BASE_BRANCH" == "develop" && "$HEAD_BRANCH" == "main" ]]; then
             echo "::error::❌ Cannot merge main into develop. Please reverse the PR direction."
             exit 1
           fi
 
-          # 1.x holds Astro 5 hotfixes; it never merges with the 2.x branches
-          if [[ ("$BASE_BRANCH" == "1.x" && ("$HEAD_BRANCH" == "develop" || "$HEAD_BRANCH" == "main")) ||
-                (("$BASE_BRANCH" == "develop" || "$BASE_BRANCH" == "main") && "$HEAD_BRANCH" == "1.x") ]]; then
-            echo "::error::❌ 1.x doesn't merge with develop or main. Port a fix in its own PR instead."
-            exit 1
+          # 1.x holds Astro 5 hotfixes and never merges with the 2.x branches,
+          # either way. Checked by history, so a branch cut from one and
+          # opened against the other fails too: the PR may not bring in a
+          # commit the other line has and the base doesn't.
+          case "$BASE_BRANCH" in
+            develop|main) OTHER=1.x ;;
+            1.x) OTHER=develop ;;
+            *) OTHER= ;;
+          esac
+          if [[ -n "$OTHER" ]] && git rev-parse --verify --quiet "origin/$OTHER" >/dev/null; then
+            SHARED=$(git merge-base "$HEAD_SHA" "origin/$OTHER")
+            if ! git merge-base --is-ancestor "$SHARED" "origin/$BASE_BRANCH"; then
+              echo "::error::❌ This PR brings $OTHER commits into $BASE_BRANCH. 1.x doesn't merge with develop or main; port the fix in its own PR."
+              exit 1
+            fi
           fi
-          
+
           echo "✅ PR direction is valid"
