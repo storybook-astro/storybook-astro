@@ -293,6 +293,6 @@ A change that touches both packages and the website follows the standard release
 - `apps/website/src/content/docs/reference/changelog.md` - Website changelog (released versions only)
 - `.github/workflows/publish.yml` - Publishes on `v*` tag push
 - `.github/workflows/smoke-test.yml` - Smoke test on PRs to `main` (Astro 6, 7), with manual dispatch for the `upgrade` scenario after a publish
-- `.github/workflows/branch-protection.yml` - Rejects PRs from `main` into `develop`, and between `1.x` and `develop` or `main`
+- `.github/workflows/branch-protection.yml` - Rejects PRs from `main` into `develop`, and PRs that bring `1.x` commits into `develop` or `main` or `develop` commits into `1.x`
 - `scripts/smoke-test.sh` - Smoke test script (`yarn smoke [6|7|both] [fresh|upgrade|both]`)
 - `smoke/templates/` - Minimal Astro project templates used by smoke tests
