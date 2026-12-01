@@ -29,7 +29,7 @@ function findPackageDir(pkgName: string): string | null {
 
 /**
  * @deprecated No longer needed: Astro components with Solid children
- * server-render under Vitest on Astro 5, 6 and 7 without it, and `defineConfig`
+ * server-render under Vitest on Astro 6 and 7 without it, and `defineConfig`
  * no longer adds it (issue #209). Kept only so existing imports keep working;
  * it will be removed in the next major version.
  */

@@ -138,7 +138,7 @@ export function astroDepScanRolldownPlugin() {
 }
 
 /**
- * Scanner plugin for plain Vite 6 and 7, whose optimizer runs on esbuild. Registered
+ * Scanner plugin for plain Vite 7, whose optimizer runs on esbuild. Registered
  * via `optimizeDeps.esbuildOptions.plugins`, which the scanner loads ahead of
  * its own plugin — so these `onLoad` callbacks win over Vite's `<script>`
  * extraction.

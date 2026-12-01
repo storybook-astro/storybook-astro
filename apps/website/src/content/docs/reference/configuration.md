@@ -67,23 +67,23 @@ export default {
 **Use case**: When running Storybook from a subdirectory or when Astro versions differ between projects:
 
 ```javascript
-// Monorepo with separate Storybook for Astro 5 and Astro 6
-// In workspace A (Astro 5)
-export default {
-  framework: {
-    name: '@storybook-astro/framework',
-    options: {
-      resolveFrom: '/monorepo/packages/astro5-app',
-    },
-  },
-};
-
-// In workspace B (Astro 6)
+// Monorepo with separate Storybook for Astro 6 and Astro 7
+// In workspace A (Astro 6)
 export default {
   framework: {
     name: '@storybook-astro/framework',
     options: {
       resolveFrom: '/monorepo/packages/astro6-app',
+    },
+  },
+};
+
+// In workspace B (Astro 7)
+export default {
+  framework: {
+    name: '@storybook-astro/framework',
+    options: {
+      resolveFrom: '/monorepo/packages/astro7-app',
     },
   },
 };

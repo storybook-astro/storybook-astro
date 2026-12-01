@@ -25,7 +25,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        astro-major: [5, 6, 7]
+        astro-major: [6, 7]
 
     env:
       APP: '@storybook-astro/integration-astro${{ matrix.astro-major }}'

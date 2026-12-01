@@ -11,10 +11,6 @@ Add Storybook to an existing Astro project.
 npm install -D storybook @storybook/builder-vite @storybook-astro/framework
 ```
 
-:::note[Installation Issues?]
-If you encounter an `npm ERESOLVE` error, see the [Troubleshooting Guide](../../guides/troubleshooting/) for solutions including Vite 5 compatibility issues.
-:::
-
 ## Optional: framework integration packages
 
 To use non-Astro framework components (React, Vue, Svelte, etc.) in your stories, also install the corresponding Astro integrations and Storybook renderers. They are optional peer dependencies, so npm doesn't install them for you, and `storybook build` fails without them:

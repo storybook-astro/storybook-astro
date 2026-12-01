@@ -198,7 +198,7 @@ describe('copyRuntimeSnapshot', () => {
   });
 
   test('copies every astro.config.* filename the render server reads (issue #226)', async () => {
-    for (const configFile of ['astro.config.cjs', 'astro.config.mts', 'astro.config.cts']) {
+    for (const configFile of ['astro.config.js', 'astro.config.mts']) {
       const project = join(tmpDir, configFile, 'project');
       const snapshotRoot = join(tmpDir, configFile, 'server', 'snapshot');
 

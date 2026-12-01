@@ -17,8 +17,8 @@ The community-supported Storybook framework for Astro. Build, test, and document
 
 - **Node.js**: 20.16.0+, 22.19.0+, or 24.0.0+ (required for Storybook 10's ESM-only support)
 - **Storybook**: 10.0.0+
-- **Astro**: 5.5.3+, 6.x, or 7.x
-- **Vite**: 6.4.1+ (required by Astro 5), 7.x, or 8.x (Astro 7 uses Vite 8)
+- **Astro**: 6.x or 7.x (Astro 5 projects: use Storybook Astro 1.x)
+- **Vite**: 7.x (Astro 6) or 8.x (Astro 7)
 
 ---
 

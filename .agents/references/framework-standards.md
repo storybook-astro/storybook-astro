@@ -125,7 +125,7 @@ packages/components/src/Counter/
 └── solid/ ...
 ```
 
-Each integration app (`integration/astro5`, `astro6`, `astro7`) loads those stories through its `stories` globs. Its `src/components/<Component>/` folders hold Astro stories and tests that import from `@storybook-astro/components/...`.
+Each integration app (`integration/astro6`, `astro7`) loads those stories through its `stories` globs. Its `src/components/<Component>/` folders hold Astro stories and tests that import from `@storybook-astro/components/...`.
 
 ## Integration Checklist
 
@@ -137,7 +137,7 @@ When adding or changing a framework integration:
 - [ ] Example components and stories in `packages/components/src/<Component>/<framework>/`
 - [ ] The framework's Vite plugin added to `packages/components/vitest.config.ts`
 - [ ] Tests next to those components (see [testing-guidelines.md](./testing-guidelines.md))
-- [ ] Integration registered with a recursive `include` glob in `.storybook/main.js` and `vitest.config.ts` of `integration/astro5`, `astro6` and `astro7`
+- [ ] Integration registered with a recursive `include` glob in `.storybook/main.js` and `vitest.config.ts` of `integration/astro6` and `astro7`
 - [ ] `yarn test` passes
 - [ ] `yarn workspace @storybook-astro/integration-astro7 dev` loads without errors, and stories render, hydrate and pick up styles and HMR
 

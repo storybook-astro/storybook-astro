@@ -49,8 +49,8 @@ Use these scopes to identify affected areas:
 
 - `framework` - Framework package changes
 - `renderer` - Renderer package changes
-- `astro5`, `astro6`, `astro7` - Integration examples
-- `astro5-server`, `astro6-server`, `astro7-server` - Server-mode integration examples
+- `astro6`, `astro7` - Integration examples
+- `astro6-server`, `astro7-server` - Server-mode integration examples
 - `website` - Marketing and docs website
 - `react` - React framework integration
 - `vue` - Vue framework integration
@@ -145,7 +145,7 @@ Brief description of what this PR does and why.
 ## How to Test
 1. Step-by-step testing instructions
 2. Include specific Yarn commands
-3. Which integration example(s) to use (astro5, astro6, astro7)
+3. Which integration example(s) to use (astro6, astro7)
 
 ## Changes
 - Bullet list of key changes
@@ -198,7 +198,7 @@ Ensure:
 1. PR title is properly formatted
 2. All CI checks pass (lint, link check, tests, builds)
 3. The PR has an approving review (required on `develop`)
-4. For framework changes: Tested on Astro 5, 6 and 7
+4. For framework changes: Tested on Astro 6 and 7
 5. For breaking changes: Documented in PR
 6. For new features: Tests added
 

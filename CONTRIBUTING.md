@@ -29,15 +29,15 @@ Thank you for your interest in contributing! This project is community-driven an
    ```bash
    yarn dev
    ```
-   This runs the Astro 6 demo on port **6006**, the Astro 5 demo on port **6007**, and the marketing website in parallel.
+   This runs the Astro 6 demo on port **6006**, the Astro 7 demo on port **6008**, and the marketing website in parallel.
 
    Or start a single Storybook instance:
    ```bash
    # Astro 6 (port 6006)
    yarn workspace @storybook-astro/integration-astro6 dev
 
-   # Astro 5 (port 6007)
-   yarn workspace @storybook-astro/integration-astro5 dev
+   # Astro 7 (port 6008)
+   yarn workspace @storybook-astro/integration-astro7 dev
    ```
 5. Run tests:
    ```bash
@@ -109,7 +109,7 @@ This is a monorepo managed with Yarn 4 workspaces:
 **Apps and integration examples** (private, not published):
 - **`apps/website`** — Marketing website at storybook-astro.org
 - **`integration/astro6`** — Integration example using Astro 6 (also deployed as demo)
-- **`integration/astro5`** — Integration example using Astro 5.17.2 (stable)
+- **`integration/astro7`** — Integration example using Astro 7 (also deployed as demo)
 
 See `AGENTS.md` for detailed architecture documentation and AI-assisted development guidance.
 
@@ -129,8 +129,8 @@ All 17 test suites (36 tests) should pass, covering Astro, React, Vue, Svelte, P
 # Test with Astro 6
 yarn workspace @storybook-astro/integration-astro6 dev
 
-# Test with Astro 5
-yarn workspace @storybook-astro/integration-astro5 dev
+# Test with Astro 7
+yarn workspace @storybook-astro/integration-astro7 dev
 ```
 
 Check the browser console for errors and verify your changes work across different component types and Astro versions.

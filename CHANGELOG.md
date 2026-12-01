@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Removed
+- **Breaking:** Astro 5 and Vite 6 are no longer supported (#433). Storybook Astro 2.0 supports Astro 6 (Vite 7) and Astro 7 (Vite 8). Astro 5 projects keep using 1.x. The peer ranges drop `astro` 5, `vite` 6 and the integration majors only Astro 5 uses (`@astrojs/alpinejs` 0.4, `@astrojs/preact` 4, `@astrojs/react` 4, `@astrojs/solid-js` 5, `@astrojs/svelte` 7, `@astrojs/vue` 5). Storybook no longer looks for `astro.config.cjs` or `astro.config.cts`, which only Astro 5 reads.
+
 ## [1.19.1] - 2026-11-30
 
 ### Fixed

@@ -26,11 +26,15 @@ const config = {
   features: {
     // Move JSDoc/props extraction off the dev server into Storybook's docgen
     // worker. Opt-in on Storybook 10.x, where astro6 carries it so the
-    // provider stays exercised. On Storybook 11 the Docgen Server is on by
-    // default and this flag is ignored; astro7 covers that default, and astro5
-    // covers the builder path on both majors
-    // (docs/specs/docgen.md#design-decisions).
+    // provider stays exercised. Storybook 11 ignores this flag.
     experimentalDocgenServer: true,
+    // Storybook 11 turns the Docgen Server on by default; this keeps
+    // extraction in the Vite plugin under the storybook-11 CI job, so the
+    // builder path stays covered there. Storybook 10.x reads only
+    // `experimentalDocgenServer`. astro7 covers the builder path on
+    // Storybook 10 and the Docgen Server default on Storybook 11
+    // (docs/specs/docgen.md#design-decisions).
+    docgenServer: false,
     // The components manifest (what @storybook/addon-mcp reads) is built from
     // the docgen worker's payloads; on together, the build fails unless the
     // framework names its docgen engine (issue #183).

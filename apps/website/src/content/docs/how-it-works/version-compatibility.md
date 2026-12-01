@@ -3,18 +3,18 @@ title: Version Compatibility
 description: Supported Astro, Storybook, and Vite versions, and the compatibility layers that keep Storybook Astro working across Astro releases.
 ---
 
-Storybook Astro tracks Astro's major releases and includes a small set of compatibility layers that absorb the differences between Astro versions, so the same framework package renders Astro 5, 6, and 7 components consistently.
+Storybook Astro tracks Astro's major releases and includes a small set of compatibility layers that absorb the differences between Astro versions, so the same framework package renders Astro 6 and 7 components consistently. Astro 5 projects stay on Storybook Astro 1.x.
 
 ## Supported versions
 
 | Tool | Supported |
 | --- | --- |
-| **Astro** | 5.5.3+, 6.x, or 7.x |
+| **Astro** | 6.x or 7.x |
 | **Storybook** | 10.x, or 11 (betas included) |
-| **Vite** | 6.4.1+ (required by Astro 5), 7.x, or 8.x |
+| **Vite** | 7.x (Astro 6) or 8.x (Astro 7) |
 | **Node.js** | 20.16.0+, 22.19.0+, or 24.0.0+ (Storybook 11 needs 22.12.0+) |
 
-Each supported Astro major has a matching integration example in the repository (`integration/astro5`, `integration/astro6`, `integration/astro7`) plus a server-render variant, and every release is smoke-tested against all three majors. A weekly CI job also runs the test suites against the newest release of each major, so new Astro minors are checked as they ship.
+Each supported Astro major has a matching integration example in the repository (`integration/astro6`, `integration/astro7`) plus a server-render variant, and every release is smoke-tested against both majors. A weekly CI job also runs the test suites against the newest release of each major, so new Astro minors are checked as they ship.
 
 ### What changed in Astro 7
 
@@ -33,7 +33,7 @@ These layers live in `@storybook-astro/framework`. Each one solves a specific mi
 
 **Problem:** Since Astro 6, the client-side Vite transform of `.astro` files produces a stub that throws "Astro components cannot be used in the browser" — without setting the `isAstroComponentFactory` marker that the renderer uses to identify Astro components. Astro 7's Rust compiler emits the same stub.
 
-**Solution:** A post-transform Vite plugin detects the stub pattern and replaces it with a version that sets `isAstroComponentFactory = true` and preserves the `moduleId` for the server render request. The single detection string covers Astro 5–7.
+**Solution:** A post-transform Vite plugin detects the stub pattern and replaces it with a version that sets `isAstroComponentFactory = true` and preserves the `moduleId` for the server render request. The single detection string covers Astro 6 and 7.
 
 ### 2. Props passing — `patchCreateAstroCompat`
 
@@ -43,7 +43,7 @@ These layers live in `@storybook-astro/framework`. Each one solves a specific mi
 
 ### 3. Scoped CSS — `lib/componentStyles.ts`
 
-**Problem:** The client-side transform no longer includes `<style>` block imports, so Storybook's preview iframe receives the component stub but none of the scoped CSS. Astro versions also disagree on how to scope some selectors: Astro 7's compiler scopes nested selectors, while Astro 5 and 6 scope only the top-level one. Rewriting the CSS by hand can't match every version.
+**Problem:** The client-side transform no longer includes `<style>` block imports, so Storybook's preview iframe receives the component stub but none of the scoped CSS. Astro versions also disagree on how to scope some selectors: Astro 7's compiler scopes nested selectors, while Astro 6 scopes only the top-level one. Rewriting the CSS by hand can't match every version.
 
 **Solution:** Every render goes through Astro's SSR Vite server, which compiles each component it loads, including a style sub-module for each `<style>` block (`Component.astro?astro&type=style&index=N&lang.css`). After a render, the framework walks that server's module graph from every component the story loaded and collects each style sub-module and the stylesheets imported by those components and the modules they import (`import './card.css'`, Sass, CSS Modules, Vue and Svelte style blocks, plugin virtual stylesheets), as an Astro page ships them. A plugin records the CSS the server compiled for each one while rendering, as Astro 7's dev server does, and the framework sends that CSS ahead of the HTML, one `<style>` element per block or stylesheet, the way Astro's dev server ships them. Decorators' styles come before the story's, as a layout's come before a page's. The CSS carries the same scope as the markup (the `data-astro-cid-*` attribute, or the `astro-*` class with `scopedStyleStrategy: 'class'` or `'where'`) and is scoped the way the installed Astro compiler scopes it, in dev, static builds and server mode.
 
@@ -71,7 +71,7 @@ CSS Modules in framework components (React, Preact, Solid, …) need their class
 
 **Solution:** Storybook uses its own image service, whose `getURL()` returns the `/@fs/...` Vite URL from the `ImageMetadata` object, which Vite serves as a static asset in the browser (and which static builds rewrite to the emitted asset). It is installed two ways, because Astro changed how it looks the service up:
 
-- **Astro 5 through 7.3** check `globalThis.astroAsset.imageService` before the dynamic import, so the render pipeline sets that global and the import never runs.
+- **Astro 6 through 7.3** check `globalThis.astroAsset.imageService` before the dynamic import, so the render pipeline sets that global and the import never runs.
 - **Astro 7.4+** ignore the global and only load the service through `virtual:image-service`. The Storybook SSR servers and the Vitest config pass the same service as `image.service.entrypoint` (`@storybook-astro/framework/image-service`), so that import loads it.
 
 ### 7. CJS module interop — `cjsInteropPlugin`

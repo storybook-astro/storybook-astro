@@ -45,8 +45,8 @@ This skill checks code across these dimensions:
 - Example code accuracy
 
 ### 6. Performance & Compatibility
-- Astro 5, 6, and 7 handling
-- Vite 6, 7, and 8 (Rolldown) handling
+- Astro 6 and 7 handling
+- Vite 7 and 8 (Rolldown) handling
 - Vite plugin efficiency
 - HMR compatibility
 - CSS/scoped styles handling
@@ -236,7 +236,7 @@ export function vitePluginMyModule() {
   - [ ] `docs/specs/` design records and the website docs updated for shipped behavior changes, without renaming headings that source comments cite by anchor
   - [ ] JSDoc added for public APIs
 - [ ] **Compatibility**:
-  - [ ] Works with Astro 5, 6, and 7
+  - [ ] Works with Astro 6 and 7
   - [ ] No browser-only APIs in server code
   - [ ] Respects happy-dom limitations in tests
 
@@ -274,7 +274,7 @@ export function vitePluginMyModule() {
 
 ## Astro Version Compatibility
 
-Astro 5, 6, and 7 share one Container API (`experimental_AstroContainer` from `astro/container`, `middleware.ts`). What differs between versions is handled by the layers listed in AGENTS.md's [Astro Version Compatibility Layers](../../../AGENTS.md#astro-version-compatibility-layers): the component marker plugin, `patchCreateAstroCompat()`, `vitePluginAstroFonts`, framework delegation order in `render.tsx`, the Vite 8 optimizer options in `vitePluginAstroOptimizeDeps.ts` and the React refresh-wrapper guard in `vitePluginSkipNativeReactRefresh.ts`, and `lib/componentStyles.ts` with `lib/compiledStylesheets.ts`. Check a change that touches any of them against that list.
+Astro 6 and 7 share one Container API (`experimental_AstroContainer` from `astro/container`, `middleware.ts`). What differs between versions is handled by the layers listed in AGENTS.md's [Astro Version Compatibility Layers](../../../AGENTS.md#astro-version-compatibility-layers): the component marker plugin, `patchCreateAstroCompat()`, `vitePluginAstroFonts`, framework delegation order in `render.tsx`, the Vite 8 optimizer options in `vitePluginAstroOptimizeDeps.ts` and the React refresh-wrapper guard in `vitePluginSkipNativeReactRefresh.ts`, and `lib/componentStyles.ts` with `lib/compiledStylesheets.ts`. Check a change that touches any of them against that list.
 
 ## References
 

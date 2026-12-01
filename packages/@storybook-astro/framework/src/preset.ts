@@ -234,7 +234,7 @@ export const viteFinal: StorybookConfigVite['viteFinal'] = async (config, storyb
     }
   }
 
-  // The optimizer options differ between esbuild (Vite 6/7) and Rolldown
+  // The optimizer options differ between esbuild (Vite 7) and Rolldown
   // (Vite 8), so a plugin sets them once it knows which Vite is running.
   finalConfig.plugins = [...(finalConfig.plugins ?? []), vitePluginAstroOptimizeDeps()];
 

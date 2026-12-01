@@ -9,7 +9,7 @@ type HoistedScript = { type: string; code?: string; src?: string };
 type AstroCompiler = {
   transform: (
     source: string,
-    options: { filename: string; renderScript: boolean }
+    options: { filename: string }
   ) => { scripts: HoistedScript[] } | Promise<{ scripts: HoistedScript[] }>;
 };
 
@@ -32,13 +32,9 @@ export async function collectComponentScripts(
   for (const astroFilePath of astroFilePaths) {
     // Vite renders the component from its real path, so the ids must use it too.
     const filename = (await realpath(astroFilePath)).replace(/\\/g, '/');
-    // Astro 5 compiles with `renderScript: true`; without it the compiler skips
-    // scripts inside expressions and the indices drift from the rendered ids.
-    // Astro 6 and 7 always behave this way and ignore the option.
-    const { scripts: hoistedScripts } = await compiler.transform(
-      await readFile(astroFilePath, 'utf-8'),
-      { filename, renderScript: true }
-    );
+    const { scripts: hoistedScripts } = await compiler.transform(await readFile(astroFilePath, 'utf-8'), {
+      filename
+    });
 
     hoistedScripts.forEach((script, index) => {
       // The same module Astro's own Vite plugin serves for this id.
@@ -78,7 +74,7 @@ export function vitePluginComponentScripts(scripts: Map<string, string>): Plugin
 
 /**
  * Imports the compiler the project's `astro` compiles components with —
- * `@astrojs/compiler-rs` on Astro 7, `@astrojs/compiler` on Astro 5 and 6 — so
+ * `@astrojs/compiler-rs` on Astro 7, `@astrojs/compiler` on Astro 6 — so
  * the script indices match the ones in the prerendered HTML.
  */
 async function importAstroCompiler(resolveFrom: string): Promise<AstroCompiler> {

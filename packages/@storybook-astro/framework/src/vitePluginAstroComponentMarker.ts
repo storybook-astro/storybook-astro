@@ -67,7 +67,7 @@ export function vitePluginAstroComponentMarker(options?: {
 
       // Detect the Astro client-side stub pattern. Astro 6's Go compiler and
       // Astro 7's Rust compiler (now the default) both emit this same error
-      // string in the browser stub, so the single check covers Astro 5–7. If a
+      // string in the browser stub, so the single check covers Astro 6 and 7. If a
       // future compiler changes this text, components will silently miss the
       // `isAstroComponentFactory = true` marker and render blank — update the
       // string here if that happens.
@@ -98,7 +98,12 @@ export function vitePluginAstroComponentMarker(options?: {
 
           const filePath = resolved.id.split('?')[0];
 
-          return existsSync(filePath) && isFileLoadingAllowed(resolvedConfig, filePath);
+          // Vite 8.4 types this parameter as an environment's config; it reads
+          // only `server.fs`, `fsDenyGlob` and `safeModulePaths`, which the
+          // resolved config has on every Vite we support.
+          const environmentConfig = resolvedConfig as Parameters<typeof isFileLoadingAllowed>[0];
+
+          return existsSync(filePath) && isFileLoadingAllowed(environmentConfig, filePath);
         };
 
         childImports = await generateChildImports(moduleId, canLoadInBrowser);
