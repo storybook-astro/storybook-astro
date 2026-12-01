@@ -64,15 +64,31 @@ jobs:
             echo "::error::npm returned no latest version for @storybook-astro/renderer"
             exit 1
           fi
+          MAJOR=${VERSION%%.*}
+          # How this version compares with `latest`, ignoring pre-release
+          # labels: newer, same or older
+          COMPARED=$(node -e "
+            const [a, b] = process.argv.slice(1).map((v) => v.split('-')[0].split('.').map(Number));
+            const i = [0, 1, 2].find((n) => a[n] !== b[n]);
+            process.stdout.write(i === undefined ? 'same' : a[i] > b[i] ? 'newer' : 'older');
+          " "$VERSION" "$LATEST")
           if [ -n "$PRERELEASE" ] && [ "$PRERELEASE" != "beta" ]; then
             # Test and preview labels (next, alpha, canary, rc, test) stay on their own dist-tag
             echo "dist_tag=$PRERELEASE" >> "$GITHUB_OUTPUT"
             echo "promote_latest=false" >> "$GITHUB_OUTPUT"
-          elif [ "${VERSION%%.*}" -lt "${LATEST%%.*}" ]; then
+          elif [ "$COMPARED" = "older" ] && [ "$MAJOR" -lt "${LATEST%%.*}" ]; then
             # An older major's release (a 1.x hotfix once 2.x is out) gets
-            # `latest-<major>` and leaves `latest` alone
-            echo "dist_tag=latest-${VERSION%%.*}" >> "$GITHUB_OUTPUT"
+            # `latest-<major>`, or `beta-<major>` for a beta, and leaves
+            # `latest` alone
+            if [ -n "$PRERELEASE" ]; then
+              echo "dist_tag=beta-$MAJOR" >> "$GITHUB_OUTPUT"
+            else
+              echo "dist_tag=latest-$MAJOR" >> "$GITHUB_OUTPUT"
+            fi
             echo "promote_latest=false" >> "$GITHUB_OUTPUT"
+          elif [ "$COMPARED" = "older" ]; then
+            echo "::error::$VERSION is older than latest ($LATEST) in the same major; publish it by hand with its own dist-tag"
+            exit 1
           else
             # Stable and beta releases publish under beta, then move latest
             echo "dist_tag=beta" >> "$GITHUB_OUTPUT"

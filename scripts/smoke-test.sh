@@ -12,8 +12,9 @@
 #   bash scripts/smoke-test.sh 7 fresh  # astro 7 only, fresh install
 #   bash scripts/smoke-test.sh both upgrade
 #
-# The upgrade scenario installs the current @latest from npm first,
-# verifies it works, then upgrades to the local tarball and verifies again.
+# The upgrade scenario installs the current 1.x release from npm first
+# (@latest-1 once 2.x is @latest, @latest until then), verifies it works,
+# then upgrades to the local tarball and verifies again.
 # It requires the packages to already be published on npm (use after a beta publish).
 
 set -euo pipefail
@@ -119,8 +120,13 @@ run_fresh() {
 run_upgrade() {
   local astro_ver="$1"
   local work_dir="$WORK_ROOT/upgrade-astro${astro_ver}"
+  # This is the 1.x branch: once 2.x is @latest, the 1.x line is @latest-1.
+  local baseline=latest
+  if [ -n "$(npm view @storybook-astro/framework dist-tags.latest-1 2>/dev/null)" ]; then
+    baseline=latest-1
+  fi
 
-  header "Upgrade from @latest / Astro $astro_ver"
+  header "Upgrade from @$baseline / Astro $astro_ver"
   mkdir -p "$work_dir"
 
   log "Copying template files..."
@@ -128,10 +134,10 @@ run_upgrade() {
   cp -r "$REPO_ROOT/smoke/templates/astro${astro_ver}/." "$work_dir/"
 
   # Phase 1: install from npm @latest
-  log "Generating package.json (npm @latest)..."
+  log "Generating package.json (npm @$baseline)..."
   sed \
-    -e "s|file:__FRAMEWORK_TGZ__|@storybook-astro/framework@latest|g" \
-    -e "s|file:__RENDERER_TGZ__|@storybook-astro/renderer@latest|g" \
+    -e "s|file:__FRAMEWORK_TGZ__|@storybook-astro/framework@$baseline|g" \
+    -e "s|file:__RENDERER_TGZ__|@storybook-astro/renderer@$baseline|g" \
     "$work_dir/package.json.tmpl" > "$work_dir/package.json"
   # Remove the overrides block — not needed when installing from npm
   node -e "
@@ -142,16 +148,16 @@ run_upgrade() {
   "
   rm "$work_dir/package.json.tmpl"
 
-  log "Installing @latest from npm..."
+  log "Installing @$baseline from npm..."
   cd "$work_dir"
   npm install --legacy-peer-deps --no-package-lock --silent
 
-  log "Verifying @latest works..."
+  log "Verifying @$baseline works..."
   run_with_timeout 180 ./node_modules/.bin/storybook build --quiet --test \
-    || { fail "storybook build failed on @latest — upgrade test cannot proceed"; exit 1; }
+    || { fail "storybook build failed on @$baseline — upgrade test cannot proceed"; exit 1; }
   ./node_modules/.bin/vitest run
 
-  ok "@latest verified"
+  ok "@$baseline verified"
 
   # Phase 2: upgrade to new tarball
   log "Upgrading to new tarball..."

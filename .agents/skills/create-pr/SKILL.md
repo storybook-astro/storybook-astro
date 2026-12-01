@@ -16,8 +16,9 @@ Storybook Astro uses Gitflow-inspired branching. See `docs/RELEASING.md` for the
 | `main` | Stable branch. All releases are tagged here. |
 | `develop` | Integration branch for in-progress work. PRs merge here first. |
 | `website` | What Cloudflare deploys to storybook-astro.org (`deploy-website.yml`). Gets stable releases, published hotfixes (merged from `main` after the publish) and website-only changes. |
+| `1.x` | The last 1.x release, for Astro 5 hotfixes now that 2.0 drops Astro 5. Protected like `develop`. |
 | `feature/*` | Feature branches off `develop` (e.g., `feature/vue-slots`) |
-| `fix/*` | Bug fix branches off `develop`. Hotfixes branch off `main` instead. |
+| `fix/*` | Bug fix branches off `develop`. Hotfixes branch off `main` instead, and 1.x hotfixes off `1.x`. |
 | `website/*` | Website-only changes, branched off `main`. PRs go to `main`, then `website`. |
 | `release/*` | Only when a release needs a freeze while `develop` moves on (see `docs/RELEASING.md`). Releases normally merge `develop` directly. |
 
@@ -97,7 +98,7 @@ Analyze your changes to determine:
 - **Type**: What kind of change? (feat, fix, docs, test, etc.)
 - **Scope**: Which package/area? (framework, renderer, react, etc.)
 - **Summary**: What does the change do? (clear, actionable, present tense)
-- **Base Branch**: `develop` for new work. Hotfixes branch from `main` and need PRs to `main` and `develop`; `website` gets them by a merge of `main` after the publish. Website-only changes need PRs to `main` and `website`. See `docs/RELEASING.md`.
+- **Base Branch**: `develop` for new work. Hotfixes branch from `main` and need PRs to `main` and `develop`; `website` gets them by a merge of `main` after the publish. Website-only changes need PRs to `main` and `website`. A 1.x (Astro 5) hotfix goes to `1.x` only; a port to 2.x is a separate PR to `develop`. See `docs/RELEASING.md`.
 - **Issue and milestone**: Which issue it closes, and that issue's release milestone
 
 ### 4. Push Branch
