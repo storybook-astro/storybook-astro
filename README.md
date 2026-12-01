@@ -275,7 +275,7 @@ This tracks Astro's built-in framework features and their compatibility status.
 ### ⚠️ Partial
 
 - **`astro:assets` (Image Optimization)** — works in components but requires a fallback approach for stories due to module resolution. Components can accept both `ImageMetadata` and string URLs to maintain compatibility.
-- **Astro Fonts** — fonts declared in `astro.config.*` are resolved through their providers and loaded as `@font-face` CSS. The runtime exports (`fontData`, `experimental_getFontFileURL`) are still stubs, and preload links and fallback metrics aren't generated. See the [roadmap](https://storybook-astro.org/guides/roadmap/).
+- **Astro Fonts** — fonts declared in `astro.config.*` are resolved through their providers and loaded as `@font-face` CSS. The runtime exports (`fontData`, `experimental_getFontFileURL`) are still stubs, and preload links and fallback metrics aren't generated. See [Astro Font Provider API](https://storybook-astro.org/guides/styling/#astro-font-provider-api) in the Styling guide.
 
 ## Known Issues
 
