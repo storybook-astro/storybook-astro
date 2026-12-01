@@ -479,7 +479,7 @@ When a process changes, update the skill along with the doc it follows, so the t
 
 See [`docs/RELEASING.md`](./docs/RELEASING.md) for the full release process, including:
 - Semantic versioning conventions
-- Branching model (`main`, `develop`, `website`, `feature/*`, `fix/*`). Releases merge `develop` straight into `main` and `website`
+- Branching model (`main`, `develop`, `website`, `1.x`, `feature/*`, `fix/*`). Releases merge `develop` straight into `main` and `website`; `1.x` takes Astro 5 hotfixes
 - Distinction between **package releases** (go through `develop` → `main`) and **website-only changes** (merge directly to `main`)
 - Hotfix and mixed-change workflows
 - Pre-publish smoke test (`yarn smoke`)

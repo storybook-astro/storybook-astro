@@ -8,7 +8,7 @@ Step-by-step guide for publishing a new version of `@storybook-astro/framework` 
 
 **What gets published**: Only `packages/@storybook-astro/framework` and `packages/@storybook-astro/renderer`. The website, integration examples, and component library are not published.
 
-**Branch rule**: Releases always tag from `main`. Never tag on `develop` or a feature branch — the publish workflow triggers on any `v*` tag push, regardless of branch. The one exception is a [hotfix while a canary is on `main`](#hotfix-while-a-canary-is-on-main).
+**Branch rule**: Releases always tag from `main`. Never tag on `develop` or a feature branch — the publish workflow triggers on any `v*` tag push, regardless of branch. The exceptions are a [hotfix while a canary is on `main`](#hotfix-while-a-canary-is-on-main) and a [1.x hotfix](#1x-hotfix-astro-5), tagged on `1.x`.
 
 **Milestone**: Each release has a GitHub milestone named for its version (`1.15.0`). Before you tag, every open issue on it is either fixed on `develop` or moved to the next release's milestone. Setting a milestone needs the API, because `gh issue edit --milestone` and `gh pr edit --milestone` fail in this repo (they still query the retired classic Projects):
 
@@ -145,6 +145,8 @@ This triggers the **Publish to npm** workflow (`.github/workflows/publish.yml`),
 3. Runs smoke tests — tarball install on Astro 6 and 7, storybook build + vitest
 4. Publishes renderer then framework with the `beta` dist-tag
 5. Promotes both to `latest`
+
+A stable release of an older major than `latest` (a [1.x hotfix](#1x-hotfix-astro-5) once 2.x is out) is published under `latest-<major>` instead, and `latest` stays where it is.
 
 ### 8. Verify the publish
 
@@ -293,6 +295,68 @@ Branch from the latest stable tag instead of `main`, and publish from the fix br
 
 ---
 
+## 1.x hotfix (Astro 5)
+
+2.0 drops Astro 5 ([#433](https://github.com/storybook-astro/storybook-astro/issues/433)). The `1.x` branch starts at the 1.19.1 release and takes fixes that Astro 5 users need. It's protected like `develop`: a PR needs one approving review, and only `lukemcd` and `slawekkolodziej` can push to it directly. Fix on `1.x` only what can't wait for those users to move to 2.x.
+
+`1.x` never merges into `develop` or `main`, and they never merge into it. A fix that also applies to 2.x goes to `develop` in its own PR.
+
+### 1. Branch from `1.x`
+
+```bash
+git fetch origin
+git checkout -b fix/1.x-describe-the-bug origin/1.x
+```
+
+### 2. Fix, test, validate
+
+Run the full check sequence from step 4 of the standard release. On `1.x`, `yarn smoke` covers Astro 5, 6 and 7.
+
+### 3. Bump the patch version and update both changelogs
+
+In both `package.json` files, increment the patch number only (`1.19.2`). Add the entry to `CHANGELOG.md` and `apps/website/src/content/docs/reference/changelog.md`.
+
+### 4. Open a PR to `1.x`
+
+```bash
+git push origin fix/1.x-describe-the-bug
+gh pr create --base 1.x --title "fix: describe the bug"
+```
+
+If the fix applies to 2.x too, port it in a separate PR from a branch cut from `develop`.
+
+### 5. Tag on `1.x`
+
+After the PR merges:
+
+```bash
+git checkout 1.x
+git pull origin 1.x
+git tag v1.19.2
+git push origin v1.19.2
+```
+
+The tag runs the publish workflow as it is on `1.x`, which tests Astro 5, 6 and 7.
+
+### 6. Verify the publish
+
+Check the workflow and dist-tags as in [step 8](#8-verify-the-publish) of the standard release. Which tag the hotfix gets depends on what `latest` is:
+
+- **Until 2.0.0 is on npm**, `latest` is a 1.x version, so the hotfix becomes `latest` like any stable release.
+- **Once `latest` is 2.x**, the hotfix is published under `latest-1` and `latest` doesn't move. `npm view @storybook-astro/framework dist-tags` shows `latest-1: 1.19.2`. Astro 5 users install it with `npm install @storybook-astro/framework@latest-1`.
+
+### 7. Changelogs on `develop` and the website
+
+Add the release's entries to `CHANGELOG.md` and the website changelog on `develop` in a changelog-only PR, so the history on `main` lists it.
+
+Until 2.0.0 ships, the site documents 1.x: also merge `1.x` into `website` after the publish (`git checkout website && git pull origin website && git merge --no-ff 1.x && git push origin website`). After that, the site documents 2.x, and the changelog line reaches it with the next 2.x release.
+
+### 8. Thank the reporter
+
+As in hotfix step 8.
+
+---
+
 ## Website-only changes
 
 Changes to `apps/website/` only — documentation updates, styling, copy — do **not** need a release:
@@ -364,6 +428,7 @@ npm dist-tag add @storybook-astro/framework@1.0.4 latest
 | Feature / fix | `develop` | `develop` → `main` + `website` | Yes | `main` |
 | Canary / preview | `develop` | `main` only (not `website`) | Yes (pre-release label) | `main` |
 | Hotfix | `main` | PRs to `main` + `develop`, then `main` → `website` after publish | Patch only | `main` |
+| 1.x hotfix (Astro 5) | `1.x` | PR to `1.x`; changelog PR to `develop`; `1.x` → `website` only until 2.0.0 ships | Patch only | `1.x` |
 | Website-only | `main` | `main` + `website` | No | — |
 
 ### Key commands
