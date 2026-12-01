@@ -9,7 +9,7 @@ const patchedPlugins = new WeakSet<Plugin>();
  * run it. On Vite 8, plugin-react's `vite:react:refresh-wrapper` plugin swaps
  * itself for a Rolldown builtin (`builtin:vite-react-refresh-wrapper`), but
  * plugin-react decides from the Vite next to it, which in a monorepo can
- * differ from the running one (#379). On Vite 6 or plain Vite 7 it can hand
+ * differ from the running one (#379). On plain Vite 7 it can hand
  * back a hoisted Vite 8's builtin, which fails every client module transform
  * there ("Missing field `moduleType`"), so iframe.html and every story return
  * a 500. The builtin is left out of that environment, which costs Fast Refresh
@@ -30,8 +30,8 @@ export function vitePluginSkipNativeReactRefresh(): Plugin {
   return {
     name: 'storybook-astro:skip-native-react-refresh',
     configResolved(this: { meta?: { rolldownVersion?: string } } | void, config) {
-      // Vite 6 calls this hook with no `this`, and plain Vite 7 passes `meta`
-      // without `rolldownVersion`; the patch goes ahead on both.
+      // Plain Vite 7 passes `meta` without `rolldownVersion`; the patch goes
+      // ahead there.
       if (this?.meta?.rolldownVersion) {
         return;
       }

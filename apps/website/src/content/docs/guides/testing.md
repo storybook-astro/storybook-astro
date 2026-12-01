@@ -240,7 +240,7 @@ See the [Slots](/writing-stories/slots/), [Props](/writing-stories/props/) and
 ## Storybook Test addon (`@storybook/addon-vitest`)
 
 Storybook's official test runner turns every story into a Vitest browser test — no
-test file to write. It works with Astro components on **Astro 5, 6 and 7**: each
+test file to write. It works with Astro components on **Astro 6 and 7**: each
 story is rendered through the same server-side pipeline the Storybook canvas
 uses, and any [play function](https://storybook.js.org/docs/writing-stories/play-function)
 runs against the resulting DOM.

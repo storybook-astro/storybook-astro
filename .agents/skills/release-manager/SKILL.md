@@ -74,7 +74,7 @@ yarn lint:links
 yarn test
 rm -rf packages/@storybook-astro/renderer/dist packages/@storybook-astro/framework/dist
 yarn build:packages
-yarn smoke   # tarball install into fresh Astro 5, 6 and 7 projects
+yarn smoke   # tarball install into fresh Astro 6 and 7 projects
 ```
 
 **4. Commit and push to `develop`**
@@ -115,7 +115,7 @@ Only tag on `main`: the publish workflow runs on any `v*` tag, whatever branch i
 The tag runs `.github/workflows/publish.yml`, which:
 1. Lints and clean-builds both packages
 2. Runs the Astro 7, 6 and 5 integration tests
-3. Runs the smoke test (`scripts/smoke-test.sh both fresh`: tarball install on Astro 5, 6 and 7, `storybook build` and vitest)
+3. Runs the smoke test (`scripts/smoke-test.sh both fresh`: tarball install on Astro 6 and 7, `storybook build` and vitest)
 4. Publishes the renderer, then the framework, under the dist-tag from the table above
 5. Promotes both to `latest` for stable and beta versions
 
@@ -245,7 +245,7 @@ A change that touches both packages and the website follows the standard release
 - [ ] Both `packages/@storybook-astro/*/package.json` files at the same new version
 - [ ] `CHANGELOG.md` and `apps/website/src/content/docs/reference/changelog.md` have the dated section (no `[Unreleased]` on the website page)
 - [ ] `yarn lint`, `yarn lint:links` and `yarn test` pass
-- [ ] Clean `yarn build:packages` and `yarn smoke` (Astro 5, 6 and 7) pass
+- [ ] Clean `yarn build:packages` and `yarn smoke` (Astro 6 and 7) pass
 - [ ] Release commit pushed to `develop`
 - [ ] `develop` merged into `main` and `website` and pushed
 - [ ] Tag created on `main` and pushed
@@ -270,7 +270,7 @@ A change that touches both packages and the website follows the standard release
 - `CHANGELOG.md` - Release history
 - `apps/website/src/content/docs/reference/changelog.md` - Website changelog (released versions only)
 - `.github/workflows/publish.yml` - Publishes on `v*` tag push
-- `.github/workflows/smoke-test.yml` - Smoke test on PRs to `main` (Astro 5, 6, 7), with manual dispatch for the `upgrade` scenario after a publish
+- `.github/workflows/smoke-test.yml` - Smoke test on PRs to `main` (Astro 6, 7), with manual dispatch for the `upgrade` scenario after a publish
 - `.github/workflows/branch-protection.yml` - Rejects PRs from `main` into `develop`
 - `scripts/smoke-test.sh` - Smoke test script (`yarn smoke [5|6|7|both] [fresh|upgrade|both]`)
 - `smoke/templates/` - Minimal Astro project templates used by smoke tests

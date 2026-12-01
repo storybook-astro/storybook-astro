@@ -57,11 +57,6 @@ jobs:
         env:
           STORYBOOK_DISABLE_TELEMETRY: 1
 
-      - name: Build Storybook (Astro 5)
-        run: timeout 180 yarn workspace @storybook-astro/integration-astro5 build --test || test $? -eq 124
-        env:
-          STORYBOOK_DISABLE_TELEMETRY: 1
-
       - name: Install Playwright browsers
         run: |
           # The runner's Ubuntu mirror sometimes can't be resolved, which fails
@@ -84,11 +79,6 @@ jobs:
         env:
           STORYBOOK_DISABLE_TELEMETRY: 1
 
-      - name: Browser tests (Astro 5 static)
-        run: yarn workspace @storybook-astro/integration-astro5 test:browser
-        env:
-          STORYBOOK_DISABLE_TELEMETRY: 1
-
       - name: Storybook Test addon (Astro 7)
         run: yarn workspace @storybook-astro/integration-astro7 test:storybook
         env:
@@ -99,12 +89,7 @@ jobs:
         env:
           STORYBOOK_DISABLE_TELEMETRY: 1
 
-      - name: Storybook Test addon (Astro 5)
-        run: yarn workspace @storybook-astro/integration-astro5 test:storybook
-        env:
-          STORYBOOK_DISABLE_TELEMETRY: 1
-
-  # Runs astro5, astro6 and astro7 against Storybook 11 (#205), since both
+  # Runs astro6 and astro7 against Storybook 11 (#205), since both
   # packages support 10 and 11; the framework and renderer unit suites run in
   # the astro7 leg. The versions are pinned in scripts/storybook-next-versions.json
   # so a new Storybook prerelease can't turn unrelated PRs red; the scheduled
@@ -118,7 +103,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        app: [astro7, astro6, astro5]
+        app: [astro7, astro6]
 
     env:
       APP: '@storybook-astro/integration-${{ matrix.app }}'

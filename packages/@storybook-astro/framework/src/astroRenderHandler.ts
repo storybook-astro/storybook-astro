@@ -404,8 +404,8 @@ async function renderDecoratedRoot(
 
 /**
  * Marks each slot's HTML string as already-rendered so the Astro Container emits
- * it raw instead of escaping it. Astro 5 and 7 render string slots raw anyway,
- * but Astro 6 escapes an unmarked string slot — this normalizes all versions.
+ * it raw instead of escaping it. Astro 7 renders string slots raw anyway, but
+ * Astro 6 escapes an unmarked string slot — this normalizes both versions.
  * `markHTMLString` tags the string via a global symbol, so it's recognized even
  * across Astro module instances.
  */

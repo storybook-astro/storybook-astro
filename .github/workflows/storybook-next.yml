@@ -7,8 +7,8 @@ name: Storybook next
 # failure opens (or comments on) an issue instead — once per prerelease.
 # The storybook-11 job in build.yml runs on PRs against pinned versions
 # (scripts/storybook-next-versions.json). When this job passes on a newer
-# prerelease, bump those pins in a PR; its storybook-11 job checks astro5,
-# astro6 and astro7 against them before they reach develop.
+# prerelease, bump those pins in a PR; its storybook-11 job checks astro6
+# and astro7 against them before they reach develop.
 
 on:
   schedule:

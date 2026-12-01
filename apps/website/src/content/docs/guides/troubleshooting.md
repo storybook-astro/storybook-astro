@@ -5,89 +5,7 @@ description: Common issues and solutions when installing or using Storybook Astr
 
 Having trouble? Check the common issues and solutions below.
 
-## Installation Issues
-
-### npm ERESOLVE: Could not resolve peer dependencies with Vite 5
-
-**Error message:**
-```
-npm error code ERESOLVE
-npm error ERESOLVE could not resolve
-npm error Could not resolve dependency:
-npm error dev @storybook-astro/framework
-npm error Conflicting peer dependency: vite@...
-```
-
-**What's happening:**
-
-This error occurs when your project uses Astro 5 with Vite 5.x and npm tries to resolve optional peer dependencies. The issue is an upstream incompatibility in the Astro Solid integration:
-
-- `@astrojs/solid-js@6.0.1` requires `solid-devtools@^0.30.1`
-- That version brings in `solid-start@0.3.11`, which only supports `vite@^4.4.6`
-- This conflicts with Vite 5.x
-
-This is a **transitive dependency issue in the Astro ecosystem**, not a problem with Storybook Astro itself.
-
-**Solutions:**
-
-#### Option 1: Use `--legacy-peer-deps` (if not using Solid)
-
-If you're not using the Solid framework integration, this is the quickest workaround:
-
-```bash
-npm install -D --legacy-peer-deps storybook @storybook/builder-vite @storybook-astro/framework
-```
-
-#### Option 2: Use Yarn instead of npm
-
-Yarn's dependency resolution algorithm handles this edge case better:
-
-```bash
-yarn add -D storybook @storybook/builder-vite @storybook-astro/framework
-```
-
-#### Option 3: Wait for upstream fixes
-
-The Astro team will eventually update `@astrojs/solid-js` to use newer `solid-devtools` that supports Vite 5+. Monitor [Astro's releases](https://github.com/withastro/astro/releases).
-
-**Why we don't recommend `--legacy-peer-deps` universally:**
-
-`--legacy-peer-deps` disables npm's peer dependency validation, which can mask real incompatibilities. We only suggest it as a workaround for this specific upstream issue.
-
----
-
 ## Runtime Issues
-
-### Vite Version Mismatch: "Cannot read properties of undefined"
-
-**Error message:**
-```
-TypeError: Cannot read properties of undefined (reading 'name')
-at TransformPluginContext.transform (vite-plugin-astro/index.js:161:30)
-```
-
-**Cause:**
-
-This error occurs when Vite 5.x is installed in a project using Astro 5.17.2+. Modern Astro 5 requires Vite 6.4.1+, not 5.x. The Astro Vite plugin expects features introduced in Vite 6 (like `this.environment`).
-
-**Solution:**
-
-Install Vite 6.4.1 or later:
-
-```bash
-npm install -D vite@^6.4.1
-```
-
-If Vite 5.x is already installed, do a clean install:
-
-```bash
-rm -rf node_modules package-lock.json
-npm install
-```
-
-The framework now requires `vite@^6.4.1 || ^7.0.0 || ^8.0.0` for compatibility with Astro 5+.
-
----
 
 ### `No loader is configured for ".node" files` (fsevents)
 
@@ -282,7 +200,7 @@ export const Default = {
 
 **Cause:**
 
-Early Astro **6.0.x** releases (e.g. `6.0.3`) HTML-escape string slot content in the Container API. This was fixed in a later Astro 6.x release. **Astro 5 and Astro 7 are not affected.**
+Early Astro **6.0.x** releases (e.g. `6.0.3`) HTML-escape string slot content in the Container API. This was fixed in a later Astro 6.x release. **Astro 7 is not affected.**
 
 **Solution:**
 
@@ -343,12 +261,6 @@ open an issue so it can be handled by default.
 ---
 
 ## Known Limitations
-
-### Vite 5 + Solid Integration
-
-The Solid framework integration (`@astrojs/solid-js@6.0.1`) has a transitive dependency incompatibility with Vite 5. See the [npm ERESOLVE solution](#npm-eresolve-could-not-resolve-peer-dependencies-with-vite-5) above.
-
-**Status:** Waiting for Astro to update the Solid integration with compatible dependencies.
 
 ### Production Builds
 

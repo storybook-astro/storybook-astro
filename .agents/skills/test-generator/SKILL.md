@@ -41,7 +41,7 @@ packages/components/src/Counter/
 └── vue/      Counter.vue    Counter.stories.js  Counter.test.ts
 ```
 
-`packages/components/vitest.config.ts` picks up `src/**/*.test.ts` and runs them in happy-dom, with `@testing-library/jest-dom/vitest` matchers loaded from `vitest.setup.ts`. All three integration apps (`integration/astro5`, `astro6`, `astro7`) load these stories.
+`packages/components/vitest.config.ts` picks up `src/**/*.test.ts` and runs them in happy-dom, with `@testing-library/jest-dom/vitest` matchers loaded from `vitest.setup.ts`. Both integration apps (`integration/astro6`, `astro7`) load these stories.
 
 The integration apps also have their own tests:
 - `src/**/*.test.ts` - Vitest tests for app-specific stories (`yarn workspace @storybook-astro/integration-astro7 test`)

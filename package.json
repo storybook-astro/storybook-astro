@@ -20,6 +20,12 @@
     "smoke": "bash scripts/smoke-test.sh"
   },
   "devDependencies": {
+    "@astrojs/alpinejs": "1.0.0",
+    "@astrojs/preact": "6.0.0",
+    "@astrojs/react": "7.1.0",
+    "@astrojs/solid-js": "7.0.0",
+    "@astrojs/svelte": "9.0.0",
+    "@astrojs/vue": "7.0.0",
     "@eslint/js": "^9.39.2",
     "@typescript-eslint/eslint-plugin": "^8.18.2",
     "@typescript-eslint/parser": "^8.18.2",

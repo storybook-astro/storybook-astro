@@ -119,7 +119,7 @@ Stories with `parameters.renderer` compose through `defaultDecorateStory` and ap
 
 `defaultDecorateStory` is **not** fully equivalent to each framework's own composition. React's JSX decorators work, but Vue's documented `(story) => ({ components: { story }, template })` shape depends on `@storybook/vue3`'s own `decorateStory` normalization and renders as stringified function text under generic composition. **Vue decorators must use the render-function form** `(story) => () => h('div', attrs, [h(story())])` — see `integration/*/.storybook/preview.js`.
 
-**Files**: `integration/{astro5,astro6,astro7}/.storybook/preview.js`, `packages/components/src/Counter/{react,vue}/Counter.stories.js`, `integration/*/src/components/Counter/Decorators.test.ts`.
+**Files**: `integration/{astro6,astro7}/.storybook/preview.js`, `packages/components/src/Counter/{react,vue}/Counter.stories.js`, `integration/*/src/components/Counter/Decorators.test.ts`.
 
 ### Renderer composition
 
@@ -150,7 +150,7 @@ Stories with `parameters.renderer` compose through `defaultDecorateStory` and ap
 
 ### Global decorators
 
-Cross-app coverage of every authoring position and mode. `integration/{astro5,astro6,astro7}` each declare a real global Astro decorator (`GlobalWrapper.astro`, guarded on `parameters.renderer === 'astro'`) plus React/Vue global decorators that pass through for Astro stories. `packages/components/src/Decorator/` holds the shared examples: component-level, story-level, two-decorator chain, HTML-string, named-slot, and bare-component shapes. `integration/{astro5,astro6,astro7}-server` verify a decorated story in server-mode builds. CSF4 `definePreview` decorators are covered by `framework/src/csf4-decorators.test.ts`.
+Cross-app coverage of every authoring position and mode. `integration/{astro6,astro7}` each declare a real global Astro decorator (`GlobalWrapper.astro`, guarded on `parameters.renderer === 'astro'`) plus React/Vue global decorators that pass through for Astro stories. `packages/components/src/Decorator/` holds the shared examples: component-level, story-level, two-decorator chain, HTML-string, named-slot, and bare-component shapes. `integration/{astro6,astro7}-server` verify a decorated story in server-mode builds. CSF4 `definePreview` decorators are covered by `framework/src/csf4-decorators.test.ts`.
 
 ## Known Limitations
 

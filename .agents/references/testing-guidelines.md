@@ -11,7 +11,7 @@ Each workspace has its own `vitest.config.ts`, and `yarn test` runs each workspa
 | `packages/@storybook-astro/framework` | Unit tests for `src/**/*.test.ts` | `node` |
 | `packages/@storybook-astro/renderer` | Unit tests for `src/**/*.test.ts`. Build-only virtual modules resolve to empty modules and are replaced with `vi.mock` | `node` |
 | `packages/components` | Shared components, one test per framework folder (`src/<Component>/<framework>/*.test.ts`) | `happy-dom`, with `@testing-library/jest-dom` from `vitest.setup.ts` |
-| `integration/astro5`, `astro6`, `astro7` | Astro stories rendered through Astro SSR (`src/components/<Component>/*.test.ts`) | `node`. `lib/vitest-setup.ts` installs happy-dom's `window` and `document` as globals, and `.storybook/vitest.setup.ts` applies the preview's project annotations |
+| `integration/astro6`, `astro7` | Astro stories rendered through Astro SSR (`src/components/<Component>/*.test.ts`) | `node`. `lib/vitest-setup.ts` installs happy-dom's `window` and `document` as globals, and `.storybook/vitest.setup.ts` applies the preview's project annotations |
 
 The integration apps also have browser tests:
 
@@ -89,7 +89,7 @@ Unmount what you render (`root.unmount()`, `render(null, element)`) and remove t
 
 ## Before Pushing
 
-The pre-PR checklist in [AGENTS.md](../../AGENTS.md#before-opening-a-pr) is `yarn lint`, `yarn lint:links` and `yarn test`. CI (`.github/workflows/build.yml`) also builds each integration app and runs `test:browser` and `test:storybook` for astro5, astro6 and astro7, on Storybook 10 and again on the Storybook 11 versions pinned in `scripts/storybook-next-versions.json`.
+The pre-PR checklist in [AGENTS.md](../../AGENTS.md#before-opening-a-pr) is `yarn lint`, `yarn lint:links` and `yarn test`. CI (`.github/workflows/build.yml`) also builds each integration app and runs `test:browser` and `test:storybook` for astro6 and astro7, on Storybook 10 and again on the Storybook 11 versions pinned in `scripts/storybook-next-versions.json`.
 
 ## Best Practices
 

@@ -117,7 +117,7 @@ const author = {
 ### Step 3 — Integration verification
 
 - In `integration/astro6` (has `@storybook/addon-docs`): verify "Show code" on an existing autodocs page shows the generated Astro snippet and live-updates when controls change args; add one story with `parameters.docs.codePanel = true` exercising the Code Panel; one story with `parameters.docs.source.code` proving the workaround still wins.
-- Spot-check `integration/astro5` and `integration/astro7` (Vite 8 / Rolldown resolves the new entry differently). There is no `integration/astro6-csf4` app — an earlier draft of this plan named one.
+- Spot-check `integration/astro6` and `integration/astro7` (Vite 8 / Rolldown resolves the new entry differently). There is no `integration/astro6-csf4` app — an earlier draft of this plan named one.
 - Confirm a React story's docs page is unchanged (no Astro snippet leakage).
 - Rebuild packages first (`yarn build:packages`) — integration apps consume `dist`.
 

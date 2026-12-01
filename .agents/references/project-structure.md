@@ -38,7 +38,6 @@ storybook-astro/
 ├── apps/
 │   └── website/                  # Private: documentation website (Astro)
 ├── integration/                  # Private: Storybook apps that consume the packages
-│   ├── astro5/                   # Astro 5, Vite 6, port 6007
 │   ├── astro6/                   # Astro 6, Vite 7, port 6006
 │   └── astro7/                   # Astro 7, Vite 8, port 6008
 ├── smoke/                        # Templates for the pre-publish smoke test
@@ -76,7 +75,6 @@ yarn dev:packages
 yarn dev
 
 # One integration app
-yarn workspace @storybook-astro/integration-astro5 dev
 yarn workspace @storybook-astro/integration-astro6 dev
 yarn workspace @storybook-astro/integration-astro7 dev
 
@@ -126,7 +124,7 @@ The main ones:
 
 ## Astro Version Support
 
-Astro 5 (5.5.3+), 6 and 7 are supported. The integration apps pin Astro 5.17.2, 6.4.8 and 7.4.13. The code that adapts to each version is listed in [AGENTS.md's Astro Version Compatibility Layers](../../AGENTS.md#astro-version-compatibility-layers).
+Astro 6 and 7 are supported (Astro 5 only on 1.x). The integration apps pin Astro 6.4.8 and 7.4.13. The code that adapts to each version is listed in [AGENTS.md's Astro Version Compatibility Layers](../../AGENTS.md#astro-version-compatibility-layers).
 
 ## Development Workflow
 

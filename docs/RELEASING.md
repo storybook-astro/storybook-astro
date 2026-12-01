@@ -90,7 +90,7 @@ yarn lint
 # Link check
 yarn lint:links
 
-# Unit and integration tests (every workspace, including the Astro 5, 6 and 7 apps)
+# Unit and integration tests (every workspace, including the Astro 6 and 7 apps)
 yarn test
 
 # Clean build
@@ -102,7 +102,7 @@ yarn build:packages
 yarn smoke
 ```
 
-`yarn smoke` takes a few minutes. It creates a fresh Astro 5, Astro 6 and Astro 7 project in `/tmp/`, installs the packed tarballs, runs `storybook build`, and runs the component tests. If it fails, the working directory is preserved at `/tmp/sb-smoke-*` for inspection.
+`yarn smoke` takes a few minutes. It creates a fresh Astro 6 and Astro 7 project in `/tmp/`, installs the packed tarballs, runs `storybook build`, and runs the component tests. If it fails, the working directory is preserved at `/tmp/sb-smoke-*` for inspection.
 
 ### 5. Commit and push to `develop`
 
@@ -142,7 +142,7 @@ This triggers the **Publish to npm** workflow (`.github/workflows/publish.yml`),
 
 1. Lints and clean-builds both packages
 2. Runs the Astro 7, 6 and 5 integration tests
-3. Runs smoke tests — tarball install on Astro 5, 6 and 7, storybook build + vitest
+3. Runs smoke tests — tarball install on Astro 6 and 7, storybook build + vitest
 4. Publishes renderer then framework with the `beta` dist-tag
 5. Promotes both to `latest`
 
@@ -372,7 +372,7 @@ npm dist-tag add @storybook-astro/framework@1.0.4 latest
 yarn lint                          # Lint check
 yarn test                          # Unit + portable story tests
 yarn build:packages                # Build both packages (after rm -rf dist)
-yarn smoke                         # Full tarball smoke test (Astro 5 + 6 + 7)
+yarn smoke                         # Full tarball smoke test (Astro 6 + 7)
 yarn smoke 6 fresh                 # Smoke test Astro 6 only
 yarn smoke both upgrade            # Upgrade scenario (requires packages on npm)
 git tag vX.Y.Z && git push origin vX.Y.Z   # Trigger publish workflow
