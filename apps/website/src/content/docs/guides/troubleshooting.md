@@ -262,7 +262,7 @@ open an issue so it can be handled by default.
 `storybook build` renders Astro stories with your project's own `astro build`. A few things differ from dev and from your site:
 
 - **Static builds** (the default) pre-render each Astro story with its args, so its Controls are disabled. Use [server mode](/reference/configuration/#rendermode) for Controls that re-render Astro stories in a deployed Storybook.
-- The generated Astro app ignores your `base`, `trailingSlash`, `build.assetsPrefix` and `redirects`, since Storybook serves it.
+- Builds use your whole `astro.config` except the settings Storybook controls: where and how the app is built (`srcDir`, `outDir`, `publicDir`, `output`, `adapter` and `build.assets`, `build.assetsPrefix`, `build.client`, `build.server`, `build.serverEntry`), how it's served (`base`, `trailingSlash`, `redirects`, and `i18n` apart from its locales and default locale), and `image.service`, which Storybook replaces with a passthrough service.
 - Under a subpath, server islands, actions and root-relative paths to `public/` files still point at the root of the host. See [Serving under a subpath](/reference/configuration/#serving-under-a-subpath).
 
 ---

@@ -38,16 +38,11 @@ Sanitization is **enabled by default** with conservative settings:
 - **What's preserved**: A safe allowlist of HTML tags and attributes
 - **Dangerous content removed**: Scripts, event handlers, dangerous protocols
 
-The default allowlist includes common formatting tags:
+The default allowlist has these tags:
 
-- Text formatting: `<b>`, `<strong>`, `<em>`, `<i>`, `<u>`, `<s>`
-- Structure: `<p>`, `<div>`, `<span>`, `<br>`, `<hr>`
-- Lists: `<ul>`, `<ol>`, `<li>`
-- Tables: `<table>`, `<thead>`, `<tbody>`, `<tfoot>`, `<tr>`, `<th>`, `<td>`
-- Media: `<img>` (src, alt, title, width, height)
-- Links: `<a>` (href, target, rel)
-- Code: `<code>`, `<pre>`, `<kbd>`
-- And more...
+`a`, `abbr`, `b`, `blockquote`, `br`, `caption`, `cite`, `code`, `col`, `colgroup`, `dd`, `details`, `dfn`, `div`, `dl`, `dt`, `em`, `figcaption`, `figure`, `h1`, `h2`, `h3`, `h4`, `h5`, `h6`, `hr`, `i`, `img`, `kbd`, `li`, `mark`, `ol`, `p`, `pre`, `q`, `rp`, `rt`, `ruby`, `s`, `samp`, `small`, `span`, `strong`, `sub`, `summary`, `sup`, `table`, `tbody`, `td`, `tfoot`, `th`, `thead`, `time`, `tr`, `u`, `ul`, `var`, `wbr`
+
+with their safe attributes, such as `href`, `target` and `rel` on `<a>`, `src`, `alt`, `width` and `height` on `<img>`, and `class`, `id`, `title`, `role` and a few `aria-*` attributes on any tag.
 
 ## Configuration
 
@@ -296,6 +291,12 @@ Add them to `allowedTags`, along with the default tags you still need, since you
 ```javascript
 sanitizeHtml: {
   allowedTags: ['p', 'strong', 'em', 'a', 'ul', 'ol', 'li', 'iframe'],
+  // A tag keeps only the attributes allowed for it, and an iframe's src
+  // only from the listed hosts.
+  allowedAttributes: {
+    iframe: ['src', 'title', 'width', 'height', 'allow'],
+  },
+  allowedIframeHostnames: ['www.youtube-nocookie.com'],
 }
 ```
 

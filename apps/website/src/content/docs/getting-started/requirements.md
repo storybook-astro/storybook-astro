@@ -5,7 +5,7 @@ description: Version requirements for using Storybook Astro.
 
 Before installing, ensure your project meets these requirements:
 
-- **Node.js**: 22.19.0+ or 24+. Storybook 10 needs 22.19.0+ on Node 22, and recent Astro 7 releases need 22.23.4+, so check the `engines` field of the Astro version you use. Node 20 is supported only by [Storybook Astro 1.x](#storybook-astro-1x), with Astro 5
+- **Node.js**: 22.19.0+ or 24+. Storybook 10 needs 22.19.0+ on Node 22, and recent Astro 7 releases need 22.23.4+, so check the `engines` field of the Astro version you use. On Node 20, stay on [Storybook Astro 1.x](#storybook-astro-1x)
 - **Storybook**: 10.x, or 11 (betas included). Install `@storybook/builder-vite` at the same version as `storybook`
 - **Astro**: 6.x or 7.x (Astro 5 projects: use [Storybook Astro 1.x](#storybook-astro-1x))
 - **Vite**: 7.x (Astro 6) or 8.x (Astro 7)

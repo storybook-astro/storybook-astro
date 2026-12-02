@@ -1,4 +1,3 @@
-/* eslint n/no-unsupported-features/node-builtins: ["error", {"ignores": ["Request"]}] -- runs in the render app on Node 20+ and Workers */
 /// <reference path="../virtual.d.ts" />
 
 import type { APIContext } from 'astro';

@@ -49,7 +49,7 @@ These layers live in `@storybook-astro/framework`. Each one solves a specific mi
 
 Preprocessed blocks such as `<style lang="scss">` work the same way: Astro compiles them with the project's own preprocessor (`sass` for SCSS) before scoping.
 
-The SSR server reads integrations, `fonts`, `vite.plugins`, `scopedStyleStrategy` and `compressHTML` from `astro.config.*`. Builds don't use it: server and static builds render through an Astro app built by `astro build` with your `astro.config` (apart from `base`, `trailingSlash`, `build.assetsPrefix`, `redirects` and most of `i18n`), so Astro ships each story's CSS as it does for a page. In dev, other options, for example `markdown`, aren't read, so a component that depends on one can render differently than on a real page. The [Styling guide](/guides/styling/) lists what is picked up.
+The SSR server reads integrations, `fonts`, `vite.plugins`, `scopedStyleStrategy` and `compressHTML` from `astro.config.*`. Builds don't use it: server and static builds render through an Astro app built by `astro build`, so Astro ships each story's CSS as it does for a page. Builds use your whole `astro.config` except the settings Storybook controls: where and how the app is built (`srcDir`, `outDir`, `publicDir`, `output`, `adapter` and `build.assets`, `build.assetsPrefix`, `build.client`, `build.server`, `build.serverEntry`), how it's served (`base`, `trailingSlash`, `redirects`, and `i18n` apart from its locales and default locale), and `image.service`, which Storybook replaces with a passthrough service. In dev, other options, for example `markdown`, aren't read, so a component that depends on one can render differently than on a real page. The [Styling guide](/guides/styling/) lists what is picked up.
 
 CSS Modules in framework components (React, Preact, Solid, …) need their class names to match between the server-rendered HTML and the stylesheet the browser loads. Since Astro 7.4, Astro's dev-server config names CSS Module classes with a path-based hash, while builds keep Vite's default naming. Dev ships each CSS Module as its SSR server compiled it for the render, and builds get both from the same `astro build`, so class names match the markup whatever naming the project configures.
 
@@ -96,7 +96,7 @@ CSS Modules in framework components (React, Preact, Solid, …) need their class
 
 **Problem:** Vite 8 (Rolldown) reads dependency-optimizer options from `rolldownOptions`, Vite 7 from `esbuildOptions`, and in a monorepo the Vite that runs Storybook can differ from the one the project resolves. `@vitejs/plugin-react` can also hand a plain Vite 7 a refresh wrapper only Vite 8 can run.
 
-**Solution:** The framework reads the running Vite from Vite itself and writes the optimizer key it uses. On plain Vite 7, it leaves Vite 8's React refresh wrapper out, so those projects lose React Fast Refresh in Storybook; on Vite 8, as with Astro 7, Fast Refresh works.
+**Solution:** The framework reads the running Vite from Vite itself and writes the optimizer key it uses. When a project on plain Vite 7 has a `@vitejs/plugin-react` that picks up a Vite 8 hoisted elsewhere in a monorepo, it leaves Vite 8's React refresh wrapper out, so that project loses React Fast Refresh in Storybook. Other Vite 7 projects, and every Vite 8 project, keep Fast Refresh.
 
 ## Future outlook
 

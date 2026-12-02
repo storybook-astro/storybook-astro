@@ -1,6 +1,6 @@
-import { copyFileSync, mkdirSync, readdirSync } from 'node:fs';
+import { cpSync } from 'node:fs';
 import { readdir, readFile, stat } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { logger } from 'storybook/internal/node-logger';
 import type { Plugin } from 'vite';
@@ -117,23 +117,10 @@ function copyOutputAgainOnExit(staticDir: string, clientDir: string) {
     }
 
     try {
-      copyTreeSync(staticDir, clientDir);
+      cpSync(staticDir, clientDir, { recursive: true });
     } catch (error) {
       process.stderr.write(`[storybook-astro] Couldn't copy Storybook's output into the render app: ${String(error)}\n`);
       process.exitCode = 1;
     }
   });
-}
-
-/** `fs.cpSync`, which is still experimental on Node 20. */
-function copyTreeSync(from: string, to: string) {
-  mkdirSync(to, { recursive: true });
-
-  for (const entry of readdirSync(from, { withFileTypes: true })) {
-    if (entry.isDirectory()) {
-      copyTreeSync(join(from, entry.name), join(to, entry.name));
-    } else {
-      copyFileSync(join(from, entry.name), join(to, entry.name));
-    }
-  }
 }

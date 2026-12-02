@@ -1,7 +1,6 @@
 import { createHash } from 'node:crypto';
-import { constants } from 'node:fs';
-import { copyFile, mkdir, readFile, readdir, realpath, rm, stat, writeFile } from 'node:fs/promises';
-import { basename, extname, join, resolve } from 'node:path';
+import { cp, mkdir, readFile, readdir, realpath, rm, stat, writeFile } from 'node:fs/promises';
+import { basename, extname, resolve } from 'node:path';
 import { serializeAstroComponentMarkers, STORY_STYLE_ATTRIBUTE } from '@storybook-astro/renderer/types';
 import type { HandlerProps } from '../astroRenderHandler.ts';
 import {
@@ -132,7 +131,8 @@ export async function buildStaticApp(options: {
 
   for (const entry of await readdir(outDir)) {
     if (entry !== 'story') {
-      await copyWithoutOverwriting(resolve(outDir, entry), resolve(staticDir, entry));
+      // Leaving any file Storybook already wrote.
+      await cp(resolve(outDir, entry), resolve(staticDir, entry), { recursive: true, force: false });
     }
   }
 }
@@ -382,30 +382,6 @@ function isHeadFontCss(css: string, fontVariables: Set<string>) {
   const rest = css.replace(/@font-face\s*\{[^}]*\}/g, '').replace(/:root\s*\{[^}]*\}/g, '').trim();
 
   return rest === '' && variables.length > 0 && variables.every((variable) => fontVariables.has(variable));
-}
-
-/**
- * Copies Astro's output into Storybook's, leaving any file Storybook already
- * wrote. (`fs.cp` is still experimental on Node 20.)
- */
-async function copyWithoutOverwriting(from: string, to: string): Promise<void> {
-  const entries = await readdir(from, { withFileTypes: true }).catch(() => undefined);
-
-  if (!entries) {
-    await copyFile(from, to, constants.COPYFILE_EXCL).catch((error: NodeJS.ErrnoException) => {
-      if (error.code !== 'EEXIST') {
-        throw error;
-      }
-    });
-
-    return;
-  }
-
-  await mkdir(to, { recursive: true });
-
-  for (const entry of entries) {
-    await copyWithoutOverwriting(join(from, entry.name), join(to, entry.name));
-  }
 }
 
 /** Composes every Astro story in the built index into a JSON-ready render request. */

@@ -216,13 +216,13 @@ After the Storybook build, `storybook build` generates an Astro app with one ren
 
 Where the output goes depends on the adapter. With `@astrojs/node` in standalone mode it's `storybook-server/`, which you start with `node storybook-server/server/entry.mjs` (set `HOST` and `PORT` as for any Astro Node server). `@astrojs/vercel` writes `.vercel/output/`, which `vercel deploy --prebuilt` deploys.
 
-##### Serving under a subpath
-
-A Storybook can be served under a subpath behind a reverse proxy that strips it (`location /storybook/ { proxy_pass http://127.0.0.1:4321/; }` in nginx): the preview calls the render API at `./api/render`, relative to `iframe.html`, and the render API makes a story's `/_astro/` URLs relative (text in a story that reads `/_astro/` changes the same way). Server islands (`server:defer`) and actions still call `/_server-islands/` and `/_actions/` at the root of the host, so under a subpath they fail unless the proxy routes those paths to the app too. An image a client script imports as an object (`logo.src`), a root-relative path to a `public/` file (`/logo.svg`, `url(/fonts/a.woff2)`) and a URL built from `import.meta.env.BASE_URL` still point at the root of the host. This applies to static builds too. Without such a proxy, serve Storybook from the root of its host.
-
 Renders run one at a time in each server process, because a story's module mocks replace a module's exports for the length of its render.
 
 Each story file gets one render page, which imports every Astro component the file and the preview reach, and Astro ships the CSS of a page's imports. So a story also gets the styles of components another story in the same file renders, such as a decorator only one story uses. Scoped styles don't affect markup that isn't there, but `is:global` blocks and stylesheets those components import do. Dev and static builds ship only the CSS of the components a story renders.
+
+##### Serving under a subpath
+
+A Storybook can be served under a subpath behind a reverse proxy that strips it (`location /storybook/ { proxy_pass http://127.0.0.1:4321/; }` in nginx): the preview calls the render API at `./api/render`, relative to `iframe.html`, and the render API makes a story's `/_astro/` URLs relative (text in a story that reads `/_astro/` changes the same way). Server islands (`server:defer`) and actions still call `/_server-islands/` and `/_actions/` at the root of the host, so under a subpath they fail unless the proxy routes those paths to the app too. An image a client script imports as an object (`logo.src`), a root-relative path to a `public/` file (`/logo.svg`, `url(/fonts/a.woff2)`) and a URL built from `import.meta.env.BASE_URL` still point at the root of the host. This applies to static builds too. Without such a proxy, serve Storybook from the root of its host.
 
 #### `fonts`
 

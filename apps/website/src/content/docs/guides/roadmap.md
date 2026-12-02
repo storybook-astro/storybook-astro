@@ -13,9 +13,9 @@ This page lists what's planned for Storybook Astro. Each item links to the GitHu
 
 ✅ **Done** · [Issue #423](https://github.com/storybook-astro/storybook-astro/issues/423)
 
-`storybook build` builds Astro stories with a real Astro build of a generated app, in both static and server mode: one page per story file in server mode, and one page per set of components the stories render in static mode. Astro then handles what Storybook Astro reimplements today: component CSS, `url()` assets, islands, scripts, fonts and images, the way your own site gets them. In server mode the render app deploys with Astro's own adapters (`@astrojs/node`, `@astrojs/vercel` and so on). It's also the base for keeping Controls live for Astro stories in a deployed Storybook, planned for 2.1 ([Issue #156](https://github.com/storybook-astro/storybook-astro/issues/156)).
+`storybook build` now builds Astro stories with a real Astro build of a generated app, in both static and server mode: one page per story file in server mode, and one page per set of components the stories render in static mode. Astro handles what Storybook Astro used to reimplement: component CSS, `url()` assets, islands, scripts, fonts and images, the way your own site gets them. In server mode the render app deploys with Astro's own adapters (`@astrojs/node`, `@astrojs/vercel` and so on), and Controls stay live for Astro stories in the deployed Storybook.
 
-Server and static mode build this way now, and a built Storybook works under a subpath (in server mode, except for server islands and actions).
+A built Storybook also works under a subpath (in server mode, except for server islands and actions).
 
 ### Settings from `astro.config`
 
@@ -31,8 +31,8 @@ Dev renders move from Vite's HMR channel to an HTTP request, so a render you nav
 
 ### Supported versions
 
-- Storybook 10.6 and later, including 11 ([Issue #316](https://github.com/storybook-astro/storybook-astro/issues/316))
-- Node 22.12 and later ([Issue #318](https://github.com/storybook-astro/storybook-astro/issues/318))
+- Storybook 10 and 11
+- Node 22.19 and later, or 24 and later ([Issue #318](https://github.com/storybook-astro/storybook-astro/issues/318))
 - Astro 6 and 7: the current Astro major and the one before. Astro 5 projects stay on [1.x](/getting-started/requirements/#storybook-astro-1x).
 
 The migration guide is tracked in [Issue #321](https://github.com/storybook-astro/storybook-astro/issues/321), and installing with `npm create storybook` on Storybook 11 in [Issue #409](https://github.com/storybook-astro/storybook-astro/issues/409).
