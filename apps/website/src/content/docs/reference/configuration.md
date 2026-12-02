@@ -200,7 +200,7 @@ The preview can also read the token and header at runtime from `STORYBOOK_ASTRO_
 
 ##### What the server build does
 
-After the Storybook build, `storybook build` generates an Astro app with one render page per story file and runs `astro build` on it with your project's own `astro.config`. Astro bundles each story's styles, scripts and islands as it would for a page of your site. The render app:
+After the Storybook build, `storybook build` generates an Astro app with one render page per story file and runs `astro build` on it with your project's own `astro.config`, loaded from [`resolveFrom`](#resolvefrom) as in dev and static builds. Astro bundles each story's styles, scripts and islands as it would for a page of your site. The render app:
 
 - takes its integrations, Vite plugins, aliases and other settings from `astro.config`, not from `framework.options.integrations`, so list every UI framework integration your stories use there;
 - doesn't build your site's `src/pages`, and integrations add no routes or post-build output to it (Starlight's pages, a sitemap);
@@ -284,7 +284,7 @@ export default defineStoryRules({
 
 In server builds, `mock()` replaces imports in the built render app, which has some limits:
 
-- Pass the module to `mock()` as a string literal, written as the components import it, since the build reads the mocked modules from the rules file.
+- Pass the module to `mock()` as a string literal, written as the components import it, and call the helper `mock` (not `{ mock: stub }`), since the build reads the mocked modules from the rules file.
 - A mocked npm package is bundled into the render app rather than loaded from `node_modules`, so its imports can be replaced. If your `astro.config` forces it external (`vite.ssr.external`), the build fails rather than call the real package.
 - A name a module re-exports with `export * from` can't be mocked through that module; the render fails with an error naming it. Mock the module that declares it instead.
 

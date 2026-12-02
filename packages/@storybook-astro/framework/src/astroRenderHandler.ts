@@ -16,7 +16,6 @@ import {
 } from './lib/reconstruct-component-args.ts';
 import {
   runWithStoryRules,
-  type ApplyModuleMocks,
   type ResolveRulesConfigModule
 } from './storyRulesRuntime.ts';
 import type { RenderStoryInput } from './types.ts';
@@ -62,8 +61,6 @@ type CreateAstroRenderHandlerOptions = {
   loadComponentStyles?: (componentIds: string[]) => Promise<ComponentStyles>;
   /** Fail the render when styles fail to load, instead of warning. Set for static builds. */
   failOnStyleError?: boolean;
-  /** Compiled runtime: modules are already loaded, so swap their exports instead. */
-  applyModuleMocks?: ApplyModuleMocks;
 };
 
 export function createAstroRenderHandler(options: CreateAstroRenderHandlerOptions) {
@@ -155,8 +152,7 @@ export function createAstroRenderHandler(options: CreateAstroRenderHandlerOption
           story: data.story,
           rulesConfigFilePath: options.rulesConfigFilePath,
           resolveRulesConfigModule: options.resolveRulesConfigModule,
-          invalidateModuleGraph: options.invalidateModuleGraph,
-          applyModuleMocks: options.applyModuleMocks
+          invalidateModuleGraph: options.invalidateModuleGraph
         },
         async (selectedRules) => {
           const usesModuleMocks = selectedRules.moduleMocks.size > 0;

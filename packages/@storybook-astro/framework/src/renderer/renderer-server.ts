@@ -102,7 +102,10 @@ async function renderWithHttp(
     }
 
     if (!response.ok) {
-      throw new Error(`Server responded with ${response.status}: ${response.statusText}`);
+      // The render API answers a failed render with the error as plain text.
+      const detail = (await response.text()).trim() || response.statusText;
+
+      throw new Error(`Server responded with ${response.status}: ${detail}`);
     }
 
     const html = await response.text();

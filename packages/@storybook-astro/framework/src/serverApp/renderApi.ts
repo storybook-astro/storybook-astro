@@ -92,10 +92,25 @@ export function createRenderApi(renderPages: RenderPages) {
       () => undefined
     );
 
-    const { status, html } = await result;
+    let rendered: { status: number; html: string };
+
+    try {
+      rendered = await result;
+    } catch (error) {
+      // Such as a mock the story rules can't apply.
+      console.error(error);
+
+      return context.text(error instanceof Error ? error.message : String(error), 500);
+    }
+
+    // An error message can echo the request (component and slot names), so it
+    // goes back as plain text, never as HTML on the Storybook origin.
+    if (rendered.status !== 200) {
+      return context.text(rendered.html, rendered.status as 500);
+    }
 
     // Astro starts every page with a doctype; the preview injects a fragment.
-    return context.html(html.replace(/^<!DOCTYPE html>/i, ''), status as 200);
+    return context.html(rendered.html.replace(/^<!DOCTYPE html>/i, ''));
   });
 
   return app;

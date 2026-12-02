@@ -1,8 +1,8 @@
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, test } from 'vitest';
-import { createSwitchModuleSource, packageName } from './moduleMockSwitchesPlugin.ts';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { collectModuleMocks, createSwitchModuleSource, moduleMockSwitchesPlugin, packageName } from './moduleMockSwitchesPlugin.ts';
 
 describe('createSwitchModuleSource', () => {
   let dir: string;
@@ -80,4 +80,36 @@ test('packageName finds the package a mocked bare specifier comes from', () => {
   expect(packageName('/abs/api.ts')).toBeUndefined();
   expect(packageName('node:fs')).toBeUndefined();
   expect(packageName('fs')).toBeUndefined();
+});
+
+describe('moduleMockSwitchesPlugin', () => {
+  test("a mocked module imported by an island stays the real one in the browser build", async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'storybook-astro-switch-'));
+    const rulesFile = join(dir, 'story-rules.ts');
+
+    await writeFile(rulesFile, "mock('./api.ts', () => ({}));");
+
+    const plugin = moduleMockSwitchesPlugin({ rulesConfigFilePath: rulesFile, registryModule: 'registry' });
+    const resolveId = plugin.resolveId as unknown as (this: unknown, id: string, importer: string) => Promise<unknown>;
+    const resolve = vi.fn(async () => ({ id: join(dir, 'api.ts'), external: false }));
+
+    const inBrowser = await resolveId.call({ environment: { config: { consumer: 'client' } }, resolve }, './api.ts', join(dir, 'Island.tsx'));
+    const onServer = await resolveId.call({ environment: { config: { consumer: 'server' } }, resolve }, './api.ts', join(dir, 'Card.astro'));
+
+    expect(inBrowser).toBeNull();
+    expect(onServer).toMatch(/^\0storybook-astro-mock-switch:/);
+
+    await rm(dir, { recursive: true, force: true });
+  });
+});
+
+test("a rule that renames the mock helper fails the build instead of skipping its mocks", async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'storybook-astro-rules-'));
+  const rulesFile = join(dir, 'story-rules.ts');
+
+  await writeFile(rulesFile, "export default { rules: [{ match: '*', use: ({ story, mock: stub }) => stub('./api.ts', () => ({})) }] };");
+
+  expect(() => collectModuleMocks(rulesFile)).toThrow("don't rename it");
+
+  await rm(dir, { recursive: true, force: true });
 });

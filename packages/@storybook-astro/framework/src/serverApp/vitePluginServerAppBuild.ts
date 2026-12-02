@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises';
+import { readdir, readFile, stat } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { logger } from 'storybook/internal/node-logger';
@@ -9,11 +9,12 @@ import { buildServerApp } from './build.ts';
  * Builds server mode's render app at the end of `storybook build`, so no
  * separate command is needed.
  *
- * Storybook writes `index.json` alongside the preview build rather than
- * strictly before it, so this waits until the whole file is there. Storybook
- * also copies its static dirs alongside the preview build, and the render app
- * copies the output when Astro finishes, a few seconds later; nothing tells a
- * plugin when that copy is done.
+ * The render app copies Storybook's output as its public directory. Storybook
+ * writes `index.json`, copies its static dirs and writes its manifests
+ * alongside the preview build, not before it, and exits as soon as they're
+ * done, so nothing runs after them. This waits until `index.json` parses and
+ * the output stops changing. (`--stats-json` is written after the preview
+ * build, so it stays in `storybook-static` only.)
  */
 export function vitePluginServerAppBuild(options: Parameters<typeof buildServerApp>[0]): Plugin {
   return {
@@ -26,6 +27,7 @@ export function vitePluginServerAppBuild(options: Parameters<typeof buildServerA
       }
 
       await waitForIndex(resolve(options.staticDir, 'index.json'));
+      await waitForOutputToSettle(options.staticDir);
       const startedAt = Date.now();
 
       await buildServerApp(options);
@@ -50,5 +52,32 @@ async function waitForIndex(file: string, timeoutMs = 60_000) {
 
       await sleep(100);
     }
+  }
+}
+
+/** Waits until no file in Storybook's output has been added or changed size for a second. */
+async function waitForOutputToSettle(dir: string, timeoutMs = 60_000) {
+  const deadline = Date.now() + timeoutMs;
+  let previous = '';
+
+  for (;;) {
+    const entries = await readdir(dir, { recursive: true, withFileTypes: true });
+    const files = await Promise.all(
+      entries
+        .filter((entry) => entry.isFile())
+        .map(async (entry) => {
+          const file = resolve(entry.parentPath, entry.name);
+
+          return `${file}:${(await stat(file).catch(() => undefined))?.size}`;
+        })
+    );
+    const current = files.sort().join('\n');
+
+    if (current === previous || Date.now() > deadline) {
+      return;
+    }
+
+    previous = current;
+    await sleep(1000);
   }
 }

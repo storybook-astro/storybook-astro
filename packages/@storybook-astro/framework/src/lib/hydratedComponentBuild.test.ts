@@ -1,8 +1,9 @@
-import { mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, test } from 'vitest';
-import { buildHydratedComponentAssets } from './hydratedComponentBuild.ts';
+import { buildHydratedComponentAssets, projectFrameworkRuntimePackages } from './hydratedComponentBuild.ts';
 
 describe('buildHydratedComponentAssets', () => {
   test('receives vite plugins declared in the project astro.config', async () => {
@@ -122,4 +123,18 @@ describe('buildHydratedComponentAssets', () => {
       await rm(fixtureDir, { recursive: true, force: true });
     }
   }, 60_000);
+});
+
+test('only the framework runtimes the project can resolve are deduped', async () => {
+  const projectDir = await mkdtemp(join(tmpdir(), 'storybook-astro-dedupe-'));
+
+  try {
+    await writeFile(join(projectDir, 'package.json'), '{}');
+    await mkdir(join(projectDir, 'node_modules', 'preact'), { recursive: true });
+    await writeFile(join(projectDir, 'node_modules', 'preact', 'package.json'), '{"name":"preact"}');
+
+    expect(projectFrameworkRuntimePackages(projectDir)).toEqual(['preact']);
+  } finally {
+    await rm(projectDir, { recursive: true, force: true });
+  }
 });

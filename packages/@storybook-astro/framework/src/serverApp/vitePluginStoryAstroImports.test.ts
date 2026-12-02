@@ -45,3 +45,18 @@ test("an Astro component a UI package re-exports from its JS entry is recorded, 
 
   expect(imports['/p/src/Button.stories.js']).toEqual(['/p/node_modules/ui-kit/Button.astro']);
 });
+
+test('a story file importing through a barrel cycle gets every component in the cycle', async () => {
+  // index.js and Card.js import each other; whichever is walked first, the
+  // story file still reaches both components.
+  const imports = await recordImports({
+    '/p/src/components/Card.js': ['/p/src/components/index.js', '/p/src/components/Card.astro'],
+    '/p/src/components/index.js': ['/p/src/components/Card.js', '/p/src/components/Badge.astro'],
+    '/p/src/Card.stories.js': ['/p/src/components/Card.js']
+  });
+
+  expect(imports['/p/src/Card.stories.js']?.sort()).toEqual([
+    '/p/src/components/Badge.astro',
+    '/p/src/components/Card.astro'
+  ]);
+});

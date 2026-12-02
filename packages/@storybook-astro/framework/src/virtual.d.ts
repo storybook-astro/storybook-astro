@@ -5,12 +5,6 @@ declare module 'virtual:astro-container-renderers' {
   export function resolveClientModules(specifier: string): string | undefined;
 }
 
-declare module 'virtual:astro-files' {
-  const astroFiles: Record<string, unknown>;
-
-  export default astroFiles;
-}
-
 declare module 'virtual:storybook-astro-renderer' {
   import type {
     RenderComponentInput,

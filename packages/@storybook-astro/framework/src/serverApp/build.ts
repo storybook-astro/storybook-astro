@@ -5,7 +5,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { existsSync } from 'node:fs';
 import type { AstroInlineConfig, AstroIntegration, build as astroBuild } from 'astro';
 import { loadConfigFromFile, normalizePath } from 'vite';
-import { FRAMEWORK_RUNTIME_PACKAGES } from '../lib/hydratedComponentBuild.ts';
+import { projectFrameworkRuntimePackages } from '../lib/hydratedComponentBuild.ts';
 import { resolveRulesConfigFilePath } from '../rules-options.ts';
 import type { ServerFrameworkOptions } from '../types.ts';
 import { moduleMockSwitchesPlugin } from '../vite/moduleMockSwitchesPlugin.ts';
@@ -37,17 +37,17 @@ export function storyAstroImportsFile(projectDir: string) {
  * public directory, so the host serves both from one deployment.
  */
 export async function buildServerApp(options: {
+  /** `framework.options.resolveFrom`: where the project's Astro and astro.config are. */
   projectDir: string;
   configDir: string;
   staticDir: string;
   frameworkOptions: ServerFrameworkOptions;
 }) {
   const { projectDir, frameworkOptions } = options;
-  const resolveFrom = frameworkOptions.resolveFrom ?? projectDir;
   const appDir = serverAppDir(projectDir);
   const srcDir = resolve(appDir, 'src');
   const renderPagesDir = resolve(srcDir, 'pages', 'storybook-astro', 'render');
-  const groups = await groupStoriesByFile({ ...options, resolveFrom });
+  const groups = await groupStoriesByFile({ ...options, resolveFrom: projectDir });
   const renderPages: RenderPages = { stories: {}, components: {} };
 
   await rm(srcDir, { recursive: true, force: true });
@@ -110,17 +110,17 @@ export async function buildServerApp(options: {
       plugins: [
         sanitizeConfigPlugin(frameworkOptions.sanitization),
         serverAuthPlugin(frameworkOptions.server),
-        storyRulesPlugin(frameworkOptions.storyRules, resolveFrom),
+        storyRulesPlugin(frameworkOptions.storyRules, projectDir),
         postcssBrowserFieldPlugin(),
         moduleMockSwitchesPlugin({
-          rulesConfigFilePath: resolveRulesConfigFilePath(frameworkOptions.storyRules, resolveFrom),
+          rulesConfigFilePath: resolveRulesConfigFilePath(frameworkOptions.storyRules, projectDir),
           registryModule: '@storybook-astro/framework/server-app'
         })
       ],
       resolve: {
         // Stories in another workspace package can reach a second copy of a
         // UI framework; islands only work with one (hooks break otherwise).
-        dedupe: FRAMEWORK_RUNTIME_PACKAGES
+        dedupe: projectFrameworkRuntimePackages(projectDir)
       },
       // The runtime imports the virtual modules above, so Vite must bundle it.
       ssr: { noExternal: ['@storybook-astro/framework'] }
@@ -247,8 +247,14 @@ export async function groupStoriesByFile(options: {
     if (!group) {
       const components = new Set([...(astroImports[storyFile] ?? []), ...previewComponents]);
 
+      // The indexer leaves a component path it couldn't resolve (an alias, a
+      // package) as written; the module graph above still has the component.
       if (entry.componentPath?.endsWith('.astro')) {
-        components.add(await moduleId(entry.componentPath));
+        const component = await moduleId(entry.componentPath).catch(() => undefined);
+
+        if (component) {
+          components.add(component);
+        }
       }
 
       group = { storyIds: [], components: [...components] };

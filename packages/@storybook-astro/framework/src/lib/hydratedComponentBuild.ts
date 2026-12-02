@@ -21,6 +21,26 @@ export const FRAMEWORK_RUNTIME_PACKAGES = [
   'alpinejs'
 ];
 
+/**
+ * The framework runtimes the project itself can resolve. Vite resolves a
+ * deduped package from the project root, so deduping one that only a workspace
+ * package depends on (pnpm, Yarn's `hoistingLimits`) would stop it resolving.
+ */
+export function projectFrameworkRuntimePackages(projectDir: string) {
+  const require = createRequire(resolve(projectDir, 'package.json'));
+
+  return FRAMEWORK_RUNTIME_PACKAGES.filter((name) => {
+    try {
+      require.resolve(`${name}/package.json`);
+
+      return true;
+    } catch (error) {
+      // Installed, but its exports don't list package.json.
+      return (error as NodeJS.ErrnoException).code === 'ERR_PACKAGE_PATH_NOT_EXPORTED';
+    }
+  });
+}
+
 export type HydratedComponentAssets = {
   staticModuleMap: StaticModuleMap;
   staticCssMap: StaticCssMap;

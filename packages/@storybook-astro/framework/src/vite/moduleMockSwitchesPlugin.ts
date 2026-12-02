@@ -37,6 +37,12 @@ export function moduleMockSwitchesPlugin(options: {
         return null;
       }
 
+      // Mocks apply to server renders. An island that imports a mocked module
+      // keeps the real one in the browser, without the render runtime.
+      if (this.environment?.config.consumer === 'client') {
+        return null;
+      }
+
       const realModule = await this.resolve(id, importer, { skipSelf: true });
 
       if (!realModule) {
@@ -101,6 +107,13 @@ export function collectModuleMocks(rulesConfigFilePath: string): Map<string, str
     }
 
     moduleMocks.set(specifier, replacements);
+  }
+
+  // The build only finds calls named `mock(`, so a renamed helper's mocks would be skipped silently.
+  if (/\(\s*\{[^}]*\bmock\s*:/.test(source)) {
+    throw new Error(
+      `${rulesConfigFilePath}: server mode finds mocks by the name mock, so don't rename it in a rule's parameters ({ mock: stub }).`
+    );
   }
 
   if (/\bmock\(\s*[^'"`\s)]/.test(source)) {

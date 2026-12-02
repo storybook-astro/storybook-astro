@@ -23,7 +23,7 @@ import { vitePluginAstroIntegrationOptsFallback } from './vitePluginAstroIntegra
 import { vitePluginAstroVueFallback } from './vitePluginAstroVueFallback.ts';
 import { vitePluginAstroToolbarFallback } from './vitePluginAstroToolbarFallback.ts';
 import { resolveSanitizationOptions } from './lib/sanitization.ts';
-import { FRAMEWORK_RUNTIME_PACKAGES } from './lib/hydratedComponentBuild.ts';
+import { projectFrameworkRuntimePackages } from './lib/hydratedComponentBuild.ts';
 import { mergeWithAstroConfig } from './vitePluginAstro.ts';
 import { vitePluginAstroOptimizeDeps } from './vitePluginAstroOptimizeDeps.ts';
 import { vitePluginSkipNativeReactRefresh } from './vitePluginSkipNativeReactRefresh.ts';
@@ -105,7 +105,7 @@ export const viteFinal: StorybookConfigVite['viteFinal'] = async (config, storyb
   config.resolve = {
     ...config.resolve,
     dedupe: Array.from(
-      new Set([...(config.resolve?.dedupe ?? []), ...FRAMEWORK_RUNTIME_PACKAGES])
+      new Set([...(config.resolve?.dedupe ?? []), ...projectFrameworkRuntimePackages(resolveFrom)])
     )
   };
 
@@ -145,7 +145,8 @@ export const viteFinal: StorybookConfigVite['viteFinal'] = async (config, storyb
       config.plugins.push(
         vitePluginStoryAstroImports(storyAstroImportsFile(resolveFrom)),
         vitePluginServerAppBuild({
-          projectDir: dirname(configDir),
+          // Where dev and static builds load Astro and astro.config from.
+          projectDir: resolveFrom,
           configDir,
           staticDir: (storybookOptions as Options & { outputDir: string }).outputDir,
           frameworkOptions: frameworkOptions as ServerFrameworkOptions

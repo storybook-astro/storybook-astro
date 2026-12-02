@@ -105,6 +105,22 @@ describe('createServerRenderer', () => {
     );
   });
 
+  test("a failed render shows the server's error message", async () => {
+    vi.stubGlobal('fetch',
+      vi.fn(async () => ({
+        ok: false,
+        status: 500,
+        statusText: 'Internal Server Error',
+        text: async () => 'Wrapper.astro is not part of this story\'s server build. Import it in the story file or the preview.\n'
+      }))
+    );
+    vi.stubGlobal('crypto', { randomUUID: () => 'uuid-4' });
+
+    await expect(createServerRenderer({}).render(renderPayload, { timeoutMs: 1000 })).rejects.toThrow(
+      "Server responded with 500: Wrapper.astro is not part of this story's server build. Import it in the story file or the preview."
+    );
+  });
+
   test('cancels the request when Storybook removes the story (issue #342)', async () => {
     let requestSignal: AbortSignal | undefined;
     const fetchMock = vi.fn(

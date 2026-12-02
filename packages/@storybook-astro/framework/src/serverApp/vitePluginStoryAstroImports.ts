@@ -19,37 +19,32 @@ export function vitePluginStoryAstroImports(outFile: string): Plugin {
     name: 'storybook-astro:story-astro-imports',
     apply: 'build',
     async generateBundle() {
-      const reachable = new Map<string, Set<string>>();
-
       // The client build stubs `.astro` files, so their own imports are
       // server-side only; the walk stops at them. It follows packages too, since
       // a UI package can re-export its `.astro` components from a JS entry.
-      // A module's set is stored before its imports are walked, which also
-      // ends import cycles (a module in a cycle may miss its cycle peers').
-      const collect = (moduleId: string): Set<string> => {
-        const known = reachable.get(moduleId);
-
-        if (known) {
-          return known;
-        }
-
+      // Each module gets its own walk, so an import cycle can't leave one with
+      // a peer's half-finished result.
+      const collect = (rootId: string) => {
         const components = new Set<string>();
-        const inPackage = moduleId.includes('/node_modules/');
+        const visited = new Set([rootId]);
+        const pending = [rootId];
 
-        reachable.set(moduleId, components);
+        for (let moduleId = pending.pop(); moduleId !== undefined; moduleId = pending.pop()) {
+          const inPackage = moduleId.includes('/node_modules/');
+          const info = this.getModuleInfo(moduleId);
 
-        const info = this.getModuleInfo(moduleId);
+          for (const importedId of [...(info?.importedIds ?? []), ...(info?.dynamicallyImportedIds ?? [])]) {
+            const path = importedId.split('?')[0];
 
-        for (const importedId of [...(info?.importedIds ?? []), ...(info?.dynamicallyImportedIds ?? [])]) {
-          const path = importedId.split('?')[0];
-
-          // A project `.svg` can be passed as a component (#154), so the render
-          // app imports it too, as Astro's SSR SvgComponent. A package's own
-          // `.svg` imports are its assets.
-          if (path.endsWith('.astro') || (path.endsWith('.svg') && !inPackage)) {
-            components.add(path);
-          } else {
-            collect(importedId).forEach((component) => components.add(component));
+            // A project `.svg` can be passed as a component (#154), so the render
+            // app imports it too, as Astro's SSR SvgComponent. A package's own
+            // `.svg` imports are its assets.
+            if (path.endsWith('.astro') || (path.endsWith('.svg') && !inPackage)) {
+              components.add(path);
+            } else if (!visited.has(importedId)) {
+              visited.add(importedId);
+              pending.push(importedId);
+            }
           }
         }
 
@@ -58,8 +53,10 @@ export function vitePluginStoryAstroImports(outFile: string): Plugin {
 
       const imports: StoryAstroImports = {};
 
+      // Story files and the preview are project modules, so only those are
+      // recorded; packages are walked through, not from.
       for (const moduleId of this.getModuleIds()) {
-        if (moduleId.startsWith('\0') || moduleId.endsWith('.astro')) {
+        if (moduleId.startsWith('\0') || moduleId.endsWith('.astro') || moduleId.includes('/node_modules/')) {
           continue;
         }
 

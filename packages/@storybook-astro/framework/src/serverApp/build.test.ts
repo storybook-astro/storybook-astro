@@ -130,6 +130,24 @@ describe('groupStoriesByFile', () => {
     expect(await groupStoriesByFile(options)).toEqual([]);
   });
 
+  test("a component path the indexer couldn't resolve doesn't fail the build", async () => {
+    const options = await writeBuild(
+      {
+        'card--default': {
+          type: 'story',
+          id: 'card--default',
+          importPath: './src/Card.stories.js',
+          componentPath: '@ui/Card.astro'
+        }
+      },
+      { [join(projectDir, 'src', 'Card.stories.js')]: [join(projectDir, 'src', 'Card.astro')] }
+    );
+
+    expect(await groupStoriesByFile(options)).toEqual([
+      { storyIds: ['card--default'], components: [join(projectDir, 'src', 'Card.astro')] }
+    ]);
+  });
+
   test("the index's paths resolve from where storybook build runs, such as a monorepo root", async () => {
     // `storybook build -c site/.storybook` run from the project's parent.
     const root = join(projectDir, '..');
