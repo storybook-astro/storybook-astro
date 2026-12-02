@@ -9,22 +9,22 @@ import type {
   StoryDocsPayload,
   StoryDocsProviderInput
 } from 'storybook/internal/types';
-import type { StorybookConfigVite, FrameworkOptions, ServerFrameworkOptions } from './types.ts';
+import type { StorybookConfigVite, FrameworkOptions, ServerFrameworkOptions, StaticFrameworkOptions } from './types.ts';
 import { vitePluginStorybookAstroMiddleware } from './viteStorybookAstroMiddlewarePlugin.ts';
 import { viteStorybookRendererFallbackPlugin } from './viteStorybookRendererFallbackPlugin.ts';
 import { viteStorybookAstroRendererPlugin } from './viteStorybookAstroRendererPlugin.ts';
 import { vitePluginAstroComponentMarker } from './vitePluginAstroComponentMarker.ts';
 import { vitePluginAstroSvgComponentMarker } from './vitePluginAstroSvgComponentMarker.ts';
-import { vitePluginAstroBuildPrerender } from './vitePluginAstroBuildPrerender.ts';
 import { vitePluginAstroFonts } from './vitePluginAstroFonts.ts';
 import { storyAstroImportsFile } from './serverApp/build.ts';
+import { buildStaticApp } from './serverApp/staticApp.ts';
 import { vitePluginServerAppBuild } from './serverApp/vitePluginServerAppBuild.ts';
 import { vitePluginStoryAstroImports } from './serverApp/vitePluginStoryAstroImports.ts';
 import { vitePluginAstroIntegrationOptsFallback } from './vitePluginAstroIntegrationOptsFallback.ts';
 import { vitePluginAstroVueFallback } from './vitePluginAstroVueFallback.ts';
 import { vitePluginAstroToolbarFallback } from './vitePluginAstroToolbarFallback.ts';
 import { resolveSanitizationOptions } from './lib/sanitization.ts';
-import { projectFrameworkRuntimePackages } from './lib/hydratedComponentBuild.ts';
+import { projectFrameworkRuntimePackages } from './lib/frameworkRuntimePackages.ts';
 import { mergeWithAstroConfig } from './vitePluginAstro.ts';
 import { vitePluginAstroOptimizeDeps } from './vitePluginAstroOptimizeDeps.ts';
 import { vitePluginSkipNativeReactRefresh } from './vitePluginSkipNativeReactRefresh.ts';
@@ -149,23 +149,29 @@ export const viteFinal: StorybookConfigVite['viteFinal'] = async (config, storyb
   } else {
     config.plugins.push(vitePluginAstroFonts({ fonts: options.fonts, root: options.resolveFrom }));
 
-    if (renderMode === 'static') {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      config.plugins.push(vitePluginAstroBuildPrerender(options) as any);
-    } else {
-      // Server mode renders in an Astro app built at the end of this build;
-      // the preview build records which components each story file uses.
-      config.plugins.push(
-        vitePluginStoryAstroImports(storyAstroImportsFile(resolveFrom)),
-        vitePluginServerAppBuild({
-          // Where dev and static builds load Astro and astro.config from.
-          projectDir: resolveFrom,
-          configDir,
-          staticDir: (storybookOptions as Options & { outputDir: string }).outputDir,
-          frameworkOptions: frameworkOptions as ServerFrameworkOptions
-        })
-      );
-    }
+    // Both modes build an Astro app at the end of this build: static mode
+    // prerenders each story with it, server mode serves it. The preview build
+    // records which components each story file uses.
+    const appBuildOptions = {
+      // Where dev builds load Astro and astro.config from.
+      projectDir: resolveFrom,
+      configDir,
+      staticDir: (storybookOptions as Options & { outputDir: string }).outputDir
+    };
+
+    config.plugins.push(
+      vitePluginStoryAstroImports(storyAstroImportsFile(resolveFrom)),
+      renderMode === 'static'
+        ? vitePluginServerAppBuild(
+            // With the fonts resolved above: the head defines those families.
+            { ...appBuildOptions, frameworkOptions: options as StaticFrameworkOptions },
+            buildStaticApp
+          )
+        : vitePluginServerAppBuild({
+            ...appBuildOptions,
+            frameworkOptions: frameworkOptions as ServerFrameworkOptions
+          })
+    );
 
     config.build = {
       ...(config.build ?? {}),

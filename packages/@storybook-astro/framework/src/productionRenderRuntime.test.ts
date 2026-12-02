@@ -5,7 +5,7 @@ import { describe, expect, test, vi } from 'vitest';
 import {
   createProductionRenderRuntime,
   findMissingBrowserGlobal,
-  renderProductionStoryToHtml,
+  composeProductionStoryRequest,
   type ProductionRenderRuntime,
   type ProductionStoryEntry
 } from './productionRenderRuntime.ts';
@@ -32,34 +32,24 @@ function createRuntime(
     node: undefined,
     skippedDecorators: []
   })
-): {
-  runtime: ProductionRenderRuntime;
-  renderAstroStory: ReturnType<typeof vi.fn>;
-} {
-  const renderAstroStory = vi.fn(async () => '<button>rendered</button>');
-
+): ProductionRenderRuntime {
   return {
-    runtime: {
-      loadModule: async () => storyModule,
-      renderAstroStory,
-      composeDecoratedTree,
-      close: async () => {}
-    },
-    renderAstroStory
+    loadModule: async () => storyModule,
+    composeDecoratedTree,
+    close: async () => {}
   };
 }
 
-describe('renderProductionStoryToHtml', () => {
+describe('composeProductionStoryRequest', () => {
   test('CSF3: reads component from the default export and merges meta + story args', async () => {
-    const { runtime, renderAstroStory } = createRuntime({
+    const runtime = createRuntime({
       default: { component: ButtonAstro, args: { label: 'Meta', size: 'lg' } },
       Primary: { args: { label: 'Primary' } }
     });
 
-    const html = await renderProductionStoryToHtml({ story, runtime, resolveFrom });
+    const request = await composeProductionStoryRequest({ story, runtime, resolveFrom });
 
-    expect(html).toBe('<button>rendered</button>');
-    expect(renderAstroStory).toHaveBeenCalledWith(
+    expect(request).toEqual(
       expect.objectContaining({
         component: '/project/src/Button.astro',
         args: { label: 'Primary', size: 'lg' }
@@ -68,7 +58,7 @@ describe('renderProductionStoryToHtml', () => {
   });
 
   test('CSF4 factory: reads component and args from the story export meta with no default export', async () => {
-    const { runtime, renderAstroStory } = createRuntime({
+    const runtime = createRuntime({
       // Shape produced by `meta.story()` in Storybook's CSF factories.
       Primary: {
         _tag: 'Story',
@@ -80,10 +70,9 @@ describe('renderProductionStoryToHtml', () => {
       }
     });
 
-    const html = await renderProductionStoryToHtml({ story, runtime, resolveFrom });
+    const request = await composeProductionStoryRequest({ story, runtime, resolveFrom });
 
-    expect(html).toBe('<button>rendered</button>');
-    expect(renderAstroStory).toHaveBeenCalledWith(
+    expect(request).toEqual(
       expect.objectContaining({
         component: '/project/src/Button.astro',
         args: { label: 'Primary', size: 'lg' }
@@ -96,33 +85,32 @@ describe('renderProductionStoryToHtml', () => {
       return '';
     }
 
-    const { runtime, renderAstroStory } = createRuntime({
+    const runtime = createRuntime({
       default: { component: ButtonAstro },
       Primary: { component: OtherComponent }
     });
 
-    const html = await renderProductionStoryToHtml({ story, runtime, resolveFrom });
+    const request = await composeProductionStoryRequest({ story, runtime, resolveFrom });
 
-    expect(html).toBeUndefined();
-    expect(renderAstroStory).not.toHaveBeenCalled();
+    expect(request).toBeUndefined();
   });
 
   test('an undecorated story omits `node` entirely, keeping today\'s render call unchanged', async () => {
-    const { runtime, renderAstroStory } = createRuntime({
+    const runtime = createRuntime({
       default: { component: ButtonAstro, args: { label: 'Meta' } },
       Primary: {}
     });
 
-    await renderProductionStoryToHtml({ story, runtime, resolveFrom });
+    const request = await composeProductionStoryRequest({ story, runtime, resolveFrom });
 
-    const callArgs = renderAstroStory.mock.calls[0][0] as Record<string, unknown>;
+    const callArgs = request as Record<string, unknown>;
 
     expect('node' in callArgs).toBe(false);
   });
 
   test('a decorated story forwards the composed tree as `node` alongside the existing args/slots', async () => {
     const wrapperTree = { component: ButtonAstro, props: { label: 'Wrapper' }, slots: { default: ButtonAstro } };
-    const { runtime, renderAstroStory } = createRuntime(
+    const runtime = createRuntime(
       {
         default: { component: ButtonAstro, args: { label: 'Meta', size: 'lg' } },
         Primary: { args: { label: 'Primary' } }
@@ -130,10 +118,9 @@ describe('renderProductionStoryToHtml', () => {
       async () => ({ node: wrapperTree, skippedDecorators: [] })
     );
 
-    const html = await renderProductionStoryToHtml({ story, runtime, resolveFrom });
+    const request = await composeProductionStoryRequest({ story, runtime, resolveFrom });
 
-    expect(html).toBe('<button>rendered</button>');
-    expect(renderAstroStory).toHaveBeenCalledWith(
+    expect(request).toEqual(
       expect.objectContaining({
         component: '/project/src/Button.astro',
         args: { label: 'Primary', size: 'lg' },
@@ -144,7 +131,7 @@ describe('renderProductionStoryToHtml', () => {
 
   test('drops the story (and logs why) when decorator composition throws', async () => {
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const { runtime, renderAstroStory } = createRuntime(
+    const runtime = createRuntime(
       {
         default: { component: ButtonAstro },
         Primary: {}
@@ -154,10 +141,9 @@ describe('renderProductionStoryToHtml', () => {
       }
     );
 
-    const html = await renderProductionStoryToHtml({ story, runtime, resolveFrom });
+    const request = await composeProductionStoryRequest({ story, runtime, resolveFrom });
 
-    expect(html).toBeUndefined();
-    expect(renderAstroStory).not.toHaveBeenCalled();
+    expect(request).toBeUndefined();
     expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('boom'));
 
     warnSpy.mockRestore();
@@ -166,7 +152,7 @@ describe('renderProductionStoryToHtml', () => {
   test('prerenders the story with the decorators that composed, and warns about the one it skipped (issue #413)', async () => {
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const wrapperTree = { component: ButtonAstro, slots: { default: ButtonAstro } };
-    const { runtime, renderAstroStory } = createRuntime(
+    const runtime = createRuntime(
       {
         default: { component: ButtonAstro, args: { label: 'Meta' } },
         Primary: {}
@@ -177,10 +163,9 @@ describe('renderProductionStoryToHtml', () => {
       })
     );
 
-    const html = await renderProductionStoryToHtml({ story, runtime, resolveFrom });
+    const request = await composeProductionStoryRequest({ story, runtime, resolveFrom });
 
-    expect(html).toBe('<button>rendered</button>');
-    expect(renderAstroStory).toHaveBeenCalledWith(expect.objectContaining({ node: wrapperTree }));
+    expect(request).toEqual(expect.objectContaining({ node: wrapperTree }));
     expect(warnSpy).toHaveBeenCalledTimes(1);
 
     const [warning] = warnSpy.mock.calls[0] as [string];
@@ -195,7 +180,7 @@ describe('renderProductionStoryToHtml', () => {
 
   test('drops the story when a browser-global error escapes composition, as from the story\'s own render', async () => {
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const { runtime, renderAstroStory } = createRuntime(
+    const runtime = createRuntime(
       {
         default: { component: ButtonAstro },
         Primary: {}
@@ -205,10 +190,9 @@ describe('renderProductionStoryToHtml', () => {
       }
     );
 
-    const html = await renderProductionStoryToHtml({ story, runtime, resolveFrom });
+    const request = await composeProductionStoryRequest({ story, runtime, resolveFrom });
 
-    expect(html).toBeUndefined();
-    expect(renderAstroStory).not.toHaveBeenCalled();
+    expect(request).toBeUndefined();
     expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('Dropped story'));
 
     warnSpy.mockRestore();
@@ -282,13 +266,11 @@ describe('createProductionRenderRuntime with a project preview', () => {
 
       const runtime = await createProductionRenderRuntime({
         integrations: [],
-        staticModuleMap: {},
-        trackedSpecifiers: new Set(),
         resolveFrom: fixtureDir
       });
 
       try {
-        const html = await renderProductionStoryToHtml({
+        const request = await composeProductionStoryRequest({
           story: {
             id: 'button--primary',
             importPath: './Button.stories.ts',
@@ -299,7 +281,7 @@ describe('createProductionRenderRuntime with a project preview', () => {
           resolveFrom: fixtureDir
         });
 
-        return { html, warnings: warnSpy.mock.calls.map(([message]) => String(message)) };
+        return { request, warnings: warnSpy.mock.calls.map(([message]) => String(message)) };
       } finally {
         await runtime.close();
       }
@@ -310,12 +292,12 @@ describe('createProductionRenderRuntime with a project preview', () => {
   }
 
   test('skips a global decorator that reads `document`, with a warning, and prerenders the story', async () => {
-    const { html, warnings } = await prerenderWithPreviewDecorators(
+    const { request, warnings } = await prerenderWithPreviewDecorators(
       '(Story) => { document.title; return Story(); }'
     );
 
-    expect(html).toContain('<button');
-    expect(html).toContain('Prerendered');
+    expect(request).toMatchObject({ args: { label: 'Prerendered' } });
+    expect(request?.node).toBeUndefined();
 
     const storyWarnings = warnings.filter((message) => message.includes('button--primary'));
 
@@ -326,11 +308,12 @@ describe('createProductionRenderRuntime with a project preview', () => {
   }, 60_000);
 
   test('keeps a Node-safe wrapper decorator when the global decorator beside it reads `window`', async () => {
-    const { html, warnings } = await prerenderWithPreviewDecorators(
+    const { request, warnings } = await prerenderWithPreviewDecorators(
       "(Story) => { window.matchMedia('(prefers-color-scheme: dark)'); return Story(); }, () => ({ component: Wrapper })"
     );
 
-    expect(html).toMatch(/<section class="wrapper"[^>]*>\s*<button[^>]*>Prerendered<\/button>/);
+    expect(request).toMatchObject({ args: { label: 'Prerendered' } });
+    expect(JSON.stringify(request?.node)).toContain('Wrapper.astro');
 
     const storyWarnings = warnings.filter((message) => message.includes('button--primary'));
 
@@ -339,13 +322,14 @@ describe('createProductionRenderRuntime with a project preview', () => {
   }, 60_000);
 
   test('skips a CSF2 function story\'s own decorator that reads `document`', async () => {
-    const { html, warnings } = await prerenderWithPreviewDecorators(
+    const { request, warnings } = await prerenderWithPreviewDecorators(
       '() => ({ component: Wrapper })',
       `export const Primary = (args, { component }) => component;
       Primary.decorators = [(Story) => { document.title; return Story(); }];`
     );
 
-    expect(html).toMatch(/<section class="wrapper"[^>]*>\s*<button[^>]*>Prerendered<\/button>/);
+    expect(request).toMatchObject({ args: { label: 'Prerendered' } });
+    expect(JSON.stringify(request?.node)).toContain('Wrapper.astro');
 
     const storyWarnings = warnings.filter((message) => message.includes('button--primary'));
 
@@ -354,40 +338,42 @@ describe('createProductionRenderRuntime with a project preview', () => {
   }, 60_000);
 
   test('prerenders a story whose `decorators` is null, as Storybook normalizes it to none', async () => {
-    const { html, warnings } = await prerenderWithPreviewDecorators(
+    const { request, warnings } = await prerenderWithPreviewDecorators(
       '() => ({ component: Wrapper })',
       'export const Primary = { decorators: null };'
     );
 
-    expect(html).toMatch(/<section class="wrapper"[^>]*>\s*<button[^>]*>Prerendered<\/button>/);
+    expect(request).toMatchObject({ args: { label: 'Prerendered' } });
+    expect(JSON.stringify(request?.node)).toContain('Wrapper.astro');
     expect(warnings.filter((message) => message.includes('button--primary'))).toHaveLength(0);
   }, 60_000);
 
   test('drops the story when its own render reads `document`', async () => {
-    const { html, warnings } = await prerenderWithPreviewDecorators(
+    const { request, warnings } = await prerenderWithPreviewDecorators(
       '() => ({ component: Wrapper })',
       'export const Primary = { render: () => document.title };'
     );
 
-    expect(html).toBeUndefined();
+    expect(request).toBeUndefined();
     expect(warnings).toContainEqual(expect.stringContaining('Dropped story "button--primary"'));
   }, 60_000);
 
   test('drops the story when a global decorator throws an error unrelated to the DOM', async () => {
-    const { html, warnings } = await prerenderWithPreviewDecorators(
+    const { request, warnings } = await prerenderWithPreviewDecorators(
       "() => { throw new Error('decorator bug'); }"
     );
 
-    expect(html).toBeUndefined();
+    expect(request).toBeUndefined();
     expect(warnings).toContainEqual(expect.stringContaining('Dropped story "button--primary"'));
   }, 60_000);
 
   test('applies a global decorator that runs under Node', async () => {
-    const { html, warnings } = await prerenderWithPreviewDecorators(
+    const { request, warnings } = await prerenderWithPreviewDecorators(
       '() => ({ component: Wrapper })'
     );
 
-    expect(html).toMatch(/<section class="wrapper"[^>]*>\s*<button[^>]*>Prerendered<\/button>/);
+    expect(request).toMatchObject({ args: { label: 'Prerendered' } });
+    expect(JSON.stringify(request?.node)).toContain('Wrapper.astro');
     expect(warnings.filter((message) => message.includes('button--primary'))).toHaveLength(0);
   }, 60_000);
 });

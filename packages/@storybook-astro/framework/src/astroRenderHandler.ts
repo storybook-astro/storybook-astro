@@ -59,8 +59,6 @@ type CreateAstroRenderHandlerOptions = {
    * (issue #189).
    */
   loadComponentStyles?: (componentIds: string[]) => Promise<ComponentStyles>;
-  /** Fail the render when styles fail to load, instead of warning. Set for static builds. */
-  failOnStyleError?: boolean;
 };
 
 export function createAstroRenderHandler(options: CreateAstroRenderHandlerOptions) {
@@ -71,8 +69,7 @@ export function createAstroRenderHandler(options: CreateAstroRenderHandlerOption
 
   // The HTML is already rendered when styles load, so a style failure (a
   // broken stylesheet, a stale module) shows the story unstyled instead of
-  // replacing it with an error. A static build fails instead: nobody is
-  // watching its console, and it would publish the story unstyled.
+  // replacing it with an error.
   async function loadStylesOrWarn(componentIds: string[]) {
     let styles: ComponentStyles | undefined;
 
@@ -83,14 +80,6 @@ export function createAstroRenderHandler(options: CreateAstroRenderHandlerOption
     }
 
     const failures = styles?.failures ?? [];
-
-    if (options.failOnStyleError && failures.length > 0) {
-      const details = failures.map(({ moduleId, error }) => `- ${moduleId}: ${errorMessage(error)}`);
-
-      throw new Error(`[storybook-astro] Could not load component styles:\n${details.join('\n')}`, {
-        cause: failures[0].error
-      });
-    }
 
     // Each failure is logged once per handler: the same broken stylesheet
     // fails every render that uses it. Dev makes a new handler on each file

@@ -35,7 +35,7 @@ import {
   loadUserAstroIntegrations,
   loadUserAstroVitePlugins
 } from './loadUserAstroConfig.ts';
-import { projectFrameworkRuntimePackages } from './lib/hydratedComponentBuild.ts';
+import { projectFrameworkRuntimePackages } from './lib/frameworkRuntimePackages.ts';
 
 export async function vitePluginStorybookAstroMiddleware(options: FrameworkOptions) {
   // Each dev server Storybook or Vitest starts gets its own internal Astro SSR
