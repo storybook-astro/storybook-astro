@@ -92,8 +92,6 @@ async function renderWithHttp(
       signal: controller.signal
     });
 
-    clearTimeout(timeoutId);
-
     if (response.status === 401 || response.status === 403) {
       throw new Error(
         `Astro rendering server rejected the request with ${response.status}. ` +
@@ -115,8 +113,6 @@ async function renderWithHttp(
       html
     } satisfies RenderResponseMessage['data'];
   } catch (error) {
-    clearTimeout(timeoutId);
-
     // The story went away, not the server: the renderer drops this render.
     if (signal?.aborted) {
       throw error;
@@ -138,6 +134,9 @@ async function renderWithHttp(
 
     throw error;
   } finally {
+    // Cleared only once the body is read, so a response that stalls after its
+    // headers still times out.
+    clearTimeout(timeoutId);
     signal?.removeEventListener('abort', cancelForStory);
   }
 }

@@ -1,6 +1,6 @@
 import { mkdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
-import { basename, dirname, relative, resolve } from 'node:path';
+import { dirname, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { existsSync } from 'node:fs';
 import type { AstroInlineConfig, AstroIntegration, build as astroBuild } from 'astro';
@@ -86,10 +86,22 @@ export async function buildServerApp(options: {
   // aliases, Vite plugins and other settings apply as they do in the user's
   // site. Only where and how the render app is built is overridden below;
   // srcDir keeps the user's src/pages out of the build. The site's routing
-  // (i18n, redirects) would add or move routes, so it's left out.
-  const { i18n: _i18n, redirects: _redirects, ...userConfig } = await loadProjectAstroConfig(projectDir);
+  // would add or move routes, so redirects are left out, and i18n keeps only
+  // its locales, which `astro:i18n` needs. Its default routing leaves the
+  // render app's unprefixed paths alone; `fallback` and `domains` would add
+  // routes or answer other hosts. (Manual routing would need the site's
+  // middleware, which the render app doesn't run.)
+  const { redirects: _redirects, ...userConfig } = await loadProjectAstroConfig(projectDir);
 
-  await linkContentConfig({ projectDir, userSrcDir: userConfig.srcDir, srcDir });
+  if (userConfig.i18n) {
+    userConfig.i18n = {
+      defaultLocale: userConfig.i18n.defaultLocale,
+      locales: userConfig.i18n.locales,
+      routing: { prefixDefaultLocale: false, redirectToDefaultLocale: false }
+    };
+  }
+
+  await linkSrcDirConfigs({ projectDir, userSrcDir: userConfig.srcDir, srcDir });
 
   const overrides: AstroInlineConfig = {
     root: projectDir,
@@ -138,23 +150,33 @@ export async function buildServerApp(options: {
 }
 
 /**
- * Astro looks for the content config in `srcDir`, which the render app moves,
- * so the generated `src/` re-exports the project's. Without it, a component
- * that calls `getCollection()` would find no collections.
+ * Astro looks for some project files in `srcDir`, which the render app moves,
+ * so the generated `src/` re-exports the project's: the content and live
+ * collection configs, so `getCollection()` and `getLiveCollection()` find the
+ * collections, and the actions, so `astro:actions` has them. Middleware isn't
+ * linked, since it could answer the render API's requests itself; dev and
+ * static renders don't run it either.
  */
-async function linkContentConfig(options: { projectDir: string; userSrcDir?: string | URL; srcDir: string }) {
+async function linkSrcDirConfigs(options: { projectDir: string; userSrcDir?: string | URL; srcDir: string }) {
   const userSrcDir = options.userSrcDir
     ? resolve(options.projectDir, options.userSrcDir instanceof URL ? fileURLToPath(options.userSrcDir) : options.userSrcDir)
     : resolve(options.projectDir, 'src');
-  const contentConfig = ['content.config.ts', 'content.config.mts', 'content.config.js', 'content.config.mjs']
-    .map((name) => resolve(userSrcDir, name))
-    .find((file) => existsSync(file));
+  const extensions = ['ts', 'mts', 'js', 'mjs'];
+  const configs = [
+    extensions.map((extension) => `content.config.${extension}`),
+    extensions.map((extension) => `live.config.${extension}`),
+    [...extensions.map((extension) => `actions/index.${extension}`), ...extensions.map((extension) => `actions.${extension}`)]
+  ];
 
-  if (contentConfig) {
-    await writeFile(
-      resolve(options.srcDir, basename(contentConfig)),
-      `export * from ${JSON.stringify(importSpecifier(resolve(options.srcDir, basename(contentConfig)), contentConfig))};\n`
-    );
+  for (const candidates of configs) {
+    const name = candidates.find((candidate) => existsSync(resolve(userSrcDir, candidate)));
+
+    if (name) {
+      const link = resolve(options.srcDir, name);
+
+      await mkdir(dirname(link), { recursive: true });
+      await writeFile(link, `export * from ${JSON.stringify(importSpecifier(link, resolve(userSrcDir, name)))};\n`);
+    }
   }
 }
 
@@ -180,10 +202,10 @@ async function loadProjectAstroConfig(projectDir: string): Promise<AstroInlineCo
  * since the output is Storybook's. Integrations it adds through `updateConfig`
  * get the same treatment.
  *
- * Its `page` scripts are left out too, as dev and static renders leave them
- * out: the renderer re-runs a render's scripts on every render, so Alpine's
- * would put a second, unstarted Alpine on `window` each time. The preview sets
- * up Alpine and the other client frameworks itself.
+ * Its `page` and `head-inline` scripts are left out too, as dev and static
+ * renders leave them out: the renderer re-runs a render's scripts on every
+ * render, so Alpine's would put a second, unstarted Alpine on `window` each
+ * time. The preview sets up Alpine and the other client frameworks itself.
  */
 export function forStoryBuild(integration: unknown): AstroIntegration {
   const { name, hooks } = integration as AstroIntegration;
@@ -200,7 +222,7 @@ export function forStoryBuild(integration: unknown): AstroIntegration {
             ...params,
             injectRoute: () => {},
             injectScript: (stage, content) => {
-              if (stage !== 'page') {
+              if (stage !== 'page' && stage !== 'head-inline') {
                 params.injectScript(stage, content);
               }
             },

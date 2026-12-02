@@ -205,8 +205,9 @@ After the Storybook build, `storybook build` generates an Astro app with one ren
 - takes its integrations, Vite plugins, aliases and other settings from `astro.config`, not from `framework.options.integrations`, so list every UI framework integration your stories use there;
 - doesn't build your site's `src/pages`, and integrations add no routes or post-build output to it (Starlight's pages, a sitemap);
 - leaves out integrations' page scripts (`injectScript('page', …)`), as dev and static renders do, since the preview sets up Alpine and the other UI frameworks itself;
-- leaves out your site's routing settings: it's served from `/` with `trailingSlash: 'ignore'`, whatever `base` and `trailingSlash` say, and without your `i18n` and `redirects`;
-- reads your `content.config` file, so components that call `getCollection()` find your collections;
+- leaves out your site's routing settings: it's served from `/` with `trailingSlash: 'ignore'`, whatever `base` and `trailingSlash` say, without your `redirects`, and with only your `i18n` locales and default locale, so `astro:i18n` works but adds no locale routes or redirects;
+- reads your `content.config`, `live.config` and actions files, so components that call `getCollection()`, `getLiveCollection()` or an action find them;
+- doesn't run your `src/middleware`, as dev and static renders don't, so `Astro.locals` starts empty;
 - serves the Storybook UI as its public directory, and the render API at `/api/render` on the same origin.
 
 Where the output goes depends on the adapter. With `@astrojs/node` in standalone mode it's `storybook-server/`, which you start with `node storybook-server/server/entry.mjs` (set `HOST` and `PORT` as for any Astro Node server). `@astrojs/vercel` writes `.vercel/output/`, which `vercel deploy --prebuilt` deploys.

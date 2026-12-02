@@ -187,4 +187,28 @@ describe('createServerRenderer', () => {
     await vi.advanceTimersByTimeAsync(1000);
     await failure;
   });
+
+  test('a response whose body stalls after its headers still times out', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('fetch',
+      vi.fn(async (_url: string, init: { signal: AbortSignal }) => ({
+        ok: true,
+        status: 200,
+        statusText: 'OK',
+        text: () =>
+          new Promise((_resolve, reject) => {
+            init.signal.addEventListener('abort', () =>
+              reject(new DOMException('The operation was aborted.', 'AbortError'))
+            );
+          })
+      }))
+    );
+    vi.stubGlobal('crypto', { randomUUID: () => 'uuid-6' });
+
+    const rendering = createServerRenderer().render(renderPayload, { timeoutMs: 1000 });
+    const failure = expect(rendering).rejects.toMatchObject({ name: 'AstroRenderServerUnavailableError' });
+
+    await vi.advanceTimersByTimeAsync(1000);
+    await failure;
+  });
 });

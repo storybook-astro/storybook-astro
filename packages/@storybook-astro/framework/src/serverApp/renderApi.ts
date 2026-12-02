@@ -51,7 +51,17 @@ export function createRenderApi(renderPages: RenderPages) {
       return context.text('Unauthorized', 401);
     }
 
-    const input = (await context.req.json()) as HandlerProps;
+    let input: HandlerProps;
+
+    try {
+      input = (await context.req.json()) as HandlerProps;
+    } catch {
+      return context.text('The render request body must be JSON.', 400);
+    }
+
+    if (typeof input !== 'object' || input === null) {
+      return context.text('The render request body must be a JSON object.', 400);
+    }
 
     if (input.node !== undefined) {
       try {

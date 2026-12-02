@@ -44,7 +44,7 @@ export async function resolveStoryTree(
 ): Promise<StoryTree> {
   const sanitizationOptions = resolveSanitizationOptions(sanitization);
   const loadComponent = async (moduleId: string) => {
-    if (!(moduleId in components)) {
+    if (!Object.hasOwn(components, moduleId)) {
       throw new Error(
         `[storybook-astro] ${moduleId} is not part of this story's server build. ` +
           'Import it in the story file (or .storybook/preview) so the build includes it.'

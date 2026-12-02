@@ -40,6 +40,12 @@ describe('resolveStoryTree', () => {
     });
   });
 
+  test("a component the render page doesn't import fails with a clear error, even one named like an object property", async () => {
+    await expect(resolveStoryTree({ component: 'constructor' }, components)).rejects.toThrow(
+      "constructor is not part of this story's server build"
+    );
+  });
+
   test('a component passed as an arg arrives as the component itself', async () => {
     const tree = await resolveStoryTree(
       { component: '/src/Card.astro', args: { icon: marker('/src/Badge.astro') } },

@@ -45,12 +45,13 @@ describe('forStoryBuild', () => {
     expect(addRenderer).toHaveBeenCalledWith({ name: 'docs-renderer', serverEntrypoint: 'docs/server.js' });
   });
 
-  test("an integration's page scripts stay out of renders, but its other scripts don't", async () => {
+  test("an integration's page and head-inline scripts stay out of renders, but its other scripts don't", async () => {
     const alpine: AstroIntegration = {
       name: 'alpine',
       hooks: {
         'astro:config:setup': ({ injectScript }) => {
           injectScript('page', 'window.Alpine = Alpine;');
+          injectScript('head-inline', 'window.theme = "dark";');
           injectScript('before-hydration', 'setUpIslands();');
         }
       }
