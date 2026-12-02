@@ -20,3 +20,13 @@ test('an asset that component CSS loads with url() is served', async ({ page, re
   expect(assetUrl).toContain('/_astro/');
   expect((await request.get(assetUrl!)).status()).toBe(200);
 });
+
+// #154: an imported .svg passed as an arg renders as an inline SVG component.
+test('an SVG passed as an arg renders inline', async ({ page }) => {
+  await page.goto('/iframe.html?id=astro-svgiconprop--default&viewMode=story');
+
+  const card = page.getByTestId('svg-icon-prop');
+
+  await expect(card.locator('svg')).toBeVisible();
+  await expect(card).toContainText('Starred');
+});

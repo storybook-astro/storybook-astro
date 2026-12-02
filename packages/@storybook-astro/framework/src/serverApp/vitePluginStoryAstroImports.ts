@@ -22,8 +22,8 @@ export function vitePluginStoryAstroImports(outFile: string): Plugin {
       const reachable = new Map<string, Set<string>>();
 
       // The client build stubs `.astro` files, so their own imports are
-      // server-side only; the walk stops at them. Packages may ship `.astro`
-      // files, but their other modules don't lead to the project's components.
+      // server-side only; the walk stops at them. It follows packages too, since
+      // a UI package can re-export its `.astro` components from a JS entry.
       // A module's set is stored before its imports are walked, which also
       // ends import cycles (a module in a cycle may miss its cycle peers').
       const collect = (moduleId: string): Set<string> => {
@@ -34,19 +34,19 @@ export function vitePluginStoryAstroImports(outFile: string): Plugin {
         }
 
         const components = new Set<string>();
+        const inPackage = moduleId.includes('/node_modules/');
 
         reachable.set(moduleId, components);
-
-        if (moduleId.includes('/node_modules/')) {
-          return components;
-        }
 
         const info = this.getModuleInfo(moduleId);
 
         for (const importedId of [...(info?.importedIds ?? []), ...(info?.dynamicallyImportedIds ?? [])]) {
           const path = importedId.split('?')[0];
 
-          if (path.endsWith('.astro')) {
+          // A project `.svg` can be passed as a component (#154), so the render
+          // app imports it too, as Astro's SSR SvgComponent. A package's own
+          // `.svg` imports are its assets.
+          if (path.endsWith('.astro') || (path.endsWith('.svg') && !inPackage)) {
             components.add(path);
           } else {
             collect(importedId).forEach((component) => components.add(component));

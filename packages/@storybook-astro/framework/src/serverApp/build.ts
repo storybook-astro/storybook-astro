@@ -1,10 +1,10 @@
 import { mkdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
-import { dirname, relative, resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { basename, dirname, relative, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { existsSync } from 'node:fs';
 import type { AstroInlineConfig, AstroIntegration, build as astroBuild } from 'astro';
-import { loadConfigFromFile } from 'vite';
+import { loadConfigFromFile, normalizePath } from 'vite';
 import { FRAMEWORK_RUNTIME_PACKAGES } from '../lib/hydratedComponentBuild.ts';
 import { resolveRulesConfigFilePath } from '../rules-options.ts';
 import type { ServerFrameworkOptions } from '../types.ts';
@@ -85,11 +85,18 @@ export async function buildServerApp(options: {
   // The project's own astro.config, loaded whole, so its integrations,
   // aliases, Vite plugins and other settings apply as they do in the user's
   // site. Only where and how the render app is built is overridden below;
-  // srcDir keeps the user's src/pages out of the build.
-  const userConfig = await loadProjectAstroConfig(projectDir);
+  // srcDir keeps the user's src/pages out of the build. The site's routing
+  // (i18n, redirects) would add or move routes, so it's left out.
+  const { i18n: _i18n, redirects: _redirects, ...userConfig } = await loadProjectAstroConfig(projectDir);
+
+  await linkContentConfig({ projectDir, userSrcDir: userConfig.srcDir, srcDir });
+
   const overrides: AstroInlineConfig = {
     root: projectDir,
     srcDir,
+    // The render API and pages live at fixed paths the preview calls.
+    base: '/',
+    trailingSlash: 'ignore',
     publicDir: options.staticDir,
     outDir: resolve(projectDir, 'storybook-server'),
     output: 'server',
@@ -128,6 +135,27 @@ export async function buildServerApp(options: {
   } as AstroInlineConfig;
 
   await astro.build(config);
+}
+
+/**
+ * Astro looks for the content config in `srcDir`, which the render app moves,
+ * so the generated `src/` re-exports the project's. Without it, a component
+ * that calls `getCollection()` would find no collections.
+ */
+async function linkContentConfig(options: { projectDir: string; userSrcDir?: string | URL; srcDir: string }) {
+  const userSrcDir = options.userSrcDir
+    ? resolve(options.projectDir, options.userSrcDir instanceof URL ? fileURLToPath(options.userSrcDir) : options.userSrcDir)
+    : resolve(options.projectDir, 'src');
+  const contentConfig = ['content.config.ts', 'content.config.mts', 'content.config.js', 'content.config.mjs']
+    .map((name) => resolve(userSrcDir, name))
+    .find((file) => existsSync(file));
+
+  if (contentConfig) {
+    await writeFile(
+      resolve(options.srcDir, basename(contentConfig)),
+      `export * from ${JSON.stringify(importSpecifier(resolve(options.srcDir, basename(contentConfig)), contentConfig))};\n`
+    );
+  }
 }
 
 /** The project's astro.config.*, loaded the way Astro loads it (through Vite). */
@@ -185,11 +213,18 @@ type StoryGroup = { storyIds: string[]; components: string[] };
  * file reaches plus the ones `.storybook/preview` reaches (global decorators).
  */
 export async function groupStoriesByFile(options: {
-  projectDir: string;
   resolveFrom: string;
   configDir: string;
   staticDir: string;
+  /** What the index's paths are relative to: where `storybook build` runs. */
+  workingDir?: string;
 }) {
+  const workingDir = options.workingDir ?? process.cwd();
+  // The module graph holds real paths with forward slashes, so a story file or
+  // component, including one reached through a workspace symlink, is looked up
+  // the same way.
+  const moduleId = async (path: string) => normalizePath(await realpath(resolve(workingDir, path)));
+  const previewModule = new RegExp(`^${escapeRegExp(await moduleId(options.configDir))}/preview\\.[cm]?[jt]sx?$`);
   const index = JSON.parse(await readFile(resolve(options.staticDir, 'index.json'), 'utf-8')) as {
     entries?: Record<string, { type?: string; id: string; importPath?: string; componentPath?: string }>;
   };
@@ -197,7 +232,7 @@ export async function groupStoriesByFile(options: {
     await readFile(storyAstroImportsFile(options.resolveFrom), 'utf-8')
   ) as StoryAstroImports;
   const previewComponents = Object.entries(astroImports)
-    .filter(([moduleId]) => /^preview\.[cm]?[jt]sx?$/.test(relative(options.configDir, moduleId)))
+    .filter(([id]) => previewModule.test(id))
     .flatMap(([, components]) => components);
   const groups = new Map<string, StoryGroup>();
 
@@ -206,16 +241,14 @@ export async function groupStoriesByFile(options: {
       continue;
     }
 
-    // The module graph holds real paths, so a story file or component reached
-    // through a workspace symlink is looked up by its real path too.
-    const storyFile = await realpath(resolve(options.projectDir, entry.importPath));
+    const storyFile = await moduleId(entry.importPath);
     let group = groups.get(storyFile);
 
     if (!group) {
       const components = new Set([...(astroImports[storyFile] ?? []), ...previewComponents]);
 
       if (entry.componentPath?.endsWith('.astro')) {
-        components.add(await realpath(resolve(options.projectDir, entry.componentPath)));
+        components.add(await moduleId(entry.componentPath));
       }
 
       group = { storyIds: [], components: [...components] };
@@ -226,6 +259,10 @@ export async function groupStoriesByFile(options: {
   }
 
   return [...groups.values()].filter((group) => group.components.length > 0);
+}
+
+function escapeRegExp(text: string) {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
 function importSpecifier(fromFile: string, toFile: string) {

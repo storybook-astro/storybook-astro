@@ -98,7 +98,7 @@ describe('groupStoriesByFile', () => {
     await mkdir(join(projectDir, '.astro', 'storybook-server'), { recursive: true });
     await writeFile(storyAstroImportsFile(projectDir), JSON.stringify(astroImports));
 
-    return { projectDir, resolveFrom: projectDir, configDir: join(projectDir, '.storybook'), staticDir };
+    return { resolveFrom: projectDir, configDir: join(projectDir, '.storybook'), staticDir, workingDir: projectDir };
   }
 
   test('one group per story file, with every Astro component the file and the preview reach', async () => {
@@ -128,5 +128,26 @@ describe('groupStoriesByFile', () => {
     );
 
     expect(await groupStoriesByFile(options)).toEqual([]);
+  });
+
+  test("the index's paths resolve from where storybook build runs, such as a monorepo root", async () => {
+    // `storybook build -c site/.storybook` run from the project's parent.
+    const root = join(projectDir, '..');
+    const site = projectDir.slice(root.length + 1);
+    const options = await writeBuild(
+      {
+        'card--default': {
+          type: 'story',
+          id: 'card--default',
+          importPath: `./${site}/src/Card.stories.js`,
+          componentPath: `./${site}/src/Card.astro`
+        }
+      },
+      {}
+    );
+
+    expect(await groupStoriesByFile({ ...options, workingDir: root })).toEqual([
+      { storyIds: ['card--default'], components: [join(projectDir, 'src', 'Card.astro')] }
+    ]);
   });
 });

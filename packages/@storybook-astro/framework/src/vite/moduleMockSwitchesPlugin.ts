@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { isBuiltin } from 'node:module';
 import { dirname, isAbsolute, resolve } from 'node:path';
 import type { Plugin } from 'vite';
 
@@ -12,7 +13,8 @@ const SWITCH_ID_PREFIX = '\0storybook-astro-mock-switch:';
  * runtime points those bindings at the story's mock for the length of one
  * render (serverApp/moduleMockSwitches.ts). Specifiers match the import text,
  * exactly like the Vite runtime. A replacement-path mock's module is known from
- * the rules file, so the switch module imports it up front.
+ * the rules file, so the switch module imports it up front. A mocked package
+ * is bundled rather than left external, so its imports can be routed too.
  */
 export function moduleMockSwitchesPlugin(options: {
   rulesConfigFilePath?: string;
@@ -25,6 +27,11 @@ export function moduleMockSwitchesPlugin(options: {
   return {
     name: 'storybook-astro:module-mock-switches',
     enforce: 'pre',
+    config() {
+      const packages = [...moduleMocks.keys()].map(packageName).filter((name) => name !== undefined);
+
+      return packages.length > 0 ? { ssr: { noExternal: packages } } : undefined;
+    },
     async resolveId(id, importer) {
       if (!moduleMocks.has(id) || !importer || importer.startsWith(SWITCH_ID_PREFIX)) {
         return null;
@@ -32,8 +39,14 @@ export function moduleMockSwitchesPlugin(options: {
 
       const realModule = await this.resolve(id, importer, { skipSelf: true });
 
-      if (!realModule || realModule.external) {
+      if (!realModule) {
         return null;
+      }
+
+      if (realModule.external) {
+        this.error(
+          `[storybook-astro] Can't mock ${id} in a server build: the build leaves it external, so the story would call the real module.`
+        );
       }
 
       return `${SWITCH_ID_PREFIX}${JSON.stringify([id, realModule.id])}`;
@@ -99,6 +112,17 @@ export function collectModuleMocks(rulesConfigFilePath: string): Map<string, str
   return moduleMocks;
 }
 
+/** The package a bare specifier imports from (`@scope/pkg/sub` → `@scope/pkg`), or undefined for a path or a Node builtin. */
+export function packageName(specifier: string) {
+  if (/^[./]|^[a-zA-Z]:|^\0|^virtual:/.test(specifier) || isBuiltin(specifier)) {
+    return undefined;
+  }
+
+  const parts = specifier.split('/');
+
+  return specifier.startsWith('@') ? parts.slice(0, 2).join('/') : parts[0];
+}
+
 /** The replacement as `rules.ts` records it at render time: relative paths resolve against the rules file. */
 function replacementKey(replacement: string, rulesConfigFilePath: string) {
   if (isAbsolute(replacement)) {
@@ -118,31 +142,52 @@ export function createSwitchModuleSource(options: {
   /** Module ids of the replacement-path mocks, keyed as the render runtime names them. */
   replacements?: Record<string, string>;
   registryModule: string;
+  /** The real module's exports as Rollup lists them; `*` stands for an `export * from`. */
   exportNames: string[];
 }) {
   const replacements = Object.entries(options.replacements ?? {});
-
-  // `default` is not a valid binding name, so it gets a local alias.
-  const bindings = options.exportNames.map((name) => ({
-    name,
-    local: name === 'default' ? 'defaultExport' : name
-  }));
+  const specifier = JSON.stringify(options.specifier);
+  // Names an `export * from` re-exports aren't known here, so they pass
+  // through unswitched; a mock of one fails the render instead of being ignored.
+  const reexportsAll = options.exportNames.includes('*');
+  // Locals are numbered, and exported under their real names as strings, so
+  // no export name can collide with the module's own variables or be invalid.
+  const bindings = options.exportNames
+    .filter((name) => name !== '*')
+    .map((name, index) => ({ name: JSON.stringify(name), local: `__storybookAstroExport${index}` }));
 
   return [
-    `import * as real from ${JSON.stringify(options.realModuleId)};`,
-    ...replacements.map(([, moduleId], index) => `import * as replacement${index} from ${JSON.stringify(moduleId)};`),
-    `import { registerModuleMockSwitch } from ${JSON.stringify(options.registryModule)};`,
-    `const replacements = { ${replacements.map(([key], index) => `${JSON.stringify(key)}: replacement${index}`).join(', ')} };`,
-    ...bindings.map(({ name, local }) => `let ${local} = real[${JSON.stringify(name)}];`),
-    `export { ${bindings.map(({ name, local }) => (name === local ? name : `${local} as ${name}`)).join(', ')} };`,
-    `registerModuleMockSwitch(${JSON.stringify(options.specifier)}, (mock) => {`,
-    '  const source = mock ? mock.exports ?? replacements[mock.replacement] : real;',
+    `import * as __storybookAstroReal from ${JSON.stringify(options.realModuleId)};`,
+    ...replacements.map(
+      ([, moduleId], index) => `import * as __storybookAstroReplacement${index} from ${JSON.stringify(moduleId)};`
+    ),
+    `import { registerModuleMockSwitch as __storybookAstroRegister } from ${JSON.stringify(options.registryModule)};`,
+    `const __storybookAstroReplacements = { ${replacements
+      .map(([key], index) => `${JSON.stringify(key)}: __storybookAstroReplacement${index}`)
+      .join(', ')} };`,
+    ...(reexportsAll
+      ? [`const __storybookAstroSwitched = new Set([${bindings.map(({ name }) => name).join(', ')}]);`]
+      : []),
+    ...bindings.map(({ name, local }) => `let ${local} = __storybookAstroReal[${name}];`),
+    `export { ${bindings.map(({ name, local }) => `${local} as ${name}`).join(', ')} };`,
+    ...(reexportsAll ? [`export * from ${JSON.stringify(options.realModuleId)};`] : []),
+    `__storybookAstroRegister(${specifier}, (mock) => {`,
+    '  const source = mock ? mock.exports ?? __storybookAstroReplacements[mock.replacement] : __storybookAstroReal;',
     '  if (!source) {',
-    `    throw new Error(\`[storybook-astro] \${mock.replacement} replaces ${options.specifier} but is not in this build: pass it to mock() as a string literal.\`);`,
+    `    throw new Error(\`[storybook-astro] \${mock.replacement} replaces \${${specifier}} but isn't in this build: pass it to mock() as a string literal.\`);`,
     '  }',
+    ...(reexportsAll
+      ? [
+          '  for (const name of Object.keys(source)) {',
+          '    if (mock && !__storybookAstroSwitched.has(name) && name in __storybookAstroReal) {',
+          `      throw new Error(\`[storybook-astro] Can't mock \${name} of \${${specifier}} in a server build: it's re-exported with export *. Mock the module that declares it.\`);`,
+          '    }',
+          '  }'
+        ]
+      : []),
     ...bindings.map(
       ({ name, local }) =>
-        `  ${local} = ${JSON.stringify(name)} in source ? source[${JSON.stringify(name)}] : real[${JSON.stringify(name)}];`
+        `  ${local} = ${name} in source ? source[${name}] : __storybookAstroReal[${name}];`
     ),
     '});'
   ].join('\n');

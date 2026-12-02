@@ -204,6 +204,8 @@ After the Storybook build, `storybook build` generates an Astro app with one ren
 
 - takes its integrations, Vite plugins, aliases and other settings from `astro.config`, not from `framework.options.integrations`, so list every UI framework integration your stories use there;
 - doesn't build your site's `src/pages`, and integrations add no routes or post-build output to it (Starlight's pages, a sitemap);
+- leaves out your site's routing settings: it's served from `/` with `trailingSlash: 'ignore'`, whatever `base` and `trailingSlash` say, and without your `i18n` and `redirects`;
+- reads your `content.config` file, so components that call `getCollection()` find your collections;
 - serves the Storybook UI as its public directory, and the render API at `/api/render` on the same origin.
 
 Where the output goes depends on the adapter. With `@astrojs/node` in standalone mode it's `storybook-server/`, which you start with `node storybook-server/server/entry.mjs` (set `HOST` and `PORT` as for any Astro Node server). `@astrojs/vercel` writes `.vercel/output/`, which `vercel deploy --prebuilt` deploys.
@@ -279,6 +281,12 @@ export default defineStoryRules({
 
 - **`mock`** — Module replacement function to swap imports
 - **`story`** — Story metadata (name, keys, etc.)
+
+In server builds, `mock()` replaces imports in the built render app, which has some limits:
+
+- Pass the module to `mock()` as a string literal, written as the components import it, since the build reads the mocked modules from the rules file.
+- A mocked npm package is bundled into the render app rather than loaded from `node_modules`, so its imports can be replaced. If your `astro.config` forces it external (`vite.ssr.external`), the build fails rather than call the real package.
+- A name a module re-exports with `export * from` can't be mocked through that module; the render fails with an error naming it. Mock the module that declares it instead.
 
 `use()` can also return a cleanup function. That lets you install and tear down user-owned runtime hooks such as MSW, fetch patches, or test doubles around each story render.
 

@@ -40,3 +40,21 @@ test('a module that first loads during a mocked render starts out mocked', () =>
 
   expect(npmClient.fetchStars()).toBe(66);
 });
+
+test("a mock that can't be applied undoes the story's other mocks", () => {
+  const githubClient = loadSwitchModule('./githubClient.ts');
+
+  registerModuleMockSwitch('./broken.ts', (mock) => {
+    if (mock) {
+      throw new Error('replacement not in this build');
+    }
+  });
+
+  const mocks: StoryModuleMocks = new Map([
+    ['./githubClient.ts', createInlineStoryModuleMock({ fetchStars: () => 2413 })],
+    ['./broken.ts', createInlineStoryModuleMock({})]
+  ]);
+
+  expect(() => applyModuleMockSwitches(mocks)).toThrow('replacement not in this build');
+  expect(githubClient.fetchStars()).toBe(66);
+});

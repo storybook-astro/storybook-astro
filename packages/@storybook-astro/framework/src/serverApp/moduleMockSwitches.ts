@@ -20,19 +20,13 @@ export function registerModuleMockSwitch(specifier: string, applyMock: ApplyMock
   }
 }
 
-/** Points every switch for a mocked specifier at the story's mock; returns how to undo it. */
+/**
+ * Points every switch for a mocked specifier at the story's mock; returns how
+ * to undo it. If one mock can't be applied, the ones already applied are undone
+ * before the error reaches the render, so later stories get the real modules.
+ */
 export function applyModuleMockSwitches(moduleMocks: StoryModuleMocks): () => void {
-  for (const [specifier, mockEntry] of moduleMocks) {
-    const mock = { exports: getStoryModuleMockExports(mockEntry), replacement: mockEntry.replacement };
-
-    activeMocks.set(specifier, mock);
-
-    for (const applyMock of switchesBySpecifier.get(specifier) ?? []) {
-      applyMock(mock);
-    }
-  }
-
-  return () => {
+  const restore = () => {
     for (const specifier of moduleMocks.keys()) {
       activeMocks.delete(specifier);
 
@@ -41,4 +35,21 @@ export function applyModuleMockSwitches(moduleMocks: StoryModuleMocks): () => vo
       }
     }
   };
+
+  try {
+    for (const [specifier, mockEntry] of moduleMocks) {
+      const mock = { exports: getStoryModuleMockExports(mockEntry), replacement: mockEntry.replacement };
+
+      activeMocks.set(specifier, mock);
+
+      for (const applyMock of switchesBySpecifier.get(specifier) ?? []) {
+        applyMock(mock);
+      }
+    }
+  } catch (error) {
+    restore();
+    throw error;
+  }
+
+  return restore;
 }
