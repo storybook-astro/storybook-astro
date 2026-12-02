@@ -25,7 +25,7 @@ export default {
 
 ## Requirements
 
-Node.js 20.16+, 22.19+ or 24+ (22.12+ for Storybook 11); Storybook 10 or 11, with `@storybook/builder-vite` at the same version as `storybook`; Astro 6 or 7 (Astro 5: use 1.x); Vite 7 or 8
+Node.js 22.19+ or 24+; Storybook 10 or 11, with `@storybook/builder-vite` at the same version as `storybook`; Astro 6 or 7 (Astro 5: use 1.x); Vite 7 or 8
 
 ## Links
 

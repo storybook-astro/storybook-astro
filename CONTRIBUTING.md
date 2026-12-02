@@ -6,7 +6,7 @@ Thank you for your interest in contributing! This project is community-driven an
 
 ### Prerequisites
 
-- **Node.js**: 20.16.0+, 22.19.0+, or 24.0.0+
+- **Node.js**: 22.19.0+ or 24+
 - **Yarn**: 4+ (Berry)
 
 ### Setup

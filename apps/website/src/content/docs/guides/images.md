@@ -30,7 +30,7 @@ const { imageSrc, imageAlt = 'Image' } = Astro.props;
 
 ## Writing stories with images
 
-Import image assets directly in story files. Vite resolves them to `ImageMetadata` objects, which Storybook Astro passes through to the Container API unchanged:
+Import image assets directly in story files. Vite resolves them to `ImageMetadata` objects, which Storybook Astro passes to the component unchanged:
 
 ```jsx
 // ImageText.stories.jsx
@@ -53,7 +53,7 @@ export const Default = {
 
 Storybook Astro injects a passthrough image service before rendering components. This service returns direct Vite asset URLs (`/@fs/...`) for imported `ImageMetadata` objects, bypassing Astro's image optimization pipeline in dev mode. The `ImageMetadata` object is passed unchanged to `<Image>`, so Astro's internal checks pass without errors.
 
-In static builds (`storybook build`), images are emitted as Rollup assets and referenced by their content-hashed filenames.
+In static and server builds, the generated Astro app's `astro build` emits imported images as content-hashed files in `_astro/`, or inlines small ones, as it does on your site. Builds use the same passthrough service.
 
 ## Accepting both `ImageMetadata` and URL strings
 
@@ -80,4 +80,4 @@ This is useful for components that need to work with both local assets and remot
 ## Limitations
 
 - **Fonts**: Font families declared in your `astro.config.*` via Astro's Font Provider API are auto-loaded into Storybook's SSR context and their CSS variables are exposed to rendered components. See [Version Compatibility](/how-it-works/version-compatibility/) for details.
-- **Image optimization in dev mode**: Images are served as direct Vite asset URLs rather than going through Astro's image optimization pipeline. This means resizing, format conversion, and quality settings in `<Image>` props are not applied during Storybook dev mode.
+- **No image optimization**: Storybook renders `<Image>` with a passthrough image service, in dev and in builds, so resizing, format conversion and quality settings in `<Image>` props are not applied.

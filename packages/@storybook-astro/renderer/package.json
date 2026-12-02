@@ -15,7 +15,7 @@
     "url": "https://github.com/storybook-astro/storybook-astro/issues"
   },
   "engines": {
-    "node": ">=20.16.0 || >=22.19.0 || >=24.0.0"
+    "node": ">=22.19.0"
   },
   "files": [
     "dist",

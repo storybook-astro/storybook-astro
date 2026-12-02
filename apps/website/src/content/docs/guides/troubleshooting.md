@@ -79,15 +79,10 @@ The framework isn't properly configured or the middleware isn't running.
    };
    ```
 
-2. Make sure you're running Storybook in dev mode:
-   ```bash
-   npm run dev
-   ```
-
-3. Clear Storybook's cache and restart:
+2. Clear Storybook's cache and restart Storybook (with the `storybook` script from [Configuration](/getting-started/configuration/#3-add-scripts-to-packagejson)):
    ```bash
    rm -rf node_modules/.cache
-   npm run dev
+   npm run storybook
    ```
 
 ---
@@ -169,7 +164,7 @@ A story renders unstyled or partly styled, or looks different from the same comp
 
 **How story CSS works:**
 
-A story gets the CSS an Astro page would get for the components it renders: their `<style>` blocks, and the stylesheets they and the modules they import pull in. That covers the story's `component`, components passed in its args, slots or decorators, and anything they import, dynamic `import()` and `import.meta.glob` included. The CSS arrives with the rendered HTML as `<style data-storybook-astro-styles>` elements and moves into the preview's `<head>`.
+A story gets the CSS an Astro page would get for the components it renders: their `<style>` blocks, and the stylesheets they and the modules they import pull in. That covers the story's `component`, components passed in its args, slots or decorators, and anything they import, dynamic `import()` and `import.meta.glob` included. In dev and static builds, the CSS arrives with the rendered HTML as `<style data-storybook-astro-styles>` elements and moves into the preview's `<head>`. In server builds, a story's stylesheets arrive as `<link rel="stylesheet">` elements the preview adds to the `<head>` with a `data-storybook-astro-style` attribute, and since each story file has one render page, a story also gets the CSS of the other Astro components its story file renders.
 
 **Solution:**
 
@@ -178,9 +173,9 @@ A story gets the CSS an Astro page would get for the components it renders: thei
 - **One component is unstyled.** Check that the story renders it, or that a component it renders imports it. A component that only a CSS file or a PostCSS plugin refers to isn't followed, so import its stylesheet in `.storybook/preview.js`.
 - **Utility classes are missing (UnoCSS and similar).** A generator builds its CSS from the files it has scanned so far, so import its virtual stylesheet in `.storybook/preview.js` as well (see [CSS utility frameworks](/guides/styling/#css-utility-frameworks)).
 - **A stylesheet imported with `?raw`, `?url` or `?inline` is missing.** That's expected: those imports give you the CSS as a string or URL, as on an Astro page, and aren't applied.
-- **A style edit doesn't show in dev.** Reload the story. Editing a component's own `<style>` block or a stylesheet its frontmatter imports reruns the story, but editing a file a `<style>` block pulls in (a Sass partial it `@use`s, or a CSS file it `@import`s) doesn't yet ([#229](https://github.com/storybook-astro/storybook-astro/issues/229)), and neither does a change to a plugin's virtual stylesheet.
+- **A style edit doesn't show in dev.** Reload the story. Editing a component's own `<style>` block or a stylesheet its frontmatter imports reruns the story, but editing a file a `<style>` block pulls in (a Sass partial it `@use`s, or a CSS file it `@import`s) doesn't yet ([#427](https://github.com/storybook-astro/storybook-astro/issues/427)), and neither does a change to a plugin's virtual stylesheet.
 
-To inspect what a story shipped, open the preview iframe in your browser's dev tools and look for the `<style data-storybook-astro-styles>` elements in its `<head>`. Their selectors should carry the same scope as the markup: a `data-astro-cid-*` attribute, or an `astro-*` class with `scopedStyleStrategy: 'class'` or `'where'`.
+To inspect what a story shipped, open the preview iframe in your browser's dev tools and look for the `<style data-storybook-astro-styles>` elements in its `<head>` (in server builds, the `link[data-storybook-astro-style]` elements). Their selectors should carry the same scope as the markup: a `data-astro-cid-*` attribute, or an `astro-*` class with `scopedStyleStrategy: 'class'` or `'where'`.
 
 ---
 
@@ -262,9 +257,13 @@ open an issue so it can be handled by default.
 
 ## Known Limitations
 
-### Production Builds
+### Builds
 
-Storybook Astro is currently optimized for development. Production builds (`npm run build`) are still more limited than dev mode.
+`storybook build` renders Astro stories with your project's own `astro build`. A few things differ from dev and from your site:
+
+- **Static builds** (the default) pre-render each Astro story with its args, so its Controls are disabled. Use [server mode](/reference/configuration/#rendermode) for Controls that re-render Astro stories in a deployed Storybook.
+- The generated Astro app ignores your `base`, `trailingSlash`, `build.assetsPrefix` and `redirects`, since Storybook serves it.
+- Under a subpath, server islands, actions and root-relative paths to `public/` files still point at the root of the host. See [Serving under a subpath](/reference/configuration/#serving-under-a-subpath).
 
 ---
 

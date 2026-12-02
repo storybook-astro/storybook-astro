@@ -268,7 +268,6 @@ export async function renderViaTestingRendererDaemon(payload: RenderPayload) {
     return null;
   }
 
-  // eslint-disable-next-line n/no-unsupported-features/node-builtins
   const response = await fetch(daemonUrl, {
     method: 'POST',
     headers: {

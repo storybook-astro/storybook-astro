@@ -7,12 +7,15 @@ Storybook Astro supports rendering components from React, Vue, Svelte, Preact, S
 
 ## Integration architecture
 
-Each integration extends the `BaseIntegration` class and implements four methods:
+Each integration is a class that implements `Integration` (the abstract class in `integrations/base.ts`):
 
-- **`getAstroRenderer()`** — Returns the Astro framework integration (e.g. `@astrojs/react`)
-- **`getVitePlugins()`** — Returns Vite plugins needed for the framework (e.g. `@vitejs/plugin-react`)
-- **`getStorybookRenderer()`** — Returns the Storybook renderer name (e.g. `@storybook/react`)
-- **`resolveClient(specifier)`** — Handles client-side module resolution if needed
+- **`name`** — The key stories use in `parameters.renderer` (e.g. `'react'`)
+- **`dependencies`** — The packages the integration needs installed
+- **`options`** — Passed to the Astro integration, which adds the framework's Vite plugins (`include`/`exclude` choose which files they compile)
+- **`renderer`** — The Astro renderer's server and client entrypoints (e.g. `@astrojs/react/server.js`)
+- **`storybookEntryPreview`** — The Storybook renderer's preview entry (e.g. `@storybook/react/entry-preview`), for stories that delegate to it
+- **`resolveClient(moduleName)`** — Maps the Astro renderer's client module to a browser URL
+- **`loadIntegration(resolveFrom)`** — Loads the Astro integration (e.g. `@astrojs/react`) from your project and calls it with `options`
 
 Integration files live in `packages/@storybook-astro/framework/src/integrations/`.
 
@@ -34,7 +37,7 @@ Use recursive globs (`**`) in `include` patterns. A non-recursive glob like `**/
 When a story sets `parameters.renderer`, the render pipeline changes:
 
 1. The renderer (`render.tsx`) checks `parameters.renderer` on the story
-2. Instead of routing through the Astro Container API, it delegates to the specified framework's `renderToCanvas` function
+2. Instead of rendering the story on Astro's server, it delegates to the specified framework's `renderToCanvas` function
 3. The framework renderer manages its own reactive root and lifecycle
 4. `storyFn()` is called *after* delegation — this ordering is critical for frameworks like Solid that manage their own reactive roots
 5. The teardown the framework returns goes back to Storybook, so the story is unmounted, and its effects clean up, when Storybook removes it: on navigation, on a remount, and when a Docs page closes. A teardown only unmounts while the canvas still holds that story, so a Docs story block's late teardown leaves a newer story alone. A framework story is also unmounted before a story of another framework or an Astro story renders into its canvas, and before a remount. If its cleanup throws, the error is logged to the console and the next story still renders. Preact's renderer returns no teardown, so a Preact story stays mounted until another Preact story renders into its canvas. A story of another framework or an Astro story clears its DOM but doesn't unmount it
@@ -51,8 +54,9 @@ The framework integration system uses two virtual modules:
 To add a new framework integration:
 
 1. Create an integration file in `packages/@storybook-astro/framework/src/integrations/`
-2. Extend `BaseIntegration` and implement the required methods
+2. Implement `Integration` (see the list above)
 3. Export a factory function in `integrations/index.ts`
-4. Install the corresponding Astro integration, Vite plugin, and Storybook renderer packages
+4. Add the framework's packages to the framework `package.json` as optional `peerDependencies`
+5. Add example components, and register the integration in the `integration/astro6` and `integration/astro7` example apps with recursive `include` globs
 
 See the existing integrations (e.g. `react.ts`, `vue.ts`) for reference implementations.

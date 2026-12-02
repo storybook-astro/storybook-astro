@@ -34,7 +34,6 @@ export function createServerRenderer(defaults: ServerRendererDefaults = {}) {
       // render function while the Storybook UI is still loading, so its cold
       // start doesn't land on the first story render.
       try {
-        // eslint-disable-next-line n/no-unsupported-features/node-builtins
         fetch('./api/render', { method: 'GET' }).catch(() => {});
       } catch {
         // Never let warmup break preview startup.
@@ -86,7 +85,6 @@ async function renderWithHttp(
   const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
 
   try {
-    // eslint-disable-next-line n/no-unsupported-features/node-builtins
     const response = await fetch(`${serverUrl}/render`, {
       method: 'POST',
       headers,

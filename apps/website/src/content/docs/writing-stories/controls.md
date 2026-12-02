@@ -543,16 +543,17 @@ is generated for them.
 
 ## Static build limitation
 
-In static builds (`storybook build`), Astro components are pre-rendered at build
-time with their default args. The Controls panel cannot re-render them with
-different values.
+In static builds (`renderMode: 'static'`, the default), Astro components are
+pre-rendered at build time with the args each story sets. The Controls panel
+cannot re-render them with different values.
 
 The package handles this automatically: in a static build, all control inputs for
 Astro component stories are disabled and an **ℹ️ Astro** info row appears in the
 Controls table explaining that the component is pre-rendered. The props table
 itself still shows everything extracted from the component.
 
-Controls work fully in dev mode (`storybook dev`) and for framework component
-stories (React, Vue, etc.) in all modes.
+Controls work fully in dev mode (`storybook dev`), in server builds
+([`renderMode: 'server'`](/reference/configuration/#rendermode)), and for
+framework component stories (React, Vue, etc.) in all modes.
 
 See [Static Builds](/how-it-works/static-builds/) for more details.

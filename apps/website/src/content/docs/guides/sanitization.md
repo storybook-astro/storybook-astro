@@ -146,33 +146,40 @@ This creates a minimal allowlist (only paragraphs, emphasis, links, and lists).
 
 ### Merging with defaults
 
-Custom options are **merged** with defaults, not replacing them. This means:
+An option you set **replaces** the default, except three that merge per tag: `allowedAttributes`, `allowedClasses` and `allowedStyles`. For those, your entry for a tag (or for `'*'`) replaces the default entry for that tag, and the defaults for other tags stay.
+
+So `allowedTags` is the whole list of tags allowed:
 
 ```javascript
 sanitizeHtml: {
-  allowedTags: ['custom-tag'], // Added to defaults
+  allowedTags: ['p', 'strong', 'custom-tag'], // only these three tags
 }
 ```
 
-Results in both default tags AND `custom-tag` being allowed.
+To add a tag, list the [default tags](#default-behavior) you want to keep as well.
 
 ### Common customizations
 
-**Allow classes and data attributes**:
+**Allow data attributes**:
 
 ```javascript
 sanitizeHtml: {
   allowedAttributes: {
-    '*': ['class', 'data-*'],
+    // Replaces the default '*' entry, so repeat the defaults you keep.
+    '*': ['class', 'id', 'lang', 'role', 'title', 'aria-*', 'data-*'],
     a: ['href', 'target'],
   },
 }
 ```
 
-**Allow inline styles**:
+**Allow inline styles**: the `style` attribute isn't allowed by default. Allow it, turn on `parseStyleAttributes` and list the properties to keep:
 
 ```javascript
 sanitizeHtml: {
+  allowedAttributes: {
+    '*': ['class', 'id', 'lang', 'role', 'title', 'aria-*', 'style'],
+  },
+  parseStyleAttributes: true,
   allowedStyles: {
     '*': {
       color: [/^#(?:[0-9a-fA-F]{3}){1,2}$/], // Hex colors
@@ -284,20 +291,24 @@ args: ['body.html'],
 
 ### Need to preserve certain HTML elements
 
-Add them to `allowedTags`:
+Add them to `allowedTags`, along with the default tags you still need, since your list replaces the defaults (see [Merging with defaults](#merging-with-defaults)):
 
 ```javascript
 sanitizeHtml: {
-  allowedTags: ['details', 'summary'], // Custom elements
+  allowedTags: ['p', 'strong', 'em', 'a', 'ul', 'ol', 'li', 'iframe'],
 }
 ```
 
 ### Styles are being stripped
 
-Configure `allowedStyles` instead of relying on style attributes:
+The `style` attribute is stripped by default. Allow it, turn on `parseStyleAttributes`, and list the properties to keep in `allowedStyles`:
 
 ```javascript
 sanitizeHtml: {
+  allowedAttributes: {
+    '*': ['class', 'id', 'lang', 'role', 'title', 'aria-*', 'style'],
+  },
+  parseStyleAttributes: true,
   allowedStyles: {
     '*': {
       color: [/^#/, /^rgb/], // Colors
