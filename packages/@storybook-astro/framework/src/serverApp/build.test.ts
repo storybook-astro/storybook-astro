@@ -1,9 +1,18 @@
-import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import type { AstroIntegration } from 'astro';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { forStoryBuild, groupStoriesByFile, storyAstroImportsFile, withFrameworkIntegrations } from './build.ts';
+import {
+  browserBuiltUrl,
+  forStoryBuild,
+  groupStoriesByFile,
+  relativeStylesheetUrls,
+  storyAstroImportsFile,
+  withFrameworkIntegrations,
+  withRelativeStylesheets
+} from './build.ts';
 import { PROJECT_ANNOTATIONS_KEY } from './vitePluginStoryAstroImports.ts';
 
 type SetupParams = Parameters<NonNullable<AstroIntegration['hooks']['astro:config:setup']>>[0];
@@ -224,3 +233,73 @@ describe('groupStoriesByFile', () => {
     ]);
   });
 });
+
+test("an emitted stylesheet's /_astro/ URLs become relative to it", async () => {
+  const assetsDir = await mkdtemp(join(tmpdir(), 'storybook-astro-css-'));
+
+  try {
+    await mkdir(join(assetsDir, 'fonts'));
+    await writeFile(join(assetsDir, 'page.css'), '.a{background:url(/_astro/bg.png)}.b{src:url("/_astro/fonts/a.woff2")}');
+    await writeFile(join(assetsDir, 'fonts', 'faces.css'), '@font-face{src:url(/_astro/fonts/a.woff2)}');
+    await writeFile(join(assetsDir, 'cdn.css'), '.c{background:url(https://cdn.example/_astro/x.png)}');
+
+    await relativeStylesheetUrls(assetsDir);
+
+    expect(await readFile(join(assetsDir, 'page.css'), 'utf-8')).toBe(
+      '.a{background:url(./bg.png)}.b{src:url("./fonts/a.woff2")}'
+    );
+    expect(await readFile(join(assetsDir, 'fonts', 'faces.css'), 'utf-8')).toBe('@font-face{src:url(../fonts/a.woff2)}');
+    expect(await readFile(join(assetsDir, 'cdn.css'), 'utf-8')).toBe('.c{background:url(https://cdn.example/_astro/x.png)}');
+  } finally {
+    await rm(assetsDir, { recursive: true, force: true });
+  }
+});
+
+describe('a built file loaded from a browser script', () => {
+  // Evaluates the URL expression as a script would, with the given globals
+  // (these tests run without a DOM, so a worker has no `document`).
+  const run = (globals: Record<string, unknown>) =>
+    new Function(...Object.keys(globals), `return ${browserBuiltUrl('_astro/x.png')}`)(...Object.values(globals)) as string;
+
+  test('on a page, comes from the folder iframe.html is in', () => {
+    expect(run({ document: { baseURI: 'https://example.com/sb/iframe.html?id=a' } })).toBe(
+      'https://example.com/sb/_astro/x.png'
+    );
+  });
+
+  test("in an inline Web Worker, which has no folder, comes from the host's root", () => {
+    expect(run({ self: { location: { href: 'blob:https://example.com/0b1c' } } })).toBe('/_astro/x.png');
+  });
+
+  test('in a Web Worker, whose script is in _astro/, comes from the same folder', () => {
+    expect(run({ self: { location: { href: 'https://example.com/sb/_astro/worker.js' } } })).toBe(
+      'https://example.com/sb/_astro/x.png'
+    );
+  });
+});
+
+test("the adapter's build:done hook finds the stylesheets already relative, as @astrojs/vercel copies them there", async () => {
+  const clientDir = await mkdtemp(join(tmpdir(), 'storybook-astro-client-'));
+
+  try {
+    await mkdir(join(clientDir, '_astro'));
+    await writeFile(join(clientDir, '_astro', 'page.css'), '.a{background:url(/_astro/bg.png)}');
+
+    let copied = '';
+    const adapter = withRelativeStylesheets({
+      name: 'copying-adapter',
+      hooks: {
+        'astro:build:done': async () => {
+          copied = await readFile(join(clientDir, '_astro', 'page.css'), 'utf-8');
+        }
+      }
+    });
+
+    await adapter.hooks['astro:build:done']!({ dir: pathToFileURL(`${clientDir}/`) } as never);
+
+    expect(copied).toBe('.a{background:url(./bg.png)}');
+  } finally {
+    await rm(clientDir, { recursive: true, force: true });
+  }
+});
+

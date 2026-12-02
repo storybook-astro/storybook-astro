@@ -1,4 +1,4 @@
-import { mkdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { dirname, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -94,7 +94,7 @@ export async function buildServerApp(options: {
       publicDir: options.staticDir,
       outDir: resolve(projectDir, 'storybook-server'),
       output: 'server',
-      adapter: frameworkOptions.server.adapter
+      adapter: withRelativeStylesheets(frameworkOptions.server.adapter)
     },
     integrations: [
       {
@@ -109,6 +109,72 @@ export async function buildServerApp(options: {
   });
 
   return { clientDir };
+}
+
+/**
+ * The adapter, with the app's stylesheets made relative before its own
+ * `astro:build:done` hook runs. Astro runs the adapter's hooks ahead of every
+ * other integration's, and one like `@astrojs/vercel` copies the client files
+ * into its deployment there.
+ */
+export function withRelativeStylesheets(adapter: AstroIntegration): AstroIntegration {
+  const buildDone = adapter.hooks['astro:build:done'];
+
+  return {
+    ...adapter,
+    hooks: {
+      ...adapter.hooks,
+      'astro:build:done': async (options) => {
+        await relativeStylesheetUrls(resolve(fileURLToPath(options.dir), '_astro'));
+        await buildDone?.(options);
+      }
+    }
+  };
+}
+
+/**
+ * The expression a browser script evaluates for the URL of a built file
+ * (`_astro/x.png`): from the Storybook folder, which holds `iframe.html` and
+ * `_astro/`. A Web Worker has no document; its script is in `_astro/`, one
+ * folder down. An inline worker's `blob:` or `data:` location has no folder,
+ * so it gets the root-relative URL Vite would have used.
+ */
+export function browserBuiltUrl(filename: string) {
+  const name = JSON.stringify(filename);
+
+  return `(() => { try { return new URL(${name}, typeof document < "u" ? document.baseURI : new URL("../", self.location.href)).href } catch { return "/" + ${name} } })()`;
+}
+
+/**
+ * Makes the `/_astro/` URLs in Astro's emitted stylesheets relative to each
+ * stylesheet (`url(/_astro/font.woff2)` in `_astro/page.css` becomes
+ * `url(./font.woff2)`), so a stylesheet loaded from a Storybook under a
+ * subpath finds its files.
+ */
+export async function relativeStylesheetUrls(assetsDir: string) {
+  // A build that emitted no `_astro/` folder has no stylesheets to rewrite.
+  const entries = await readdir(assetsDir, { recursive: true, withFileTypes: true }).catch(
+    (error: NodeJS.ErrnoException) => {
+      if (error.code === 'ENOENT') {
+        return [];
+      }
+
+      throw error;
+    }
+  );
+
+  for (const entry of entries) {
+    if (entry.isFile() && entry.name.endsWith('.css')) {
+      const file = resolve(entry.parentPath, entry.name);
+      const css = await readFile(file, 'utf-8');
+      const toAssets = relative(dirname(file), assetsDir).replace(/\\/g, '/') || '.';
+      const rewritten = css.replace(/(?<![\w.\-/])\/_astro\//g, `${toAssets}/`);
+
+      if (rewritten !== css) {
+        await writeFile(file, rewritten);
+      }
+    }
+  }
 }
 
 /**
@@ -196,7 +262,17 @@ export async function buildStoryApp(options: {
         dedupe: projectFrameworkRuntimePackages(projectDir)
       },
       // The runtime imports the virtual modules above, so Vite must bundle it.
-      ssr: { noExternal: ['@storybook-astro/framework'] }
+      ssr: { noExternal: ['@storybook-astro/framework'] },
+      experimental: {
+        // A browser script loads the files it needs (an imported asset, a
+        // dynamic import's preloads) from next to `iframe.html` rather than
+        // from `/_astro/`, so a Storybook served under a subpath finds them.
+        // Relative to the document, not to the script: Astro inlines small
+        // scripts into the page. Stylesheets keep `/_astro/` URLs, which
+        // `relativeStylesheetUrls` rewrites after the build.
+        renderBuiltUrl: (filename: string, { hostType, ssr }: { hostType: string; ssr: boolean }) =>
+          hostType === 'js' && !ssr ? { runtime: browserBuiltUrl(filename) } : undefined
+      }
     } as AstroInlineConfig['vite']
   };
   const config = {

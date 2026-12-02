@@ -35,7 +35,7 @@ export function createServerRenderer(defaults: ServerRendererDefaults = {}) {
       // start doesn't land on the first story render.
       try {
         // eslint-disable-next-line n/no-unsupported-features/node-builtins
-        fetch('/api/render', { method: 'GET' }).catch(() => {});
+        fetch('./api/render', { method: 'GET' }).catch(() => {});
       } catch {
         // Never let warmup break preview startup.
       }
@@ -57,7 +57,9 @@ async function renderWithHttp(
 
   // eslint-disable-next-line n/no-unsupported-features/node-builtins
   const id = crypto.randomUUID();
-  const serverUrl = '/api';
+  // Relative to `iframe.html`, so a Storybook served under a subpath reaches
+  // its own render API.
+  const serverUrl = './api';
   const authToken = resolveAuthToken(defaults);
   const authHeader = resolveAuthHeader(defaults);
   const headers: Record<string, string> = {
@@ -156,7 +158,9 @@ function resolveAuthHeader(defaults: ServerRendererDefaults) {
 }
 
 function createServerUnavailableError(serverUrl: string, reason: string) {
-  const error = new Error(`Unable to reach Astro rendering server at ${serverUrl}. ${reason}`);
+  // The full URL, so the message shows where under a subpath it looked.
+  const url = typeof document === 'undefined' ? serverUrl : new URL(serverUrl, document.baseURI).href;
+  const error = new Error(`Unable to reach Astro rendering server at ${url}. ${reason}`);
 
   error.name = ASTRO_SERVER_UNAVAILABLE_ERROR_NAME;
 

@@ -1,0 +1,4 @@
+.background-card {
+  min-height: 80px;
+  background: url('../../assets/storybook-astro.png') center / cover;
+}

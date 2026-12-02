@@ -8,6 +8,9 @@ import svelte from '@astrojs/svelte';
 import alpinejs from '@astrojs/alpinejs';
 
 export default defineConfig({
+  // Every stylesheet as a file, so tests/subpath.spec.ts covers a linked
+  // stylesheet's url() under a subpath (astro6-server keeps Astro's inlining).
+  build: { inlineStylesheets: 'never' },
   fonts: [
     {
       provider: fontProviders.google(),
