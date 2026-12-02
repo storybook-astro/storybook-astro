@@ -134,7 +134,10 @@ const withBuiltImages = (value) => {
   if (Array.isArray(value)) return value.map(withBuiltImages);
   if (!value || typeof value !== 'object' || value.__astroComponent) return value;
   if (typeof value.src === 'string' && value.src.startsWith('/@fs/') && value.format) {
-    const file = decodeURI(value.src.slice('/@fs'.length).split(/[?#]/)[0]).replace(/^\\/([a-zA-Z]:\\/)/, '$1');
+    const path = value.src.slice('/@fs'.length).split(/[?#]/)[0];
+    let file = path;
+    try { file = decodeURI(path); } catch { /* a stray % in the name */ }
+    file = file.replace(/^\\/([a-zA-Z]:\\/)/, '$1');
     return components[file] ?? value;
   }
   return Object.fromEntries(Object.entries(value).map(([key, nested]) => [key, withBuiltImages(nested)]));

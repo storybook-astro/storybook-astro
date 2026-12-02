@@ -9,6 +9,7 @@ import {
   createProductionRenderRuntime,
   type ProductionStoryEntry
 } from '../productionRenderRuntime.ts';
+import { logger } from 'storybook/internal/node-logger';
 import type { StaticFrameworkOptions } from '../types.ts';
 import { buildStoryApp, importSpecifier, serverAppDir } from './build.ts';
 import { staticMiddlewareSource, staticPageSource, storyNodeSource } from './files.ts';
@@ -37,6 +38,14 @@ export async function buildStaticApp(options: {
   const srcDir = resolve(appDir, 'src');
   const outDir = resolve(appDir, 'dist');
   const requests = await composeRequests({ projectDir, staticDir, frameworkOptions });
+
+  // A Storybook without Astro stories needs no Astro build.
+  if (Object.keys(requests).length === 0) {
+    await writeFile(resolve(staticDir, PRERENDERED_STORIES_FILE), '{}');
+
+    return;
+  }
+
   const groups = groupByComponents(requests);
 
   await rm(appDir, { recursive: true, force: true });
@@ -83,7 +92,7 @@ export async function buildStaticApp(options: {
     }
   });
 
-  const fontVariables = new Set((frameworkOptions.fonts ?? []).map((family) => family.cssVariable));
+  const fontVariables = await headFontVariables(staticDir);
   // Each story's HTML, as the fragment the static renderer injects.
   const prerendered: Record<string, string> = {};
 
@@ -93,9 +102,12 @@ export async function buildStaticApp(options: {
         () => undefined
       );
 
-      if (html !== undefined) {
-        prerendered[storyId] = await copyDevServerFiles(await toStoryFragment(html, { outDir, fontVariables }), staticDir);
+      if (html === undefined) {
+        logger.warn(`[storybook-astro] Astro wrote no HTML for story "${storyId}"; it won't render in this build.`);
+        continue;
       }
+
+      prerendered[storyId] = await copyDevServerFiles(await toStoryFragment(html, { outDir, fontVariables }), staticDir);
     }
   }
 
@@ -167,7 +179,25 @@ function imageFiles(value: unknown): string[] {
 
 /** A Vite dev server `/@fs/` URL's file path, with forward slashes (`/@fs/C:/x.png` → `C:/x.png`). */
 export function fsUrlToPath(url: string) {
-  return decodeURI(url.slice('/@fs'.length).split(/[?#]/)[0]).replace(/^\/([a-zA-Z]:\/)/, '$1');
+  const path = url.slice('/@fs'.length).split(/[?#]/)[0];
+  let decoded = path;
+
+  // A file name can hold a stray `%` (`50%off.png`), which isn't an escape.
+  try {
+    decoded = decodeURI(path);
+  } catch {
+    // Used as written.
+  }
+
+  return decoded.replace(/^\/([a-zA-Z]:\/)/, '$1');
+}
+
+/** The font variables the iframe head defines: the families the preview build resolved. */
+async function headFontVariables(staticDir: string) {
+  const iframe = await readFile(resolve(staticDir, 'iframe.html'), 'utf-8').catch(() => '');
+  const css = /<style data-storybook-astro-fonts[^>]*>([\s\S]*?)<\/style>/.exec(iframe)?.[1] ?? '';
+
+  return new Set([...css.matchAll(/(--[\w-]+)\s*:/g)].map((match) => match[1]));
 }
 
 /**
@@ -204,12 +234,13 @@ export async function toStoryFragment(html: string, options: { outDir: string; f
     .map((part) =>
       part.startsWith('<svg')
         ? part
-        : part.replace(/<style(?:\s[^>]*)?>([\s\S]*?)<\/style>/g, (element, css: string) => {
+        : part.replace(/<style(\s[^>]*)?>([\s\S]*?)<\/style>/g, (element, attributes = '', css: string) => {
           if (element.startsWith(`<style ${STORY_STYLE_ATTRIBUTE}`)) {
             return element;
           }
 
-          return isHeadFontCss(css, options.fontVariables) ? '' : storyStyle(css);
+          // Its own attributes (`media`, `id`, `nonce`) stay.
+          return isHeadFontCss(css, options.fontVariables) ? '' : `<style ${STORY_STYLE_ATTRIBUTE}${attributes}>${css}</style>`;
         })
     )
     .join('');
@@ -219,31 +250,51 @@ export async function toStoryFragment(html: string, options: { outDir: string; f
   return fragment.replace(/(?<![\w.\-/])\/_astro\//g, './_astro/');
 }
 
+// File types a story's HTML may still point at on the dev server, such as a
+// `?url` import passed as an arg. Anything else behind a `/@fs/` URL (a
+// component's source, an `.env` file) is left alone rather than published.
+const COPYABLE_ASSET_RE =
+  /\.(apng|avif|bmp|gif|ico|jfif|jpe?g|pjp(eg)?|png|svg|tiff?|webp|cur|mp4|webm|ogg|mp3|wav|flac|aac|opus|mov|m4a|vtt|woff2?|eot|ttf|otf|pdf|txt|webmanifest)$/i;
+
 /**
- * Copies the files a story's HTML still points at on the dev server (a `?url`
- * import passed as an arg, say) into Storybook's output, and points it there.
+ * Copies the asset files a story's HTML still points at on the dev server
+ * into Storybook's output, and points the HTML there, keeping each URL's
+ * `#fragment` (an SVG sprite's icon id).
  */
-async function copyDevServerFiles(fragment: string, staticDir: string) {
-  const urls = [...new Set(fragment.match(/\/@fs\/[^"'\s)<>,&]+/g) ?? [])];
-  let result = fragment;
+export async function copyDevServerFiles(fragment: string, staticDir: string) {
+  const copied = new Map<string, string | undefined>();
 
-  for (const url of urls) {
+  for (const [url] of fragment.matchAll(/\/@fs\/[^"'\s)<>,&]+/g)) {
     const file = fsUrlToPath(url);
-    const contents = await readFile(file).catch(() => undefined);
 
-    if (!contents) {
-      continue;
+    if (!copied.has(file)) {
+      copied.set(file, await copyAsset(file, staticDir));
     }
-
-    const hash = createHash('sha256').update(contents).digest('hex').slice(0, 8);
-    const name = `${basename(file, extname(file))}.${hash}${extname(file)}`;
-
-    await mkdir(resolve(staticDir, '_astro'), { recursive: true });
-    await writeFile(resolve(staticDir, '_astro', name), contents);
-    result = result.split(url).join(`./_astro/${name}`);
   }
 
-  return result;
+  return fragment.replace(/\/@fs\/[^"'\s)<>,&]+/g, (url) => {
+    const copiedUrl = copied.get(fsUrlToPath(url));
+    const hash = url.includes('#') ? url.slice(url.indexOf('#')) : '';
+
+    return copiedUrl ? `${copiedUrl}${hash}` : url;
+  });
+}
+
+/** Copies one asset file into `_astro/` under a content-hashed name; its URL, if it's copyable. */
+async function copyAsset(file: string, staticDir: string) {
+  const contents = COPYABLE_ASSET_RE.test(file) ? await readFile(file).catch(() => undefined) : undefined;
+
+  if (!contents) {
+    return undefined;
+  }
+
+  const hash = createHash('sha256').update(contents).digest('hex').slice(0, 8);
+  const name = `${basename(file, extname(file))}.${hash}${extname(file)}`;
+
+  await mkdir(resolve(staticDir, '_astro'), { recursive: true });
+  await writeFile(resolve(staticDir, '_astro', name), contents);
+
+  return `./_astro/${name}`;
 }
 
 /** Whether a `<style>` holds only `<Font>`'s `@font-face` rules and `:root` variables the head defines. */

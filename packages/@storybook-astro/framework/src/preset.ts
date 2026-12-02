@@ -161,7 +161,6 @@ export const viteFinal: StorybookConfigVite['viteFinal'] = async (config, storyb
     if (renderMode === 'static') {
       config.plugins.push(
         vitePluginServerAppBuild(
-          // With the fonts resolved above: the head defines those families.
           { ...appBuildOptions, frameworkOptions: options as StaticFrameworkOptions },
           buildStaticApp
         )

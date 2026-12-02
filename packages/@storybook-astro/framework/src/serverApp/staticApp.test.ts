@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import type { HandlerProps } from '../astroRenderHandler.ts';
-import { fsUrlToPath, groupByComponents, toStoryFragment } from './staticApp.ts';
+import { copyDevServerFiles, fsUrlToPath, groupByComponents, toStoryFragment } from './staticApp.ts';
 
 describe('toStoryFragment', () => {
   let outDir: string;
@@ -27,6 +27,12 @@ describe('toStoryFragment', () => {
       await fragment('<!DOCTYPE html><link rel="stylesheet" href="/_astro/Card.css" media="print"><style>.a{b:c}</style><div class="card"></div>')
     ).toBe(
       '<style data-storybook-astro-styles media="print">.card{color:red}</style><style data-storybook-astro-styles>.a{b:c}</style><div class="card"></div>'
+    );
+  });
+
+  test("an inline style keeps its own attributes", async () => {
+    expect(await fragment('<style media="(prefers-color-scheme: dark)" id="dark">.a{b:c}</style>')).toBe(
+      '<style data-storybook-astro-styles media="(prefers-color-scheme: dark)" id="dark">.a{b:c}</style>'
     );
   });
 
@@ -67,6 +73,7 @@ describe('toStoryFragment', () => {
 test('a dev server /@fs/ URL decodes to its file, Windows drive paths included', () => {
   expect(fsUrlToPath('/@fs/Users/me/My%20Site/logo.PNG?url')).toBe('/Users/me/My Site/logo.PNG');
   expect(fsUrlToPath('/@fs/C:/site/logo.png')).toBe('C:/site/logo.png');
+  expect(fsUrlToPath('/@fs/site/50%off.png')).toBe('/site/50%off.png');
 });
 
 test('stories that render the same components share a page; one with a decorator gets its own', () => {
@@ -83,4 +90,31 @@ test('stories that render the same components share a page; one with a decorator
     { modules: ['/p/Card.astro', '/p/Wrapper.astro'], storyIds: ['card--wrapped'] },
     { modules: ['/p/Card.astro', '/p/photo.JPG'], storyIds: ['card--pictured'] }
   ]);
+});
+
+describe('copyDevServerFiles', () => {
+  let dir: string;
+
+  beforeEach(async () => {
+    dir = await mkdtemp(join(tmpdir(), 'storybook-astro-devfiles-'));
+    await mkdir(join(dir, 'static'));
+    await writeFile(join(dir, 'sprite.svg'), '<svg></svg>');
+    await writeFile(join(dir, '.env'), 'SECRET=1');
+  });
+
+  afterEach(async () => {
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  test("copies an asset a story points at on the dev server, keeping the URL's #fragment", async () => {
+    const html = await copyDevServerFiles(`<use href="/@fs${dir}/sprite.svg?url#close"></use>`, join(dir, 'static'));
+
+    expect(html).toMatch(/^<use href="\.\/_astro\/sprite\.[0-9a-f]{8}\.svg#close"><\/use>$/);
+  });
+
+  test("doesn't publish a file that isn't an asset", async () => {
+    const html = `<p>/@fs${dir}/.env</p>`;
+
+    expect(await copyDevServerFiles(html, join(dir, 'static'))).toBe(html);
+  });
 });
