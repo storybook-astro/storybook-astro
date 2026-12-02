@@ -50,6 +50,17 @@ describe('toStoryFragment', () => {
     expect(await fragment(svg)).toBe(svg);
   });
 
+  test("a nested SVG's style stays in it, and <svg in CSS or a script doesn't count as an SVG", async () => {
+    const nested = '<svg><svg><rect/></svg><style>.a{fill:red}</style></svg>';
+
+    expect(await fragment(nested)).toBe(nested);
+    expect(
+      await fragment(`<style>.i{background:url('data:image/svg+xml,<svg xmlns="x"></svg>')}</style><script>const s = '<svg>';</script><style>.b{c:d}</style>`)
+    ).toBe(
+      `<style data-storybook-astro-styles>.i{background:url('data:image/svg+xml,<svg xmlns="x"></svg>')}</style><script>const s = '<svg>';</script><style data-storybook-astro-styles>.b{c:d}</style>`
+    );
+  });
+
   test('<Font> CSS for a family the head defines is left out, and its preload links', async () => {
     const fontCss = '<style>@font-face{font-family:Inter-1;src:url("/_astro/fonts/a.woff2")}:root{--font-inter:Inter-1,sans-serif;}</style>';
 
@@ -94,11 +105,15 @@ test('stories that render the same components share a page; one with a decorator
 
 describe('copyDevServerFiles', () => {
   let dir: string;
+  let options: { staticDir: string; publicDir: string };
 
   beforeEach(async () => {
     dir = await mkdtemp(join(tmpdir(), 'storybook-astro-devfiles-'));
-    await mkdir(join(dir, 'static'));
+    options = { staticDir: join(dir, 'static'), publicDir: join(dir, 'public') };
+    await mkdir(options.staticDir);
+    await mkdir(join(dir, 'My Site'));
     await writeFile(join(dir, 'sprite.svg'), '<svg></svg>');
+    await writeFile(join(dir, 'My Site', 'logo.png'), 'png');
     await writeFile(join(dir, '.env'), 'SECRET=1');
   });
 
@@ -107,14 +122,40 @@ describe('copyDevServerFiles', () => {
   });
 
   test("copies an asset a story points at on the dev server, keeping the URL's #fragment", async () => {
-    const html = await copyDevServerFiles(`<use href="/@fs${dir}/sprite.svg?url#close"></use>`, join(dir, 'static'));
+    const html = await copyDevServerFiles(`<use href="/@fs${dir}/sprite.svg?url#close"></use>`, options);
 
     expect(html).toMatch(/^<use href="\.\/_astro\/sprite\.[0-9a-f]{8}\.svg#close"><\/use>$/);
+  });
+
+  test("drops an image URL's whole query, escaped & included", async () => {
+    const html = await copyDevServerFiles(
+      `<img src="/@fs${dir}/sprite.svg?origWidth=1&#38;origHeight=1&amp;origFormat=svg" alt="">`,
+      options
+    );
+
+    expect(html).toMatch(/^<img src="\.\/_astro\/sprite\.[0-9a-f]{8}\.svg" alt="">$/);
+  });
+
+  test('a path with a space is rewritten, encoded or not, and srcset entries stay apart', async () => {
+    const html = await copyDevServerFiles(
+      `<img src="/@fs${dir}/My Site/logo.png" srcset="/@fs${encodeURI(dir)}/My%20Site/logo.png 1x, /@fs${dir}/sprite.svg 2x">`,
+      options
+    );
+
+    expect(html).toMatch(
+      /^<img src="\.\/_astro\/logo\.([0-9a-f]{8})\.png" srcset="\.\/_astro\/logo\.\1\.png 1x, \.\/_astro\/sprite\.[0-9a-f]{8}\.svg 2x">$/
+    );
+  });
+
+  test("a public/ file keeps its path from the site root, whatever its type", async () => {
+    expect(await copyDevServerFiles(`<a href="/@fs${dir}/public/docs/guide.html?x=1">`, options)).toBe(
+      '<a href="./docs/guide.html">'
+    );
   });
 
   test("doesn't publish a file that isn't an asset", async () => {
     const html = `<p>/@fs${dir}/.env</p>`;
 
-    expect(await copyDevServerFiles(html, join(dir, 'static'))).toBe(html);
+    expect(await copyDevServerFiles(html, options)).toBe(html);
   });
 });

@@ -187,7 +187,9 @@ framework: {
 ```
 
 :::caution
-In dev and static builds, stories rely on the provider's remote URLs (e.g. `fonts.gstatic.com`) at runtime — an offline Storybook will fall through to fallback families. Build-time font file emission, preload `<link>` tags, and Capsize-optimized fallback metrics are not generated. Server builds (`renderMode: 'server'`) are built with `astro build`, which handles fonts as it does for your site, and `<Font>` renders there. In dev and static builds, the `local` provider isn't supported yet ([#244](https://github.com/storybook-astro/storybook-astro/issues/244)): Storybook skips those families without a warning, and `<Font>` throws `FontFamilyNotFound` for them. Declare local fonts with `@font-face` in `.storybook/preview.css` instead (see [Self-hosted fonts](#self-hosted-fonts)), define the family's CSS variable there yourself (for example `:root { --font-custom: 'Custom', sans-serif; }`), and don't render `<Font>` for those families in stories.
+In dev, stories rely on the provider's remote URLs (e.g. `fonts.gstatic.com`) at runtime — an offline Storybook will fall through to fallback families — and build-time font file emission, preload `<link>` tags and Capsize-optimized fallback metrics are not generated. The `local` provider isn't supported in dev yet ([#244](https://github.com/storybook-astro/storybook-astro/issues/244)): Storybook skips those families without a warning, and `<Font>` throws `FontFamilyNotFound` for them. Declare local fonts with `@font-face` in `.storybook/preview.css` instead (see [Self-hosted fonts](#self-hosted-fonts)), define the family's CSS variable there yourself (for example `:root { --font-custom: 'Custom', sans-serif; }`), and don't render `<Font>` for those families in stories.
+
+Server and static builds are built with `astro build`, which handles fonts as it does for your site, and `<Font>` renders there. A static build's preview still loads the families its head defines from the provider's URLs, as in dev.
 :::
 
 ### npm font packages

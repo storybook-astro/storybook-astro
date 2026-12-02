@@ -161,7 +161,13 @@ export const viteFinal: StorybookConfigVite['viteFinal'] = async (config, storyb
     if (renderMode === 'static') {
       config.plugins.push(
         vitePluginServerAppBuild(
-          { ...appBuildOptions, frameworkOptions: options as StaticFrameworkOptions },
+          {
+            ...appBuildOptions,
+            // The app build takes astro.config's fonts unless the project set
+            // its own; the stories are composed with the fonts the preview loads.
+            frameworkOptions: { ...options, fonts: frameworkOptions.fonts } as StaticFrameworkOptions,
+            fonts: options.fonts
+          },
           buildStaticApp
         )
       );

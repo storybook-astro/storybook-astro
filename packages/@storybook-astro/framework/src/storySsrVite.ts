@@ -16,6 +16,7 @@ import { vitePluginAstroRoutesFallback } from './vitePluginAstroRoutesFallback.t
 import { vitePluginAstroVueFallback } from './vitePluginAstroVueFallback.ts';
 import { vitePluginNoClientDepOptimizer } from './vitePluginNoClientDepOptimizer.ts';
 import { vitePluginStoryModuleMocks } from './vitePluginStoryModuleMocks.ts';
+import { vitePluginServerIslandsInPlace } from './vite/vitePluginServerIslandsInPlace.ts';
 import { vitePluginCompiledStylesheets } from './lib/compiledStylesheets.ts';
 import { projectFrameworkRuntimePackages } from './lib/frameworkRuntimePackages.ts';
 
@@ -99,7 +100,8 @@ export async function createStorySsrViteServer(options: {
           vitePluginAstroIntegrationOptsFallback(),
           vitePluginAstroVueFallback(),
           vitePluginAstroRoutesFallback(),
-          vitePluginStoryModuleMocks()
+          vitePluginStoryModuleMocks(),
+          vitePluginServerIslandsInPlace()
         ]
       },
       mergeConfig(astroConfig, {

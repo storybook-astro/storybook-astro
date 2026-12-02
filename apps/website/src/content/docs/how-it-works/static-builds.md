@@ -22,6 +22,7 @@ Astro component stories are rendered with their default args at build time. Chan
 :::
 
 - **No interactive Controls** — Since Astro components are pre-rendered at build time, the Controls panel cannot re-render them with different args. This only affects Astro components — framework component stories (React, Vue, etc.) remain fully interactive. In static builds, the package automatically disables all control inputs for Astro stories and shows an **ℹ️ Astro** info row in the Controls table so viewers understand why. No configuration is needed.
+- **Server islands render in place** — A static Storybook has no server to fetch a `server:defer` component from, so it renders at build time, in place of its fallback.
 - **No story-level component override** — Stories that override the meta-level `component` are not pre-rendered.
 - **Dev mode unaffected** — In `storybook dev`, all components render on-demand and Controls work as expected.
 

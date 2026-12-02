@@ -15,7 +15,7 @@ This page lists what's planned for Storybook Astro. Each item links to the GitHu
 
 `storybook build` builds Astro stories with a real Astro build of a generated app, one page per story file, in both static and server mode. Astro then handles what Storybook Astro reimplements today: component CSS, `url()` assets, islands, scripts, fonts and images, the way your own site gets them. In server mode the render app deploys with Astro's own adapters (`@astrojs/node`, `@astrojs/vercel` and so on). It's also the base for keeping Controls live for Astro stories in a deployed Storybook, planned for 2.1 ([Issue #156](https://github.com/storybook-astro/storybook-astro/issues/156)).
 
-Server mode builds this way now. Static mode is next.
+Server and static mode build this way now. Serving a built Storybook under a subpath is next.
 
 ### Settings from `astro.config`
 
