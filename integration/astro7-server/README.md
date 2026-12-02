@@ -1,21 +1,22 @@
-# Astro 7 Server Build on Vercel
+# Astro 7 Server Build
 
-This integration app exercises the production `server` render mode with Astro 7.
-
-It intentionally includes only Astro stories that perform server-side work:
-
-- npm weekly downloads
-- GitHub contributors
-- GitHub stars
-
-The Storybook static app calls the generated Astro render server through `/api/storybook-astro/render`, which is wrapped by `api/storybook-astro/[...path].js` for Vercel.
-
-Build and preview the production artifacts locally with:
+Storybook in server mode (`renderMode: 'server'`): `storybook build` also
+builds a render app with `astro build`, using `@astrojs/node` by default or
+`@astrojs/vercel` with `build:vercel` (see `.storybook/main.js`).
 
 ```bash
-yarn dev
-yarn build
-yarn serve
+# From the repository root:
+yarn build:packages
+
+# From this app directory:
+yarn build              # Node: storybook-server/
+yarn serve              # starts it on http://127.0.0.1:6019
+yarn build:vercel       # Vercel: .vercel/output/
+yarn test:browser       # builds, starts the Node server and runs Playwright
 ```
 
-`serve` is package-owned deployment glue for this Vercel variant. It serves `storybook-static` and mounts the generated Hono app from `storybook-server/index.js` at `/api/storybook-astro`, so local tests hit the same built server-mode boundary as deployment.
+The Vercel project for this app builds from Git with `vercel.json`, which
+builds the framework packages first.
+
+See [`server`](../../apps/website/src/content/docs/reference/configuration.md#server)
+in the configuration reference.

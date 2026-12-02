@@ -1,0 +1,385 @@
+import { mkdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import { dirname, relative, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { existsSync } from 'node:fs';
+import type { AstroInlineConfig, AstroIntegration, build as astroBuild } from 'astro';
+import { loadConfigFromFile, normalizePath } from 'vite';
+import { projectFrameworkRuntimePackages } from '../lib/hydratedComponentBuild.ts';
+import { resolveRulesConfigFilePath } from '../rules-options.ts';
+import type { ServerFrameworkOptions } from '../types.ts';
+import { CONFIG_FILENAMES } from '../loadUserAstroConfig.ts';
+import { vitePluginModuleMockSwitches } from '../vite/vitePluginModuleMockSwitches.ts';
+import { vitePluginPostcssBrowserField } from '../vite/vitePluginPostcssBrowserField.ts';
+import { sanitizeConfigPlugin } from '../vite/sanitizeConfigPlugin.ts';
+import { serverAuthPlugin } from '../vite/serverAuthPlugin.ts';
+import { storyRulesPlugin } from '../vite/storyRulesPlugin.ts';
+import { apiRouteSource, renderPageSource, storyNodeSource } from './files.ts';
+import type { RenderPages } from './renderRequest.ts';
+import { PROJECT_ANNOTATIONS_KEY, type StoryAstroImports } from './vitePluginStoryAstroImports.ts';
+
+/**
+ * Where the Storybook build leaves the story → component map and where the
+ * render app's sources are generated. `.astro/` is Astro's own generated
+ * directory, which Astro projects already ignore in git.
+ */
+export function serverAppDir(projectDir: string) {
+  return resolve(projectDir, '.astro', 'storybook-server');
+}
+
+export function storyAstroImportsFile(projectDir: string) {
+  return resolve(serverAppDir(projectDir), 'story-astro-imports.json');
+}
+
+/**
+ * Builds server mode's render app: a small Astro app with one render page per
+ * story file and the `/api` routes, built by `astro build` with the Astro
+ * adapter from `framework.options.server.adapter`. The Storybook UI is its
+ * public directory, so the host serves both from one deployment.
+ */
+export async function buildServerApp(options: {
+  /** `framework.options.resolveFrom`: where the project's Astro and astro.config are. */
+  projectDir: string;
+  configDir: string;
+  staticDir: string;
+  frameworkOptions: ServerFrameworkOptions;
+}) {
+  const { projectDir, frameworkOptions } = options;
+  const appDir = serverAppDir(projectDir);
+  const srcDir = resolve(appDir, 'src');
+  const renderPagesDir = resolve(srcDir, 'pages', 'storybook-astro', 'render');
+  const groups = await groupStoriesByFile({ ...options, resolveFrom: projectDir });
+  const renderPages: RenderPages = { stories: {}, components: {} };
+
+  await rm(srcDir, { recursive: true, force: true });
+  await mkdir(renderPagesDir, { recursive: true });
+  await mkdir(resolve(srcDir, 'pages', 'api'), { recursive: true });
+  await writeFile(resolve(srcDir, 'StoryNode.astro'), storyNodeSource());
+
+  for (const [index, group] of groups.entries()) {
+    const pagePath = `/storybook-astro/render/${index}`;
+    const pageFile = resolve(renderPagesDir, `${index}.astro`);
+    const components = Object.fromEntries(
+      group.components.map((moduleId) => [moduleId, importSpecifier(pageFile, moduleId)])
+    );
+
+    await writeFile(
+      pageFile,
+      renderPageSource({
+        components,
+        storyNodeImport: importSpecifier(pageFile, resolve(srcDir, 'StoryNode.astro'))
+      })
+    );
+
+    for (const storyId of group.storyIds) {
+      renderPages.stories[storyId] = pagePath;
+    }
+
+    for (const moduleId of group.components) {
+      renderPages.components[moduleId] ??= pagePath;
+    }
+  }
+
+  await writeFile(resolve(srcDir, 'pages', 'api', '[...path].js'), apiRouteSource(renderPages));
+
+  const astro = await importProjectAstro(projectDir);
+  // The project's own astro.config, loaded whole, so its integrations,
+  // aliases, Vite plugins and other settings apply as they do in the user's
+  // site. Only where and how the render app is built is overridden below;
+  // srcDir keeps the user's src/pages out of the build. The site's routing
+  // would add or move routes, so redirects are left out, and i18n keeps only
+  // its locales, which `astro:i18n` needs. Its default routing leaves the
+  // render app's unprefixed paths alone; `fallback` and `domains` would add
+  // routes or answer other hosts. (Manual routing would need the site's
+  // middleware, which the render app doesn't run.)
+  const { redirects: _redirects, ...userConfig } = await loadProjectAstroConfig(projectDir);
+
+  // Where the site's own build puts and serves its files: the site's CDN
+  // (`assetsPrefix`) doesn't have the render app's `_astro` files, and the
+  // adapter expects its default client and server folders.
+  if (userConfig.build) {
+    const { assetsPrefix: _assetsPrefix, client: _client, server: _server, serverEntry: _serverEntry, ...build } =
+      userConfig.build as Record<string, unknown>;
+
+    userConfig.build = build;
+  }
+
+  if (userConfig.i18n) {
+    userConfig.i18n = {
+      defaultLocale: userConfig.i18n.defaultLocale,
+      locales: userConfig.i18n.locales,
+      routing: { prefixDefaultLocale: false, redirectToDefaultLocale: false }
+    };
+  }
+
+  await linkSrcDirConfigs({ projectDir, userSrcDir: userConfig.srcDir, srcDir });
+
+  const overrides: AstroInlineConfig = {
+    root: projectDir,
+    srcDir,
+    // The render API and pages live at fixed paths the preview calls.
+    base: '/',
+    trailingSlash: 'ignore',
+    publicDir: options.staticDir,
+    outDir: resolve(projectDir, 'storybook-server'),
+    output: 'server',
+    adapter: frameworkOptions.server.adapter,
+    devToolbar: { enabled: false },
+    // Story args carry images as the Storybook build emitted them; render
+    // them as they are, like dev and static builds do, instead of through an
+    // `/_image` endpoint that would look for them in the render app's sources.
+    image: { service: { entrypoint: '@storybook-astro/framework/image-service' } },
+    vite: {
+      plugins: [
+        sanitizeConfigPlugin(frameworkOptions.sanitization),
+        serverAuthPlugin(frameworkOptions.server),
+        storyRulesPlugin(frameworkOptions.storyRules, projectDir),
+        vitePluginPostcssBrowserField(),
+        vitePluginModuleMockSwitches({
+          rulesConfigFilePath: resolveRulesConfigFilePath(frameworkOptions.storyRules, projectDir),
+          registryModule: '@storybook-astro/framework/server-app'
+        })
+      ],
+      resolve: {
+        // Stories in another workspace package can reach a second copy of a
+        // UI framework; islands only work with one (hooks break otherwise).
+        dedupe: projectFrameworkRuntimePackages(projectDir)
+      },
+      // The runtime imports the virtual modules above, so Vite must bundle it.
+      ssr: { noExternal: ['@storybook-astro/framework'] }
+    } as AstroInlineConfig['vite']
+  };
+  // Where the adapter put the app's public files, which Storybook's output
+  // was copied into: `storybook-server/client/` for @astrojs/node.
+  let clientDir: string | undefined;
+  const recordClientDir: AstroIntegration = {
+    name: 'storybook-astro:client-dir',
+    hooks: {
+      'astro:build:done': ({ dir }) => {
+        clientDir = fileURLToPath(dir);
+      }
+    }
+  };
+  const config = {
+    ...astro.mergeConfig(userConfig as Record<string, unknown>, overrides as Record<string, unknown>),
+    // The user's adapter targets their site; the render app has its own.
+    adapter: overrides.adapter,
+    integrations: [
+      ...(await withFrameworkIntegrations(userConfig.integrations ?? [], frameworkOptions, projectDir)).map(
+        forStoryBuild
+      ),
+      recordClientDir
+    ],
+    // Like dev and static builds, `framework.options.fonts` replaces the
+    // astro.config's fonts when it's set.
+    ...(frameworkOptions.fonts !== undefined && { fonts: frameworkOptions.fonts }),
+    configFile: false
+  } as AstroInlineConfig;
+
+  await astro.build(config);
+
+  return { clientDir };
+}
+
+/**
+ * Astro looks for some project files in `srcDir`, which the render app moves,
+ * so the generated `src/` re-exports the project's: the content and live
+ * collection configs, so `getCollection()` and `getLiveCollection()` find the
+ * collections, and the actions, so `astro:actions` has them. Middleware isn't
+ * linked, since it could answer the render API's requests itself; dev and
+ * static renders don't run it either.
+ */
+async function linkSrcDirConfigs(options: { projectDir: string; userSrcDir?: string | URL; srcDir: string }) {
+  const userSrcDir = options.userSrcDir
+    ? resolve(options.projectDir, options.userSrcDir instanceof URL ? fileURLToPath(options.userSrcDir) : options.userSrcDir)
+    : resolve(options.projectDir, 'src');
+  const extensions = ['ts', 'mts', 'js', 'mjs'];
+  const configs = [
+    extensions.map((extension) => `content.config.${extension}`),
+    extensions.map((extension) => `live.config.${extension}`),
+    [...extensions.map((extension) => `actions/index.${extension}`), ...extensions.map((extension) => `actions.${extension}`)]
+  ];
+
+  for (const candidates of configs) {
+    const name = candidates.find((candidate) => existsSync(resolve(userSrcDir, candidate)));
+
+    if (name) {
+      const link = resolve(options.srcDir, name);
+
+      await mkdir(dirname(link), { recursive: true });
+      await writeFile(link, `export * from ${JSON.stringify(importSpecifier(link, resolve(userSrcDir, name)))};\n`);
+    }
+  }
+}
+
+/** The project's astro.config.*, loaded the way Astro loads it (through Vite). */
+async function loadProjectAstroConfig(projectDir: string): Promise<AstroInlineConfig & { integrations?: unknown[] }> {
+  const configFile = CONFIG_FILENAMES
+    .map((name) => resolve(projectDir, name))
+    .find((file) => existsSync(file));
+
+  if (!configFile) {
+    return {};
+  }
+
+  const result = await loadConfigFromFile({ command: 'build', mode: 'production' }, configFile, projectDir);
+
+  return (result?.config ?? {}) as AstroInlineConfig;
+}
+
+/**
+ * The integrations in `framework.options.integrations`, plus each one in
+ * astro.config they don't replace, as dev and static builds combine them: an
+ * integration both list runs with the framework options (a Solid `include`
+ * glob, say), so a story renders the same way in every mode.
+ */
+export async function withFrameworkIntegrations(
+  configIntegrations: unknown[],
+  frameworkOptions: ServerFrameworkOptions,
+  projectDir: string
+) {
+  const frameworkIntegrations = await Promise.all(
+    (frameworkOptions.integrations ?? []).map((integration) => integration.loadIntegration(projectDir))
+  );
+  const names = new Set(frameworkIntegrations.map((integration) => integration.name));
+  const otherIntegrations = (configIntegrations.flat().filter(Boolean) as AstroIntegration[]).filter(
+    (integration) => !names.has(integration.name)
+  );
+
+  return [...frameworkIntegrations, ...otherIntegrations];
+}
+
+/**
+ * An integration as the render app runs it: its renderers, Vite plugins and
+ * config changes apply, but it adds no pages (Starlight's docs, a sitemap's
+ * routes) and doesn't post-process the build output (sitemap files, Pagefind),
+ * since the output is Storybook's. Integrations it adds through `updateConfig`
+ * get the same treatment.
+ *
+ * Its `page` and `head-inline` scripts are left out too, as dev and static
+ * renders leave them out: the renderer re-runs a render's scripts on every
+ * render, so Alpine's would put a second, unstarted Alpine on `window` each
+ * time. The preview sets up Alpine and the other client frameworks itself.
+ * So is its middleware, like the site's own: an auth or locale middleware
+ * could redirect or answer the render API's requests.
+ */
+export function forStoryBuild(integration: unknown): AstroIntegration {
+  const { name, hooks } = integration as AstroIntegration;
+  const setup = hooks['astro:config:setup'];
+  const { 'astro:build:done': _buildDone, ...otherHooks } = hooks;
+
+  return {
+    name,
+    hooks: {
+      ...otherHooks,
+      ...(setup && {
+        'astro:config:setup': (params) =>
+          setup({
+            ...params,
+            injectRoute: () => {},
+            addMiddleware: () => {},
+            injectScript: (stage, content) => {
+              if (stage !== 'page' && stage !== 'head-inline') {
+                params.injectScript(stage, content);
+              }
+            },
+            updateConfig: (update) =>
+              params.updateConfig(
+                update.integrations
+                  ? { ...update, integrations: update.integrations.flat().filter(Boolean).map(forStoryBuild) }
+                  : update
+              )
+          })
+      })
+    }
+  };
+}
+
+type StoryGroup = { storyIds: string[]; components: string[] };
+
+/**
+ * One group per story file: its stories, and every `.astro` component the
+ * file reaches plus the ones the preview annotations reach (global decorators,
+ * from `.storybook/preview`, `previewAnnotations` and addons).
+ */
+export async function groupStoriesByFile(options: {
+  resolveFrom: string;
+  configDir: string;
+  staticDir: string;
+  /** What the index's paths are relative to: where `storybook build` runs. */
+  workingDir?: string;
+}) {
+  const workingDir = options.workingDir ?? process.cwd();
+  // The module graph holds real paths with forward slashes, so a story file or
+  // component, including one reached through a workspace symlink, is looked up
+  // the same way.
+  const moduleId = async (path: string) => normalizePath(await realpath(resolve(workingDir, path)));
+  const previewModule = new RegExp(`^${escapeRegExp(await moduleId(options.configDir))}/preview\\.[cm]?[jt]sx?$`);
+  const index = JSON.parse(await readFile(resolve(options.staticDir, 'index.json'), 'utf-8')) as {
+    entries?: Record<string, { type?: string; id: string; importPath?: string; componentPath?: string }>;
+  };
+  const astroImports = JSON.parse(
+    await readFile(storyAstroImportsFile(options.resolveFrom), 'utf-8')
+  ) as StoryAstroImports;
+  const previewComponents = [
+    ...(astroImports[PROJECT_ANNOTATIONS_KEY] ?? []),
+    ...Object.entries(astroImports)
+      .filter(([id]) => previewModule.test(id))
+      .flatMap(([, components]) => components)
+  ];
+  const groups = new Map<string, StoryGroup>();
+
+  for (const entry of Object.values(index.entries ?? {})) {
+    if (entry.type !== 'story' || !entry.importPath) {
+      continue;
+    }
+
+    const storyFile = await moduleId(entry.importPath);
+    let group = groups.get(storyFile);
+
+    if (!group) {
+      const components = new Set([...(astroImports[storyFile] ?? []), ...previewComponents]);
+
+      // The indexer leaves a component path it couldn't resolve (an alias, a
+      // package) as written; the module graph above still has the component.
+      if (entry.componentPath?.endsWith('.astro')) {
+        const component = await moduleId(entry.componentPath).catch(() => undefined);
+
+        if (component) {
+          components.add(component);
+        }
+      }
+
+      group = { storyIds: [], components: [...components] };
+      groups.set(storyFile, group);
+    }
+
+    group.storyIds.push(entry.id);
+  }
+
+  return [...groups.values()].filter((group) => group.components.length > 0);
+}
+
+function escapeRegExp(text: string) {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function importSpecifier(fromFile: string, toFile: string) {
+  const specifier = relative(dirname(fromFile), toFile).replace(/\\/g, '/');
+
+  return specifier.startsWith('.') ? specifier : `./${specifier}`;
+}
+
+/** The project's own `astro`, so the render app is built by the Astro version it uses. */
+async function importProjectAstro(projectDir: string): Promise<{
+  build: typeof astroBuild;
+  mergeConfig: (base: Record<string, unknown>, overrides: Record<string, unknown>) => Record<string, unknown>;
+}> {
+  const require = createRequire(resolve(projectDir, 'package.json'));
+  const [{ build }, { mergeConfig }] = await Promise.all([
+    import(pathToFileURL(require.resolve('astro')).href),
+    import(pathToFileURL(require.resolve('astro/config')).href)
+  ]);
+
+  return { build, mergeConfig };
+}

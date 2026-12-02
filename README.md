@@ -153,25 +153,26 @@ export default {
 `storybook build` supports two Astro render modes:
 
 - `static` (default): pre-renders Astro stories into `astro-prerendered-stories.json` and serves without a render server
-- `server`: builds `storybook-static` and a standalone Astro render server in `storybook-server`
+- `server`: renders Astro stories on request, so Controls work in production. `storybook build` also builds a render app with `astro build`, your `astro.config` and the Astro adapter you pass, and serves the Storybook UI from the same deployment
 
 ```javascript
+import node from '@astrojs/node';
+
 export default {
   framework: {
     name: '@storybook-astro/framework',
     options: {
       renderMode: 'server',
       server: {
-        serverUrl: 'https://storybook-render.example.com',
+        adapter: node({ mode: 'standalone' }),
         authToken: process.env.STORYBOOK_ASTRO_SERVER_TOKEN,
-        authHeader: 'authorization',
       },
     },
   },
 };
 ```
 
-For token-based auth in server mode, you can also use runtime env/global values: `STORYBOOK_ASTRO_SERVER_URL`, `STORYBOOK_ASTRO_SERVER_TOKEN`, and `STORYBOOK_ASTRO_SERVER_AUTH_HEADER`.
+With `@astrojs/node`, start the build with `node storybook-server/server/entry.mjs`. The render app takes its integrations from `astro.config`. See [`server`](https://storybook-astro.org/reference/configuration/#server) for the other adapters and options.
 
 ### Sanitization
 

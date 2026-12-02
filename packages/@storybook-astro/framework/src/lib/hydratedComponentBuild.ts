@@ -10,6 +10,39 @@ import { collectHydratedComponentPaths } from '../vitePluginAstroBuildShared.ts'
 import { collectComponentScripts, vitePluginComponentScripts } from './componentScripts.ts';
 import type { StaticCssMap, StaticModuleMap } from './staticHtmlRewriting.ts';
 
+/** Framework runtime packages that must resolve to a single physical copy in browser bundles. */
+const FRAMEWORK_RUNTIME_PACKAGES = [
+  'preact',
+  'react',
+  'react-dom',
+  'vue',
+  'svelte',
+  'solid-js',
+  'alpinejs'
+];
+
+/**
+ * The framework runtimes a Vite server or build can dedupe: the ones its root
+ * can resolve. Vite resolves a deduped package from its root, so deduping one
+ * that only a workspace package depends on (pnpm, Yarn's `hoistingLimits`), or
+ * that only `resolveFrom` has when `.storybook` lives elsewhere, would stop it
+ * resolving.
+ */
+export function projectFrameworkRuntimePackages(viteRoot: string) {
+  const require = createRequire(resolve(viteRoot, 'package.json'));
+
+  return FRAMEWORK_RUNTIME_PACKAGES.filter((name) => {
+    try {
+      require.resolve(`${name}/package.json`);
+
+      return true;
+    } catch (error) {
+      // Installed, but its exports don't list package.json.
+      return (error as NodeJS.ErrnoException).code === 'ERR_PACKAGE_PATH_NOT_EXPORTED';
+    }
+  });
+}
+
 export type HydratedComponentAssets = {
   staticModuleMap: StaticModuleMap;
   staticCssMap: StaticCssMap;
@@ -86,6 +119,14 @@ export async function buildHydratedComponentAssets(
   const buildConfig = {
     root: options.resolveFrom,
     plugins: [vitePluginComponentScripts(componentScripts)],
+    resolve: {
+      // Components and renderer glue can resolve physically different copies
+      // of the same framework (e.g. an app-local preact under yarn
+      // hoistingLimits vs the hoisted one packages/components sees). Two
+      // copies in one browser bundle break hooks ("Cannot read properties of
+      // undefined (reading '__H')") — force a single instance per framework.
+      dedupe: projectFrameworkRuntimePackages(options.resolveFrom)
+    },
     build: {
       write: false,
       outDir: options.outDir,

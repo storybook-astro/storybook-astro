@@ -1,8 +1,8 @@
-import { access, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
-import { collectHydratedComponentPaths, copyRuntimeSnapshot } from './vitePluginAstroBuildShared.ts';
+import { collectHydratedComponentPaths } from './vitePluginAstroBuildShared.ts';
 
 describe('collectHydratedComponentPaths', () => {
   let tmpDir: string;
@@ -129,6 +129,24 @@ describe('collectHydratedComponentPaths', () => {
     expect(result).toContain(vueFile.replace(/\\/g, '/'));
   });
 
+  test('a type declaration before an island import keeps the island', async () => {
+    const astroFile = join(tmpDir, 'Island.astro');
+    const counterFile = join(tmpDir, 'Counter.tsx');
+    const typesFile = join(tmpDir, 'Types.tsx');
+
+    await writeFile(
+      astroFile,
+      `---\nexport type Props = { count?: number };\nimport type { Shape } from './Types.tsx';\nimport Counter from './Counter.tsx';\n---\n<Counter client:load />`
+    );
+    await writeFile(counterFile, `export default function Counter() { return null; }`);
+    await writeFile(typesFile, `export default function Types() { return null; }`);
+
+    const result = await collectHydratedComponentPaths(astroFile, tmpDir);
+
+    expect(result).toContain(counterFile.replace(/\\/g, '/'));
+    expect(result).not.toContain(typesFile.replace(/\\/g, '/'));
+  });
+
   test('includes a tsconfig-aliased island (the static build fix)', async () => {
     // Islands imported via path aliases never matched the staticModuleMap because
     // readLocalImportSpecifiers filtered them out before they could become Rollup
@@ -146,73 +164,5 @@ describe('collectHydratedComponentPaths', () => {
     const result = await collectHydratedComponentPaths(join(tmpDir, 'Island.astro'), tmpDir);
 
     expect(result).toContain(counterFile.replace(/\\/g, '/'));
-  });
-});
-
-describe('copyRuntimeSnapshot', () => {
-  let tmpDir: string;
-
-  beforeEach(async () => {
-    tmpDir = await mkdtemp(join(tmpdir(), 'storybook-astro-snapshot-test-'));
-  });
-
-  afterEach(async () => {
-    await rm(tmpDir, { recursive: true, force: true });
-  });
-
-  test('copies the stylesheets a component\'s <style> blocks use, so the render server can compile them', async () => {
-    const project = join(tmpDir, 'project');
-    const snapshotRoot = join(tmpDir, 'server', 'snapshot');
-
-    await mkdir(join(project, 'src', 'styles', 'theme'), { recursive: true });
-    await writeFile(
-      join(project, 'src', 'Card.astro'),
-      `<div class="card" />\n<style lang="scss">\n@use 'styles/tokens';\n@use 'styles/mixins.scss';\n@use 'sass:math';\n</style>\n<style>@import "./styles/base.css";</style>`
-    );
-    // A Sass partial, which forwards another one through its folder's index.
-    await writeFile(join(project, 'src', 'styles', '_tokens.scss'), `@forward './theme';`);
-    await writeFile(join(project, 'src', 'styles', 'theme', '_index.scss'), '$accent: teal;');
-    await writeFile(join(project, 'src', 'styles', 'base.css'), '@import url(./reset.css);');
-    await writeFile(join(project, 'src', 'styles', 'reset.css'), '* { margin: 0; }');
-    await writeFile(join(project, 'src', 'styles', '_mixins.scss'), '@mixin card {}');
-
-    await copyRuntimeSnapshot({
-      resolveFrom: project,
-      snapshotRoot,
-      snapshotDirName: 'snapshot',
-      astroComponents: [join(project, 'src', 'Card.astro')]
-    });
-
-    const copied = [
-      'src/Card.astro',
-      'src/styles/_tokens.scss',
-      'src/styles/_mixins.scss',
-      'src/styles/theme/_index.scss',
-      'src/styles/base.css',
-      'src/styles/reset.css'
-    ];
-
-    for (const file of copied) {
-      await expect(access(join(snapshotRoot, file)), file).resolves.toBeUndefined();
-    }
-  });
-
-  test('copies every astro.config.* filename the render server reads (issue #226)', async () => {
-    for (const configFile of ['astro.config.js', 'astro.config.mts']) {
-      const project = join(tmpDir, configFile, 'project');
-      const snapshotRoot = join(tmpDir, configFile, 'server', 'snapshot');
-
-      await mkdir(project, { recursive: true });
-      await writeFile(join(project, configFile), 'export default {};');
-
-      await copyRuntimeSnapshot({
-        resolveFrom: project,
-        snapshotRoot,
-        snapshotDirName: 'snapshot',
-        astroComponents: []
-      });
-
-      await expect(access(join(snapshotRoot, configFile)), configFile).resolves.toBeUndefined();
-    }
   });
 });

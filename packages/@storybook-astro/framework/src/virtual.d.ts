@@ -5,12 +5,6 @@ declare module 'virtual:astro-container-renderers' {
   export function resolveClientModules(specifier: string): string | undefined;
 }
 
-declare module 'virtual:astro-files' {
-  const astroFiles: Record<string, unknown>;
-
-  export default astroFiles;
-}
-
 declare module 'virtual:storybook-astro-renderer' {
   import type {
     RenderComponentInput,
@@ -42,23 +36,13 @@ declare module 'virtual:storybook-astro/story-rules' {
   export const storybookAstroStoryRulesConfigFilePath: string | undefined;
 }
 
+declare module 'virtual:storybook-astro/mock-switches' {
+  export const switchedSpecifiers: string[];
+}
+
 declare module 'virtual:storybook-astro/server-auth' {
   export const storybookAstroServerAuthToken: string | undefined;
   export const storybookAstroServerAuthHeader: string;
-}
-
-declare module 'virtual:storybook-astro/server-runtime' {
-  import type { Integration } from './integrations/index.ts';
-
-  export const runtimeConfig: {
-    snapshotDirName: string;
-    storyRulesConfigRelativePath: string | undefined;
-    componentPathMap: Record<string, string>;
-    staticModuleMap: Record<string, string>;
-    staticCssMap: Record<string, string[]>;
-    trackedSpecifiers: string[];
-  };
-  export const integrations: Integration[];
 }
 
 declare module 'virtual:storybook-renderer-fallback' {}

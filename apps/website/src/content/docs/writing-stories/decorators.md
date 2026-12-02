@@ -122,7 +122,7 @@ const wrapVueStoryInGlobalDecorator = (story, ctx) => {
 | Mode | Behavior |
 |---|---|
 | **Dev** | Decorators re-run on every render, so `context.globals` (e.g. a theme toolbar) updates the wrapper live. |
-| **Server** | Same as dev — the decorated tree is resolved on each request against the deployed snapshot. |
+| **Server** | Same as dev: the decorated tree is resolved on each request, in the render page for the story's file. |
 | **Static** | Decorators run once at **build time**. Whatever `context.globals` resolves to then (the story's `initialGlobals`) is frozen into the prerendered HTML — toggling a toolbar control in a static build does not re-render the decorator or the story. The build runs in Node, so a decorator that reads `document`, `window` or another browser-only global when it's called can't run there: that decorator is skipped and the stories it wraps are prerendered with their other decorators, with a warning. Guard that code with a check such as `typeof document !== 'undefined'` (for whichever global it reads) to keep the decorator in the prerender. A global decorator in a `definePreview()` preview isn't skipped this way yet: the stories it wraps are left out of the static build, so guard it the same way. |
 
 ## Limitations

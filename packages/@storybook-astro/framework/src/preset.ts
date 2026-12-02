@@ -1,4 +1,5 @@
 import { dirname } from 'node:path';
+import { logger } from 'storybook/internal/node-logger';
 import { fileURLToPath } from 'node:url';
 import type {
   ComponentsManifest,
@@ -8,19 +9,22 @@ import type {
   StoryDocsPayload,
   StoryDocsProviderInput
 } from 'storybook/internal/types';
-import type { StorybookConfigVite, FrameworkOptions } from './types.ts';
+import type { StorybookConfigVite, FrameworkOptions, ServerFrameworkOptions } from './types.ts';
 import { vitePluginStorybookAstroMiddleware } from './viteStorybookAstroMiddlewarePlugin.ts';
 import { viteStorybookRendererFallbackPlugin } from './viteStorybookRendererFallbackPlugin.ts';
 import { viteStorybookAstroRendererPlugin } from './viteStorybookAstroRendererPlugin.ts';
 import { vitePluginAstroComponentMarker } from './vitePluginAstroComponentMarker.ts';
 import { vitePluginAstroSvgComponentMarker } from './vitePluginAstroSvgComponentMarker.ts';
 import { vitePluginAstroBuildPrerender } from './vitePluginAstroBuildPrerender.ts';
-import { vitePluginAstroBuildServer } from './vitePluginAstroBuildServer.ts';
 import { vitePluginAstroFonts } from './vitePluginAstroFonts.ts';
+import { storyAstroImportsFile } from './serverApp/build.ts';
+import { vitePluginServerAppBuild } from './serverApp/vitePluginServerAppBuild.ts';
+import { vitePluginStoryAstroImports } from './serverApp/vitePluginStoryAstroImports.ts';
 import { vitePluginAstroIntegrationOptsFallback } from './vitePluginAstroIntegrationOptsFallback.ts';
 import { vitePluginAstroVueFallback } from './vitePluginAstroVueFallback.ts';
 import { vitePluginAstroToolbarFallback } from './vitePluginAstroToolbarFallback.ts';
 import { resolveSanitizationOptions } from './lib/sanitization.ts';
+import { projectFrameworkRuntimePackages } from './lib/hydratedComponentBuild.ts';
 import { mergeWithAstroConfig } from './vitePluginAstro.ts';
 import { vitePluginAstroOptimizeDeps } from './vitePluginAstroOptimizeDeps.ts';
 import { vitePluginSkipNativeReactRefresh } from './vitePluginSkipNativeReactRefresh.ts';
@@ -48,6 +52,29 @@ export const viteFinal: StorybookConfigVite['viteFinal'] = async (config, storyb
   // without them, and null with no framework config (#370).
   const frameworkOptions =
     (await presets.apply<FrameworkOptions | null | undefined>('frameworkOptions')) ?? {};
+
+  if (
+    configType === 'PRODUCTION' &&
+    frameworkOptions.renderMode === 'server' &&
+    typeof frameworkOptions.server?.adapter?.hooks !== 'object'
+  ) {
+    throw new Error(
+      "[storybook-astro] Server builds need an Astro adapter: set framework.options.server.adapter, e.g. node({ mode: 'standalone' }) from @astrojs/node."
+    );
+  }
+
+  // 2.0 dropped the separately hosted render server; say so rather than
+  // ignore a setting that used to point the preview at it.
+  if (
+    frameworkOptions.renderMode === 'server' &&
+    ((frameworkOptions.server as { serverUrl?: unknown } | undefined)?.serverUrl !== undefined ||
+      process.env.STORYBOOK_ASTRO_SERVER_URL)
+  ) {
+    logger.warn(
+      '[storybook-astro] server.serverUrl and STORYBOOK_ASTRO_SERVER_URL are no longer used: the render API is part of the Astro-built render app, on the Storybook origin. Set server.adapter for where it runs.'
+    );
+  }
+
   const resolveFrom = frameworkOptions.resolveFrom ?? dirname(configDir);
 
   // Auto-load fonts from the user's astro.config.* when the framework option
@@ -83,19 +110,22 @@ export const viteFinal: StorybookConfigVite['viteFinal'] = async (config, storyb
 
   config.envPrefix = mergeEnvPrefixes(config.envPrefix, 'STORYBOOK_');
 
+  // Story files and renderer glue can resolve physically different copies of
+  // a framework package (workspace hoisting limits, nested installs). Two
+  // copies of e.g. preact in the preview bundle break hooks at hydration, so
+  // force single instances in Storybook's own build too — the island asset
+  // build applies the same list (see lib/hydratedComponentBuild.ts).
+  config.resolve = {
+    ...config.resolve,
+    dedupe: Array.from(
+      new Set([...(config.resolve?.dedupe ?? []), ...projectFrameworkRuntimePackages(config.root ?? process.cwd())])
+    )
+  };
+
   const { vitePlugin: storybookAstroMiddlewarePlugin, viteConfig } =
     await vitePluginStorybookAstroMiddleware(options);
 
-  // Every `.astro` file the iframe build's client graph reaches — story
-  // components, and anything imported only from `.storybook/preview.*` like a
-  // decorator's Wrapper.astro — passes through the marker plugin's `transform`
-  // hook. Server-mode builds need that full list to snapshot decorator/slot-only
-  // components the story index never mentions
-  // (docs/specs/decorators.md#server-snapshot), so collect it here and hand it
-  // to `vitePluginAstroBuildServer` below.
-  const clientAstroComponentIds = new Set<string>();
   const componentMarkerPlugin = vitePluginAstroComponentMarker({
-    onClientAstroModuleId: (moduleId) => clientAstroComponentIds.add(moduleId),
     docgen: await createDocgenIfEnabled(options, resolveFrom, storybookOptions)
   });
 
@@ -123,8 +153,18 @@ export const viteFinal: StorybookConfigVite['viteFinal'] = async (config, storyb
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       config.plugins.push(vitePluginAstroBuildPrerender(options) as any);
     } else {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      config.plugins.push(vitePluginAstroBuildServer(options, clientAstroComponentIds) as any);
+      // Server mode renders in an Astro app built at the end of this build;
+      // the preview build records which components each story file uses.
+      config.plugins.push(
+        vitePluginStoryAstroImports(storyAstroImportsFile(resolveFrom)),
+        vitePluginServerAppBuild({
+          // Where dev and static builds load Astro and astro.config from.
+          projectDir: resolveFrom,
+          configDir,
+          staticDir: (storybookOptions as Options & { outputDir: string }).outputDir,
+          frameworkOptions: frameworkOptions as ServerFrameworkOptions
+        })
+      );
     }
 
     config.build = {

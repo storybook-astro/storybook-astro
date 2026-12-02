@@ -59,7 +59,8 @@
     "./shim": {
       "types": "./src/shim.d.ts"
     },
-    "./package.json": "./package.json"
+    "./package.json": "./package.json",
+    "./server-app": "./dist/serverApp/runtime.js"
   },
   "scripts": {
     "build": "tsup && node scripts/patch-shim-ref.mjs",

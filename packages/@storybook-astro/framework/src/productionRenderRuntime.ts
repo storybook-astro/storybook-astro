@@ -66,15 +66,12 @@ type ProductionRenderRuntimeOptions = {
   staticModuleMap: Record<string, string>;
   trackedSpecifiers: Set<string>;
   resolveFrom: string;
-  resolveComponentId?: (id: string) => string;
   fonts?: FrameworkOptions['fonts'];
   /** Fail a render whose component styles fail to load. Set by the static build's prerender. */
   failOnStyleError?: boolean;
-  /** Start without the project's integrations when they break setup. Set by server mode only. */
-  renderWithoutProjectIntegrationsOnFailure?: boolean;
 };
 
-/** Creates the shared SSR runtime used by both build-time prerendering and the standalone render server. */
+/** Creates the SSR runtime the static build's prerender renders stories with. */
 export async function createProductionRenderRuntime(
   options: ProductionRenderRuntimeOptions
 ): Promise<ProductionRenderRuntime> {
@@ -82,8 +79,7 @@ export async function createProductionRenderRuntime(
     integrations: options.integrations,
     trackedSpecifiers: options.trackedSpecifiers,
     resolveFrom: options.resolveFrom,
-    fonts: options.fonts,
-    renderWithoutProjectIntegrationsOnFailure: options.renderWithoutProjectIntegrationsOnFailure
+    fonts: options.fonts
   });
 
   try {
@@ -107,9 +103,7 @@ export async function createProductionRenderRuntime(
     );
 
     const loadModule = async (moduleId: string) => {
-      return (await viteServer.ssrLoadModule(
-        options.resolveComponentId?.(moduleId) ?? moduleId
-      )) as LoadedStoryModule;
+      return (await viteServer.ssrLoadModule(moduleId)) as LoadedStoryModule;
     };
     const renderAstroStory = createAstroRenderHandler({
       container: astroContainer,
@@ -127,10 +121,7 @@ export async function createProductionRenderRuntime(
         viteServer.moduleGraph.invalidateAll();
       },
       loadComponentStyles: (componentIds) =>
-        loadComponentStyles(
-          viteServer,
-          componentIds.map((id) => options.resolveComponentId?.(id) ?? id)
-        ),
+        loadComponentStyles(viteServer, componentIds),
       failOnStyleError: options.failOnStyleError
     });
 
@@ -218,7 +209,7 @@ export async function createProductionRenderRuntime(
 
 const PREVIEW_CONFIG_EXTENSIONS = ['.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs'];
 
-/** Finds the project's `.storybook/preview.*`, if any — server-mode snapshots never have one. */
+/** Finds the project's `.storybook/preview.*`, if any. */
 function resolvePreviewConfigFilePath(resolveFrom: string): string | undefined {
   const previewBasePath = resolve(resolveFrom, '.storybook', 'preview');
 

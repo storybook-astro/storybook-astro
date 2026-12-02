@@ -139,7 +139,7 @@ export default {
 Optional string that determines how Astro components are rendered in production builds (`storybook build`). Defaults to **`'static'`**.
 
 - **`'static'`** (default) — Pre-renders all Astro component stories at build time. The fastest option for serving static builds, but Controls are disabled for Astro components since they can't be re-rendered with different args. **Recommended for pure static hosting** (GitHub Pages, Netlify static, Cloudflare Pages, S3, etc.). Works everywhere with no server requirements.
-- **`'server'`** — Enables an HTTP render server that processes render requests on-demand. Controls remain fully functional for Astro components in production, but requires a deployment environment that can run the render server with full Node.js APIs (Vercel, Netlify Functions, custom Node.js servers). Not compatible with pure static hosts or edge runtimes with limited Node.js support.
+- **`'server'`** — Builds a small Astro app that renders stories on request, so Controls keep working for Astro components in production. `storybook build` builds it with `astro build` and the Astro adapter you pass in `server.adapter`, and the Storybook UI is served from the same deployment. Needs a host that runs your adapter's server output (a Node server, Vercel, and so on), not a static file host.
 
 ```javascript
 // Default (static mode) - no configuration needed
@@ -153,13 +153,15 @@ export default {
 };
 
 // Opt into server mode for interactive Astro Controls in production
+import node from '@astrojs/node';
+
 export default {
   framework: {
     name: '@storybook-astro/framework',
     options: {
       renderMode: 'server',
       server: {
-        serverUrl: '/api/storybook-astro',
+        adapter: node({ mode: 'standalone' }),
       },
     },
   },
@@ -170,20 +172,22 @@ Development mode (`storybook dev`) always uses the HMR-based renderer regardless
 
 #### `server`
 
-Configuration for the server-mode render endpoint. Only applies when `renderMode: 'server'`.
+Server-mode build settings. Only applies when `renderMode: 'server'`.
 
-- **`serverUrl`** — Optional URL where the render server is accessible. Defaults to `'http://localhost:3000'` (development) or can be set to a relative path like `'/api/storybook-astro'` (production with Cloudflare Pages Functions).
-- **`authToken`** — Optional authentication token sent with render requests.
-- **`authHeader`** — Optional HTTP header name for the auth token. Defaults to `'authorization'`.
+- **`adapter`** — Required. The [Astro adapter](https://docs.astro.build/en/guides/on-demand-rendering/) the render app is built with, called as you would in `astro.config`: `node({ mode: 'standalone' })` from `@astrojs/node`, `vercel()` from `@astrojs/vercel`, and so on. Install the adapter version that matches your Astro version. The adapter in your `astro.config` isn't used, since it targets your site rather than Storybook.
+- **`authToken`** — Optional token the render API requires on every render request. The preview sends it, and it's in the built preview, so anyone who can open the Storybook can read it; use it to keep other sites from calling the API, not as a secret. To keep the Storybook and its render API private, protect the deployment at the host, such as with Vercel's Deployment Protection or basic auth in front of the Node server.
+- **`authHeader`** — Optional HTTP header name for the token. Defaults to `'authorization'`, where the token may also be sent as `Bearer <token>`.
 
 ```javascript
+import node from '@astrojs/node';
+
 export default {
   framework: {
     name: '@storybook-astro/framework',
     options: {
       renderMode: 'server',
       server: {
-        serverUrl: process.env.STORYBOOK_ASTRO_SERVER_URL ?? '/api/storybook-astro',
+        adapter: node({ mode: 'standalone' }),
         authToken: process.env.STORYBOOK_ASTRO_SERVER_TOKEN,
         authHeader: process.env.STORYBOOK_ASTRO_SERVER_AUTH_HEADER,
       },
@@ -192,10 +196,27 @@ export default {
 };
 ```
 
-Environment variables or globalThis values can also be used to configure server settings at runtime:
-- `STORYBOOK_ASTRO_SERVER_URL` / `globalThis.STORYBOOK_ASTRO_SERVER_URL`
-- `STORYBOOK_ASTRO_SERVER_TOKEN` / `globalThis.STORYBOOK_ASTRO_SERVER_TOKEN`
-- `STORYBOOK_ASTRO_SERVER_AUTH_HEADER` / `globalThis.STORYBOOK_ASTRO_SERVER_AUTH_HEADER`
+The preview can also read the token and header at runtime from `STORYBOOK_ASTRO_SERVER_TOKEN` / `globalThis.STORYBOOK_ASTRO_SERVER_TOKEN` and `STORYBOOK_ASTRO_SERVER_AUTH_HEADER` / `globalThis.STORYBOOK_ASTRO_SERVER_AUTH_HEADER`.
+
+##### What the server build does
+
+After the Storybook build, `storybook build` generates an Astro app with one render page per story file and runs `astro build` on it with your project's own `astro.config`, loaded from [`resolveFrom`](#resolvefrom) as in dev and static builds. Astro bundles each story's styles, scripts and islands as it would for a page of your site. The render app:
+
+- takes its Vite plugins, aliases and other settings from `astro.config`, and combines its integrations as dev does: the ones in `framework.options.integrations`, with their options, plus the ones in `astro.config` they don't replace;
+- doesn't build your site's `src/pages`, and integrations add no routes or post-build output to it (Starlight's pages, a sitemap);
+- leaves out integrations' page scripts (`injectScript('page', …)`), as dev and static renders do, since the preview sets up Alpine and the other UI frameworks itself;
+- leaves out your site's routing settings: it's served from `/` with `trailingSlash: 'ignore'`, whatever `base` and `trailingSlash` say, serves its own files whatever `build.assetsPrefix` says, without your `redirects`, and with only your `i18n` locales and default locale, so `astro:i18n` works but adds no locale routes or redirects;
+- reads your `content.config`, `live.config` and actions files, so components that call `getCollection()`, `getLiveCollection()` or an action find them;
+- doesn't run your `src/middleware` or middleware an integration adds, as dev and static renders don't, so `Astro.locals` starts empty;
+- serves the Storybook UI as its public directory, and the render API at `/api/render` on the same origin.
+
+Where the output goes depends on the adapter. With `@astrojs/node` in standalone mode it's `storybook-server/`, which you start with `node storybook-server/server/entry.mjs` (set `HOST` and `PORT` as for any Astro Node server). `@astrojs/vercel` writes `.vercel/output/`, which `vercel deploy --prebuilt` deploys.
+
+Server mode serves Storybook from the root of its host for now: the preview calls `/api/render`, so a Storybook under a subpath can't reach it.
+
+Renders run one at a time in each server process, because a story's module mocks replace a module's exports for the length of its render.
+
+Each story file gets one render page, which imports every Astro component the file and the preview reach, and Astro ships the CSS of a page's imports. So a story also gets the styles of components another story in the same file renders, such as a decorator only one story uses. Scoped styles don't affect markup that isn't there, but `is:global` blocks and stylesheets those components import do. Dev and static builds ship only the CSS of the components a story renders.
 
 #### `storyRules`
 
@@ -264,6 +285,13 @@ export default defineStoryRules({
 
 - **`mock`** — Module replacement function to swap imports
 - **`story`** — Story metadata (name, keys, etc.)
+
+In server builds, `mock()` replaces imports in the built render app, which has some limits:
+
+- Pass the module to `mock()` as a string literal, written as the components import it, and call the helper `mock` (not `{ mock: stub }`), since the build reads the mocked modules from the rules file and the project modules it imports with a relative path. A story that mocks a module the build didn't find fails to render with an error naming it.
+- A mocked npm package is bundled into the render app rather than loaded from `node_modules`, so its imports can be replaced. If your `astro.config` forces it external (`vite.ssr.external`), the build fails rather than call the real package. Node builtins such as `node:fs` can be mocked too.
+- A name a module re-exports with `export * from` can't be mocked through that module; the render fails with an error naming it. Mock the module that declares it instead.
+- Each module loads once per server process, and a mock replaces its exports only while a story renders. A value a module computes when it loads, such as a top-level `const stars = await fetchStars()`, keeps whatever it got the first time, mocked or not. Call mocked functions while rendering, not at a module's top level.
 
 `use()` can also return a cleanup function. That lets you install and tear down user-owned runtime hooks such as MSW, fetch patches, or test doubles around each story render.
 

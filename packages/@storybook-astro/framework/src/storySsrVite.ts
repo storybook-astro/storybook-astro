@@ -21,18 +21,13 @@ import { vitePluginAstroVueFallback } from './vitePluginAstroVueFallback.ts';
 import { vitePluginNoClientDepOptimizer } from './vitePluginNoClientDepOptimizer.ts';
 import { vitePluginStoryModuleMocks } from './vitePluginStoryModuleMocks.ts';
 import { vitePluginCompiledStylesheets } from './lib/compiledStylesheets.ts';
+import { projectFrameworkRuntimePackages } from './lib/hydratedComponentBuild.ts';
 
 export async function createStorySsrViteServer(options: {
   integrations: Integration[];
   trackedSpecifiers: Set<string>;
   resolveFrom: string;
   fonts?: FrameworkOptions['fonts'];
-  /**
-   * Server mode only: when the project's own integrations break the server's
-   * setup, warn and start without them instead of failing. The static build
-   * leaves this off so it fails rather than publish stories without them.
-   */
-  renderWithoutProjectIntegrationsOnFailure?: boolean;
 }) {
   const { getViteConfig } = await importAstroConfig(options.resolveFrom);
   const frameworkIntegrations = await Promise.all(
@@ -104,8 +99,7 @@ export async function createStorySsrViteServer(options: {
           createProjectAstroResolutionPlugin(options.resolveFrom),
           // Static builds put every family's font CSS in the iframe head
           // (preset.ts), and the prerender runs in the same process, so <Font>
-          // drops its copy of those families. The standalone server-mode render
-          // server runs in its own process, where this strips nothing yet (#247).
+          // drops its copy of those families.
           vitePluginAstroFonts({ fonts: options.fonts, root: options.resolveFrom, fontCssInHead: true }),
           vitePluginAstroIntegrationOptsFallback(),
           vitePluginAstroVueFallback(),
@@ -117,6 +111,11 @@ export async function createStorySsrViteServer(options: {
         appType: 'custom',
         server: {
           middlewareMode: true
+        },
+        resolve: {
+          // As in dev and the preview build: stories in another workspace
+          // package can reach a second copy of a UI framework.
+          dedupe: projectFrameworkRuntimePackages(astroConfig.root ?? options.resolveFrom)
         },
         ssr: {
           // Keep Astro runtime classes in the Vite SSR graph so containers and
@@ -153,24 +152,7 @@ export async function createStorySsrViteServer(options: {
     return viteServer;
   };
 
-  try {
-    return await startServer([...frameworkIntegrations, ...userIntegrations]);
-  } catch (error) {
-    if (!options.renderWithoutProjectIntegrationsOnFailure || userIntegrations.length === 0) {
-      throw error;
-    }
-
-    // In server mode the project's hooks, and the Vite plugins they add, run
-    // against `resolveFrom`, a snapshot holding only the config files, on a
-    // filesystem that may be read-only. One failure would otherwise fail every
-    // render, so fall back to rendering without them, as before issue #226.
-    console.warn(
-      "[storybook-astro] The story render server failed to start with the project's astro.config integrations; retrying without them. If the retry fails with the same error, the cause is elsewhere:",
-      error
-    );
-
-    return await startServer(frameworkIntegrations);
-  }
+  return await startServer([...frameworkIntegrations, ...userIntegrations]);
 }
 
 export async function loadRulesConfigModule(viteServer: ViteDevServer, configFilePath?: string) {
