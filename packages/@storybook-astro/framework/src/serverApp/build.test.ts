@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import type { AstroIntegration } from 'astro';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import {
+  browserBuiltUrl,
   forStoryBuild,
   groupStoriesByFile,
   relativeStylesheetUrls,
@@ -250,5 +251,24 @@ test("an emitted stylesheet's /_astro/ URLs become relative to it", async () => 
   } finally {
     await rm(assetsDir, { recursive: true, force: true });
   }
+});
+
+describe('a built file loaded from a browser script', () => {
+  // Evaluates the URL expression as a script would, with the given globals
+  // (these tests run without a DOM, so a worker has no `document`).
+  const run = (globals: Record<string, unknown>) =>
+    new Function(...Object.keys(globals), `return ${browserBuiltUrl('_astro/x.png')}`)(...Object.values(globals)) as string;
+
+  test('on a page, comes from the folder iframe.html is in', () => {
+    expect(run({ document: { baseURI: 'https://example.com/sb/iframe.html?id=a' } })).toBe(
+      'https://example.com/sb/_astro/x.png'
+    );
+  });
+
+  test('in a Web Worker, whose script is in _astro/, comes from the same folder', () => {
+    expect(run({ self: { location: { href: 'https://example.com/sb/_astro/worker.js' } } })).toBe(
+      'https://example.com/sb/_astro/x.png'
+    );
+  });
 });
 

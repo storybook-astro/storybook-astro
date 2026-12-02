@@ -26,6 +26,7 @@ createServer((req, res) => {
     },
     (response) => {
       res.writeHead(response.statusCode ?? 502, response.headers);
+      response.on('error', (error) => res.destroy(error));
       response.pipe(res);
     }
   );

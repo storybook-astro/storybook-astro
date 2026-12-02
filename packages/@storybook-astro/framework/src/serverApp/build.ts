@@ -116,13 +116,32 @@ export async function buildServerApp(options: {
 }
 
 /**
+ * The expression a browser script evaluates for the URL of a built file
+ * (`_astro/x.png`): from the Storybook folder, which holds `iframe.html` and
+ * `_astro/`. A Web Worker has no document; its script is in `_astro/`, one
+ * folder down.
+ */
+export function browserBuiltUrl(filename: string) {
+  return `new URL(${JSON.stringify(filename)}, typeof document < "u" ? document.baseURI : new URL("../", self.location.href)).href`;
+}
+
+/**
  * Makes the `/_astro/` URLs in Astro's emitted stylesheets relative to each
  * stylesheet (`url(/_astro/font.woff2)` in `_astro/page.css` becomes
  * `url(./font.woff2)`), so a stylesheet loaded from a Storybook under a
  * subpath finds its files.
  */
 export async function relativeStylesheetUrls(assetsDir: string) {
-  const entries = await readdir(assetsDir, { recursive: true, withFileTypes: true }).catch(() => []);
+  // A build that emitted no `_astro/` folder has no stylesheets to rewrite.
+  const entries = await readdir(assetsDir, { recursive: true, withFileTypes: true }).catch(
+    (error: NodeJS.ErrnoException) => {
+      if (error.code === 'ENOENT') {
+        return [];
+      }
+
+      throw error;
+    }
+  );
 
   for (const entry of entries) {
     if (entry.isFile() && entry.name.endsWith('.css')) {
@@ -232,7 +251,7 @@ export async function buildStoryApp(options: {
         // scripts into the page. Stylesheets keep `/_astro/` URLs, which
         // `relativeStylesheetUrls` rewrites after the build.
         renderBuiltUrl: (filename: string, { hostType, ssr }: { hostType: string; ssr: boolean }) =>
-          hostType === 'js' && !ssr ? { runtime: `new URL(${JSON.stringify(filename)}, document.baseURI).href` } : undefined
+          hostType === 'js' && !ssr ? { runtime: browserBuiltUrl(filename) } : undefined
       }
     } as AstroInlineConfig['vite']
   };

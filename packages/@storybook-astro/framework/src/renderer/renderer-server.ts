@@ -159,7 +159,8 @@ function resolveAuthHeader(defaults: ServerRendererDefaults) {
 
 function createServerUnavailableError(serverUrl: string, reason: string) {
   // The full URL, so the message shows where under a subpath it looked.
-  const error = new Error(`Unable to reach Astro rendering server at ${new URL(serverUrl, document.baseURI).href}. ${reason}`);
+  const url = typeof document === 'undefined' ? serverUrl : new URL(serverUrl, document.baseURI).href;
+  const error = new Error(`Unable to reach Astro rendering server at ${url}. ${reason}`);
 
   error.name = ASTRO_SERVER_UNAVAILABLE_ERROR_NAME;
 
