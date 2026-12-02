@@ -145,6 +145,9 @@ export async function buildServerApp(options: {
     integrations: (await withFrameworkIntegrations(userConfig.integrations ?? [], frameworkOptions, projectDir)).map(
       forStoryBuild
     ),
+    // Like dev and static builds, `framework.options.fonts` replaces the
+    // astro.config's fonts when it's set.
+    ...(frameworkOptions.fonts !== undefined && { fonts: frameworkOptions.fonts }),
     configFile: false
   } as AstroInlineConfig;
 
@@ -198,22 +201,25 @@ async function loadProjectAstroConfig(projectDir: string): Promise<AstroInlineCo
 }
 
 /**
- * The astro.config's integrations, plus each one in
- * `framework.options.integrations` it doesn't have, so a UI framework set up
- * only for Storybook renders in server builds as it does in dev.
+ * The integrations in `framework.options.integrations`, plus each one in
+ * astro.config they don't replace, as dev and static builds combine them: an
+ * integration both list runs with the framework options (a Solid `include`
+ * glob, say), so a story renders the same way in every mode.
  */
 export async function withFrameworkIntegrations(
   configIntegrations: unknown[],
   frameworkOptions: ServerFrameworkOptions,
   projectDir: string
 ) {
-  const integrations = configIntegrations.flat().filter(Boolean) as AstroIntegration[];
-  const names = new Set(integrations.map((integration) => integration.name));
   const frameworkIntegrations = await Promise.all(
     (frameworkOptions.integrations ?? []).map((integration) => integration.loadIntegration(projectDir))
   );
+  const names = new Set(frameworkIntegrations.map((integration) => integration.name));
+  const otherIntegrations = (configIntegrations.flat().filter(Boolean) as AstroIntegration[]).filter(
+    (integration) => !names.has(integration.name)
+  );
 
-  return [...integrations, ...frameworkIntegrations.filter((integration) => !names.has(integration.name))];
+  return [...frameworkIntegrations, ...otherIntegrations];
 }
 
 /**

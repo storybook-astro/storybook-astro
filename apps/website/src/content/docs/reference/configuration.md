@@ -202,7 +202,7 @@ The preview can also read the token and header at runtime from `STORYBOOK_ASTRO_
 
 After the Storybook build, `storybook build` generates an Astro app with one render page per story file and runs `astro build` on it with your project's own `astro.config`, loaded from [`resolveFrom`](#resolvefrom) as in dev and static builds. Astro bundles each story's styles, scripts and islands as it would for a page of your site. The render app:
 
-- takes its integrations, Vite plugins, aliases and other settings from `astro.config`, and adds each integration in `framework.options.integrations` that `astro.config` doesn't have, as dev does;
+- takes its Vite plugins, aliases and other settings from `astro.config`, and combines its integrations as dev does: the ones in `framework.options.integrations`, with their options, plus the ones in `astro.config` they don't replace;
 - doesn't build your site's `src/pages`, and integrations add no routes or post-build output to it (Starlight's pages, a sitemap);
 - leaves out integrations' page scripts (`injectScript('page', …)`), as dev and static renders do, since the preview sets up Alpine and the other UI frameworks itself;
 - leaves out your site's routing settings: it's served from `/` with `trailingSlash: 'ignore'`, whatever `base` and `trailingSlash` say, without your `redirects`, and with only your `i18n` locales and default locale, so `astro:i18n` works but adds no locale routes or redirects;

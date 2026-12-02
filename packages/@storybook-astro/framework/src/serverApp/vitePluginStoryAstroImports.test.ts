@@ -88,3 +88,16 @@ test("with Storybook's stories module, only story files are walked from", async 
 
   expect(imports).toEqual({ '/p/src/Card.stories.js': ['/p/src/Card.astro'] });
 });
+
+test("a component imported as a string (?raw, ?url) isn't recorded, and a story file in a package is walked", async () => {
+  const imports = await recordImports({
+    '\0virtual:/@storybook/builder-vite/storybook-stories.js': ['/p/node_modules/ui-kit/Card.stories.js'],
+    '/p/node_modules/ui-kit/Card.stories.js': [
+      '/p/node_modules/ui-kit/Card.astro',
+      '/p/node_modules/ui-kit/Card.astro?raw',
+      '/p/node_modules/ui-kit/Source.astro?raw'
+    ]
+  });
+
+  expect(imports).toEqual({ '/p/node_modules/ui-kit/Card.stories.js': ['/p/node_modules/ui-kit/Card.astro'] });
+});

@@ -46,12 +46,15 @@ export function vitePluginStoryAstroImports(outFile: string): Plugin {
           const info = this.getModuleInfo(moduleId);
 
           for (const importedId of [...(info?.importedIds ?? []), ...(info?.dynamicallyImportedIds ?? [])]) {
-            const path = importedId.split('?')[0];
+            const [path, query] = importedId.split('?');
+            // `Card.astro?astro&type=style` is a part of the component itself;
+            // `Card.astro?raw` or `icon.svg?url` is a string, not a component.
+            const asComponent = query === undefined || query.startsWith('astro');
 
             // A project `.svg` can be passed as a component (#154), so the render
             // app imports it too, as Astro's SSR SvgComponent. A package's own
             // `.svg` imports are its assets.
-            if (path.endsWith('.astro') || (path.endsWith('.svg') && !inPackage)) {
+            if (asComponent && (path.endsWith('.astro') || (path.endsWith('.svg') && !inPackage))) {
               components.add(path);
             } else if (!visited.has(importedId)) {
               visited.add(importedId);
@@ -80,7 +83,9 @@ export function vitePluginStoryAstroImports(outFile: string): Plugin {
         : moduleIds;
 
       for (const moduleId of roots) {
-        if (moduleId.startsWith('\0') || moduleId.endsWith('.astro') || moduleId.includes('/node_modules/')) {
+        // A story file can come from a package; other package modules aren't
+        // story files.
+        if (moduleId.startsWith('\0') || moduleId.endsWith('.astro') || (!storiesModule && moduleId.includes('/node_modules/'))) {
           continue;
         }
 

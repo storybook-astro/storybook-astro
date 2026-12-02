@@ -25,9 +25,23 @@ export function vitePluginModuleMockSwitches(options: {
   const rulesConfigFilePath = options.rulesConfigFilePath;
   const moduleMocks = rulesConfigFilePath ? collectModuleMocks(rulesConfigFilePath) : new Map<string, string[]>();
 
-  return {
+  const plugin: Plugin = {
     name: 'storybook-astro:module-mock-switches',
     enforce: 'pre',
+    // Several of Astro's own plugins are `enforce: 'pre'` too, and come first,
+    // so its `astro:content` resolver would answer before this one and a mock
+    // of it would be skipped (#194). Moving to the front before Vite builds
+    // each environment's plugins puts the switches ahead of them, as
+    // storySsrVite.ts does for static builds.
+    configResolved(config) {
+      const plugins = config.plugins as Plugin[];
+      const index = plugins.indexOf(plugin);
+
+      if (index > 0) {
+        plugins.splice(index, 1);
+        plugins.unshift(plugin);
+      }
+    },
     config() {
       const packages = [...moduleMocks.keys()].map(packageName).filter((name) => name !== undefined);
 
@@ -95,13 +109,18 @@ export function vitePluginModuleMockSwitches(options: {
 
       return createSwitchModuleSource({
         specifier,
-        realModuleId,
+        // A virtual module's id (`\0astro:content`) can't be imported by
+        // name, so the switch imports its specifier; resolveId leaves a switch
+        // module's own imports to the plugin that owns them.
+        realModuleId: realModuleId.startsWith('\0') ? specifier : realModuleId,
         replacements,
         registryModule: options.registryModule,
         exportNames
       });
     }
   };
+
+  return plugin;
 }
 
 /**

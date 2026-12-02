@@ -95,20 +95,20 @@ describe('forStoryBuild', () => {
 });
 
 describe('withFrameworkIntegrations', () => {
-  test("a UI framework set up only in framework.options.integrations is added; one astro.config has stays astro.config's", async () => {
-    const configReact: AstroIntegration = { name: '@astrojs/react', hooks: {} };
-    const frameworkOption = (name: string) => ({
-      loadIntegration: async () => ({ name, hooks: { 'astro:config:done': vi.fn() } }) as AstroIntegration
-    });
+  test('as in dev, an integration both list runs with the framework options, and astro.config adds the rest', async () => {
+    const configSolid: AstroIntegration = { name: '@astrojs/solid-js', hooks: {} };
+    const configMdx: AstroIntegration = { name: '@astrojs/mdx', hooks: {} };
+    const frameworkSolid: AstroIntegration = { name: '@astrojs/solid-js', hooks: { 'astro:config:done': vi.fn() } };
+    const frameworkVue: AstroIntegration = { name: '@astrojs/vue', hooks: {} };
+    const frameworkOption = (integration: AstroIntegration) => ({ loadIntegration: async () => integration });
 
     const integrations = await withFrameworkIntegrations(
-      [configReact, [undefined]],
-      { renderMode: 'server', server: {}, integrations: [frameworkOption('@astrojs/react'), frameworkOption('@astrojs/vue')] } as never,
+      [configSolid, [configMdx, undefined]],
+      { renderMode: 'server', server: {}, integrations: [frameworkOption(frameworkSolid), frameworkOption(frameworkVue)] } as never,
       '/project'
     );
 
-    expect(integrations.map((integration) => integration.name)).toEqual(['@astrojs/react', '@astrojs/vue']);
-    expect(integrations[0]).toBe(configReact);
+    expect(integrations).toEqual([frameworkSolid, frameworkVue, configMdx]);
   });
 });
 
