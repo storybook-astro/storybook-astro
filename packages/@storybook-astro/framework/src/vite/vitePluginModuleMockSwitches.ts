@@ -17,7 +17,7 @@ const SWITCHED_SPECIFIERS_ID = 'virtual:storybook-astro/mock-switches';
  * the rules file, so the switch module imports it up front. A mocked package
  * is bundled rather than left external, so its imports can be routed too.
  */
-export function moduleMockSwitchesPlugin(options: {
+export function vitePluginModuleMockSwitches(options: {
   rulesConfigFilePath?: string;
   /** The module that exports `registerModuleMockSwitch`, so the app holds one registry. */
   registryModule: string;
@@ -125,6 +125,14 @@ export function collectModuleMocks(rulesConfigFilePath: string): Map<string, str
 
     for (const match of source.matchAll(/\bmock\(\s*(['"`])([^'"`]+)\1(?:\s*,\s*(['"`])([^'"`]+)\3)?/g)) {
       const [, , specifier, , replacement] = match;
+
+      // A template literal with a placeholder isn't known until the rule runs.
+      if (specifier.includes('${') || replacement?.includes('${')) {
+        throw new Error(
+          `${file}: server mode needs the module passed to mock() as a string literal, e.g. mock('./api.ts', ...).`
+        );
+      }
+
       const replacements = moduleMocks.get(specifier) ?? [];
 
       if (replacement && !replacements.includes(replacement)) {

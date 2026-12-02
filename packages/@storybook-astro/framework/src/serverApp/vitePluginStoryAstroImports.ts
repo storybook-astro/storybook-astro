@@ -12,8 +12,10 @@ export type StoryAstroImports = Record<string, string[]>;
  */
 export const PROJECT_ANNOTATIONS_KEY = 'storybook:project-annotations';
 
-// Storybook's Vite builder imports every preview annotation from this module.
+// Storybook's Vite builder imports every preview annotation from this module,
+// and every story file from the next one.
 const PROJECT_ANNOTATIONS_MODULE = '\0virtual:/@storybook/builder-vite/project-annotations.js';
+const STORIES_MODULE = '\0virtual:/@storybook/builder-vite/storybook-stories.js';
 
 /**
  * Records, during the Storybook build, which `.astro` components every module
@@ -62,15 +64,22 @@ export function vitePluginStoryAstroImports(outFile: string): Plugin {
       };
 
       const imports: StoryAstroImports = {};
+      const moduleIds = [...this.getModuleIds()];
 
-      // Story files and the preview are project modules, so only those are
-      // recorded; packages are walked through, not from.
-      for (const moduleId of this.getModuleIds()) {
-        if (moduleId === PROJECT_ANNOTATIONS_MODULE) {
-          imports[PROJECT_ANNOTATIONS_KEY] = [...collect(moduleId)];
-          continue;
-        }
+      if (moduleIds.includes(PROJECT_ANNOTATIONS_MODULE)) {
+        imports[PROJECT_ANNOTATIONS_KEY] = [...collect(PROJECT_ANNOTATIONS_MODULE)];
+      }
 
+      // Each walk is separate, so walking from every module would take time
+      // quadratic in the graph; the story files are the ones the server build
+      // looks up. Without Storybook's stories module, every project module is
+      // walked from instead. Packages are walked through, not from.
+      const storiesModule = this.getModuleInfo(STORIES_MODULE);
+      const roots = storiesModule
+        ? [...storiesModule.importedIds, ...storiesModule.dynamicallyImportedIds]
+        : moduleIds;
+
+      for (const moduleId of roots) {
         if (moduleId.startsWith('\0') || moduleId.endsWith('.astro') || moduleId.includes('/node_modules/')) {
           continue;
         }

@@ -22,12 +22,14 @@ const FRAMEWORK_RUNTIME_PACKAGES = [
 ];
 
 /**
- * The framework runtimes the project itself can resolve. Vite resolves a
- * deduped package from the project root, so deduping one that only a workspace
- * package depends on (pnpm, Yarn's `hoistingLimits`) would stop it resolving.
+ * The framework runtimes a Vite server or build can dedupe: the ones its root
+ * can resolve. Vite resolves a deduped package from its root, so deduping one
+ * that only a workspace package depends on (pnpm, Yarn's `hoistingLimits`), or
+ * that only `resolveFrom` has when `.storybook` lives elsewhere, would stop it
+ * resolving.
  */
-export function projectFrameworkRuntimePackages(projectDir: string) {
-  const require = createRequire(resolve(projectDir, 'package.json'));
+export function projectFrameworkRuntimePackages(viteRoot: string) {
+  const require = createRequire(resolve(viteRoot, 'package.json'));
 
   return FRAMEWORK_RUNTIME_PACKAGES.filter((name) => {
     try {

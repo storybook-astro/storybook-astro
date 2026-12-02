@@ -8,8 +8,8 @@ import { loadConfigFromFile, normalizePath } from 'vite';
 import { projectFrameworkRuntimePackages } from '../lib/hydratedComponentBuild.ts';
 import { resolveRulesConfigFilePath } from '../rules-options.ts';
 import type { ServerFrameworkOptions } from '../types.ts';
-import { moduleMockSwitchesPlugin } from '../vite/moduleMockSwitchesPlugin.ts';
-import { postcssBrowserFieldPlugin } from '../vite/postcssBrowserFieldPlugin.ts';
+import { vitePluginModuleMockSwitches } from '../vite/vitePluginModuleMockSwitches.ts';
+import { vitePluginPostcssBrowserField } from '../vite/vitePluginPostcssBrowserField.ts';
 import { sanitizeConfigPlugin } from '../vite/sanitizeConfigPlugin.ts';
 import { serverAuthPlugin } from '../vite/serverAuthPlugin.ts';
 import { storyRulesPlugin } from '../vite/storyRulesPlugin.ts';
@@ -123,8 +123,8 @@ export async function buildServerApp(options: {
         sanitizeConfigPlugin(frameworkOptions.sanitization),
         serverAuthPlugin(frameworkOptions.server),
         storyRulesPlugin(frameworkOptions.storyRules, projectDir),
-        postcssBrowserFieldPlugin(),
-        moduleMockSwitchesPlugin({
+        vitePluginPostcssBrowserField(),
+        vitePluginModuleMockSwitches({
           rulesConfigFilePath: resolveRulesConfigFilePath(frameworkOptions.storyRules, projectDir),
           registryModule: '@storybook-astro/framework/server-app'
         })
@@ -142,7 +142,9 @@ export async function buildServerApp(options: {
     ...astro.mergeConfig(userConfig as Record<string, unknown>, overrides as Record<string, unknown>),
     // The user's adapter targets their site; the render app has its own.
     adapter: overrides.adapter,
-    integrations: (userConfig.integrations ?? []).flat().filter(Boolean).map(forStoryBuild),
+    integrations: (await withFrameworkIntegrations(userConfig.integrations ?? [], frameworkOptions, projectDir)).map(
+      forStoryBuild
+    ),
     configFile: false
   } as AstroInlineConfig;
 
@@ -196,6 +198,25 @@ async function loadProjectAstroConfig(projectDir: string): Promise<AstroInlineCo
 }
 
 /**
+ * The astro.config's integrations, plus each one in
+ * `framework.options.integrations` it doesn't have, so a UI framework set up
+ * only for Storybook renders in server builds as it does in dev.
+ */
+export async function withFrameworkIntegrations(
+  configIntegrations: unknown[],
+  frameworkOptions: ServerFrameworkOptions,
+  projectDir: string
+) {
+  const integrations = configIntegrations.flat().filter(Boolean) as AstroIntegration[];
+  const names = new Set(integrations.map((integration) => integration.name));
+  const frameworkIntegrations = await Promise.all(
+    (frameworkOptions.integrations ?? []).map((integration) => integration.loadIntegration(projectDir))
+  );
+
+  return [...integrations, ...frameworkIntegrations.filter((integration) => !names.has(integration.name))];
+}
+
+/**
  * An integration as the render app runs it: its renderers, Vite plugins and
  * config changes apply, but it adds no pages (Starlight's docs, a sitemap's
  * routes) and doesn't post-process the build output (sitemap files, Pagefind),
@@ -206,6 +227,8 @@ async function loadProjectAstroConfig(projectDir: string): Promise<AstroInlineCo
  * renders leave them out: the renderer re-runs a render's scripts on every
  * render, so Alpine's would put a second, unstarted Alpine on `window` each
  * time. The preview sets up Alpine and the other client frameworks itself.
+ * So is its middleware, like the site's own: an auth or locale middleware
+ * could redirect or answer the render API's requests.
  */
 export function forStoryBuild(integration: unknown): AstroIntegration {
   const { name, hooks } = integration as AstroIntegration;
@@ -221,6 +244,7 @@ export function forStoryBuild(integration: unknown): AstroIntegration {
           setup({
             ...params,
             injectRoute: () => {},
+            addMiddleware: () => {},
             injectScript: (stage, content) => {
               if (stage !== 'page' && stage !== 'head-inline') {
                 params.injectScript(stage, content);

@@ -253,7 +253,7 @@ export async function createViteServer(
       // properties of undefined (reading '__H')"), so force one instance each.
       // Storybook's preview build and the island asset build apply the same list.
       dedupe: Array.from(
-        new Set([...(config.resolve?.dedupe ?? []), ...projectFrameworkRuntimePackages(resolveFrom)])
+        new Set([...(config.resolve?.dedupe ?? []), ...projectFrameworkRuntimePackages(config.root ?? resolveFrom)])
       )
     },
     // Astro's own runtime (e.g. `astro/assets/runtime`'s `createSvgComponent`,

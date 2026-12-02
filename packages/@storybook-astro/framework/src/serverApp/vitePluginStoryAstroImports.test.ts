@@ -20,7 +20,7 @@ async function recordImports(graph: Record<string, string[]>) {
   const plugin = vitePluginStoryAstroImports(outFile);
   const context = {
     getModuleIds: () => Object.keys(graph)[Symbol.iterator](),
-    getModuleInfo: (id: string) => ({ importedIds: graph[id] ?? [], dynamicallyImportedIds: [] })
+    getModuleInfo: (id: string) => (id in graph ? { importedIds: graph[id], dynamicallyImportedIds: [] } : null)
   };
 
   await (plugin.generateBundle as unknown as (this: typeof context) => Promise<void>).call(context);
@@ -77,4 +77,14 @@ test("decorators from every preview annotation are recorded together, an addon's
     '/p/node_modules/theme-addon/Theme.astro',
     '/p/src/Layout.astro'
   ]);
+});
+
+test("with Storybook's stories module, only story files are walked from", async () => {
+  const imports = await recordImports({
+    '\0virtual:/@storybook/builder-vite/storybook-stories.js': ['/p/src/Card.stories.js'],
+    '/p/src/Card.stories.js': ['/p/src/helpers.js'],
+    '/p/src/helpers.js': ['/p/src/Card.astro']
+  });
+
+  expect(imports).toEqual({ '/p/src/Card.stories.js': ['/p/src/Card.astro'] });
 });

@@ -203,7 +203,7 @@ describe('createAstroRenderHandler — resolving a decorator root node', () => {
   test('recognizes the story leaf even when the loaded component reports a different moduleId (server-mode snapshot remap)', async () => {
     // The loaded factory's own `.moduleId` (as Astro's compiler embedded it while
     // compiling the snapshot copy) deliberately differs from the request's
-    // `component`/marker moduleId, simulating `resolveSnapshotComponentPath`.
+    // `component`/marker moduleId, as 1.x's snapshot copy of a component did.
     const snapshotStoryFactory = fakeComponent('/snapshot/project/Story.astro');
     const loadModule = vi.fn(async (id: string) => ({
       default: id === 'Wrapper.astro' ? fakeComponent('Wrapper.astro') : snapshotStoryFactory

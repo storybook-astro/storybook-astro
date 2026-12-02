@@ -1,4 +1,5 @@
 import { dirname } from 'node:path';
+import { logger } from 'storybook/internal/node-logger';
 import { fileURLToPath } from 'node:url';
 import type {
   ComponentsManifest,
@@ -62,6 +63,18 @@ export const viteFinal: StorybookConfigVite['viteFinal'] = async (config, storyb
     );
   }
 
+  // 2.0 dropped the separately hosted render server; say so rather than
+  // ignore a setting that used to point the preview at it.
+  if (
+    frameworkOptions.renderMode === 'server' &&
+    ((frameworkOptions.server as { serverUrl?: unknown } | undefined)?.serverUrl !== undefined ||
+      process.env.STORYBOOK_ASTRO_SERVER_URL)
+  ) {
+    logger.warn(
+      '[storybook-astro] server.serverUrl and STORYBOOK_ASTRO_SERVER_URL are no longer used: the render API is part of the Astro-built render app, on the Storybook origin. Set server.adapter for where it runs.'
+    );
+  }
+
   const resolveFrom = frameworkOptions.resolveFrom ?? dirname(configDir);
 
   // Auto-load fonts from the user's astro.config.* when the framework option
@@ -105,7 +118,7 @@ export const viteFinal: StorybookConfigVite['viteFinal'] = async (config, storyb
   config.resolve = {
     ...config.resolve,
     dedupe: Array.from(
-      new Set([...(config.resolve?.dedupe ?? []), ...projectFrameworkRuntimePackages(resolveFrom)])
+      new Set([...(config.resolve?.dedupe ?? []), ...projectFrameworkRuntimePackages(config.root ?? process.cwd())])
     )
   };
 

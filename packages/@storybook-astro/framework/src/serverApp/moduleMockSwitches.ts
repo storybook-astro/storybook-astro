@@ -9,7 +9,7 @@ const activeMocks = new Map<string, ActiveMock>();
 // Renders run one at a time, so this belongs to the current render.
 let mockErrorWhileLoading: unknown;
 
-/** Called by each generated switch module (vite/moduleMockSwitchesPlugin.ts) when it loads. */
+/** Called by each generated switch module (vite/vitePluginModuleMockSwitches.ts) when it loads. */
 export function registerModuleMockSwitch(specifier: string, applyMock: ApplyMock) {
   switchesBySpecifier.set(specifier, [...(switchesBySpecifier.get(specifier) ?? []), applyMock]);
 

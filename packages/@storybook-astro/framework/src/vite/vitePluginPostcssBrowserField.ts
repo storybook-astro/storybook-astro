@@ -10,7 +10,7 @@ const EMPTY_MODULE_ID = '\0storybook-astro:postcss-empty-builtin';
  * so on Cloudflare Workers the bundle kept `require('path')`, which an ES
  * module there can't call. This applies postcss's own mapping everywhere.
  */
-export function postcssBrowserFieldPlugin(): Plugin {
+export function vitePluginPostcssBrowserField(): Plugin {
   return {
     name: 'storybook-astro:postcss-browser-field',
     enforce: 'pre',

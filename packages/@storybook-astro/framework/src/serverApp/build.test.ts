@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { AstroIntegration } from 'astro';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { forStoryBuild, groupStoriesByFile, storyAstroImportsFile } from './build.ts';
+import { forStoryBuild, groupStoriesByFile, storyAstroImportsFile, withFrameworkIntegrations } from './build.ts';
 import { PROJECT_ANNOTATIONS_KEY } from './vitePluginStoryAstroImports.ts';
 
 type SetupParams = Parameters<NonNullable<AstroIntegration['hooks']['astro:config:setup']>>[0];
@@ -19,28 +19,32 @@ async function runSetup(integration: AstroIntegration) {
 }
 
 describe('forStoryBuild', () => {
-  test("an integration's renderers and config changes still apply, but its routes don't", async () => {
+  test("an integration's renderers and config changes still apply, but its routes and middleware don't", async () => {
     const docs: AstroIntegration = {
       name: 'docs',
       hooks: {
-        'astro:config:setup': ({ injectRoute, updateConfig, addRenderer }) => {
+        'astro:config:setup': ({ injectRoute, addMiddleware, updateConfig, addRenderer }) => {
           injectRoute({ pattern: '/docs', entrypoint: './docs.astro' });
+          addMiddleware({ entrypoint: './auth.ts', order: 'pre' });
           updateConfig({ vite: { define: { DOCS: 'true' } } });
           addRenderer?.({ name: 'docs-renderer', serverEntrypoint: 'docs/server.js' });
         }
       }
     };
     const addRenderer = vi.fn();
+    const addMiddleware = vi.fn();
     const injectRoute = vi.fn();
     const updateConfig = vi.fn();
 
     await forStoryBuild(docs).hooks['astro:config:setup']?.({
       injectRoute,
+      addMiddleware,
       updateConfig,
       addRenderer
     } as unknown as SetupParams);
 
     expect(injectRoute).not.toHaveBeenCalled();
+    expect(addMiddleware).not.toHaveBeenCalled();
     expect(updateConfig).toHaveBeenCalledWith({ vite: { define: { DOCS: 'true' } } });
     expect(addRenderer).toHaveBeenCalledWith({ name: 'docs-renderer', serverEntrypoint: 'docs/server.js' });
   });
@@ -87,6 +91,24 @@ describe('forStoryBuild', () => {
     expect(integrations).toHaveLength(1);
     expect(Object.keys(integrations[0].hooks)).toEqual(['astro:config:setup']);
     expect((await runSetup(integrations[0])).injectRoute).not.toHaveBeenCalled();
+  });
+});
+
+describe('withFrameworkIntegrations', () => {
+  test("a UI framework set up only in framework.options.integrations is added; one astro.config has stays astro.config's", async () => {
+    const configReact: AstroIntegration = { name: '@astrojs/react', hooks: {} };
+    const frameworkOption = (name: string) => ({
+      loadIntegration: async () => ({ name, hooks: { 'astro:config:done': vi.fn() } }) as AstroIntegration
+    });
+
+    const integrations = await withFrameworkIntegrations(
+      [configReact, [undefined]],
+      { renderMode: 'server', server: {}, integrations: [frameworkOption('@astrojs/react'), frameworkOption('@astrojs/vue')] } as never,
+      '/project'
+    );
+
+    expect(integrations.map((integration) => integration.name)).toEqual(['@astrojs/react', '@astrojs/vue']);
+    expect(integrations[0]).toBe(configReact);
   });
 });
 

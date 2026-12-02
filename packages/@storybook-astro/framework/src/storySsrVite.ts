@@ -115,7 +115,7 @@ export async function createStorySsrViteServer(options: {
         resolve: {
           // As in dev and the preview build: stories in another workspace
           // package can reach a second copy of a UI framework.
-          dedupe: projectFrameworkRuntimePackages(options.resolveFrom)
+          dedupe: projectFrameworkRuntimePackages(astroConfig.root ?? options.resolveFrom)
         },
         ssr: {
           // Keep Astro runtime classes in the Vite SSR graph so containers and

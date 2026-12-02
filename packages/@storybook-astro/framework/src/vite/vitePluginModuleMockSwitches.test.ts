@@ -2,7 +2,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { collectModuleMocks, createSwitchModuleSource, moduleMockSwitchesPlugin, packageName } from './moduleMockSwitchesPlugin.ts';
+import { collectModuleMocks, createSwitchModuleSource, vitePluginModuleMockSwitches, packageName } from './vitePluginModuleMockSwitches.ts';
 
 describe('createSwitchModuleSource', () => {
   let dir: string;
@@ -96,14 +96,14 @@ test('packageName finds the package a mocked bare specifier comes from', () => {
   expect(packageName('fs')).toBeUndefined();
 });
 
-describe('moduleMockSwitchesPlugin', () => {
+describe('vitePluginModuleMockSwitches', () => {
   test("a mocked module imported by an island stays the real one in the browser build", async () => {
     const dir = await mkdtemp(join(tmpdir(), 'storybook-astro-switch-'));
     const rulesFile = join(dir, 'story-rules.ts');
 
     await writeFile(rulesFile, "mock('./api.ts', () => ({}));");
 
-    const plugin = moduleMockSwitchesPlugin({ rulesConfigFilePath: rulesFile, registryModule: 'registry' });
+    const plugin = vitePluginModuleMockSwitches({ rulesConfigFilePath: rulesFile, registryModule: 'registry' });
     const resolveId = plugin.resolveId as unknown as (this: unknown, id: string, importer: string) => Promise<unknown>;
     const resolve = vi.fn(async () => ({ id: join(dir, 'api.ts'), external: false }));
 
@@ -181,6 +181,20 @@ test("mock() calls in a project module the rules file imports are found, and com
     './api.ts': [],
     './github.ts': ['./github.mock.ts']
   });
+
+  await rm(dir, { recursive: true, force: true });
+});
+
+test('a template literal with a placeholder fails the build like any other non-literal module', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'storybook-astro-rules-'));
+  const rulesFile = join(dir, 'story-rules.ts');
+
+  await writeFile(
+    rulesFile,
+    "export default { rules: [{ match: '*', use: ({ mock, story }) => mock(`./api/${story.name}.ts`, () => ({})) }] };"
+  );
+
+  expect(() => collectModuleMocks(rulesFile)).toThrow('as a string literal');
 
   await rm(dir, { recursive: true, force: true });
 });
