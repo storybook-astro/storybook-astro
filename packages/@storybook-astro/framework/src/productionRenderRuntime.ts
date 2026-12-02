@@ -7,20 +7,13 @@ import {
   serializeAstroComponentMarkers,
   type SlotValue
 } from '@storybook-astro/renderer/types';
-import { createAstroRenderHandler, type HandlerProps } from './astroRenderHandler.ts';
+import type { HandlerProps } from './astroRenderHandler.ts';
 import { splitStoryArgs } from '@storybook-astro/renderer/slotArgs';
 import { ssrLoadModuleWithFsFallback } from './lib/ssr-load-module-with-fs-fallback.ts';
-import { loadComponentStyles } from './lib/componentStyles.ts';
 import { composeStory } from './portable-stories.ts';
 import type { Integration } from './integrations/index.ts';
-import type { SanitizationOptions } from './lib/sanitization.ts';
 import type { FrameworkOptions } from './types.ts';
-import {
-  createClientModuleResolver,
-  createProductionAstroContainer,
-  createStorySsrViteServer,
-  loadRulesConfigModule
-} from './storySsrVite.ts';
+import { createStorySsrViteServer } from './storySsrVite.ts';
 
 type LoadedStoryModule = Record<string, unknown>;
 
@@ -32,7 +25,6 @@ export type SkippedDecorator = {
 
 export type ProductionRenderRuntime = {
   loadModule: (moduleId: string) => Promise<LoadedStoryModule>;
-  renderAstroStory: (data: HandlerProps) => Promise<string>;
   /**
    * Composes an Astro story's decorators (Decorator Support, Step 4 — Gap A)
    * into the `SlotValue` tree `astroRenderHandler.ts` resolves as
@@ -61,42 +53,25 @@ export type ProductionStoryEntry = {
 
 type ProductionRenderRuntimeOptions = {
   integrations: Integration[];
-  sanitization?: SanitizationOptions;
-  storyRulesConfigFilePath?: string;
-  staticModuleMap: Record<string, string>;
-  trackedSpecifiers: Set<string>;
   resolveFrom: string;
   fonts?: FrameworkOptions['fonts'];
-  /** Fail a render whose component styles fail to load. Set by the static build's prerender. */
-  failOnStyleError?: boolean;
 };
 
-/** Creates the SSR runtime the static build's prerender renders stories with. */
+/**
+ * Creates the SSR runtime the static build composes stories with: it loads
+ * story files and the preview under Node and runs their decorators, so each
+ * story becomes the render request the browser would send.
+ */
 export async function createProductionRenderRuntime(
   options: ProductionRenderRuntimeOptions
 ): Promise<ProductionRenderRuntime> {
   const viteServer = await createStorySsrViteServer({
     integrations: options.integrations,
-    trackedSpecifiers: options.trackedSpecifiers,
     resolveFrom: options.resolveFrom,
     fonts: options.fonts
   });
 
   try {
-    const rulesConfigModule = await loadRulesConfigModule(
-      viteServer,
-      options.storyRulesConfigFilePath
-    );
-    const resolveClientModule = createClientModuleResolver(
-      options.integrations,
-      options.staticModuleMap
-    );
-    const astroContainer = await createProductionAstroContainer({
-      integrations: options.integrations,
-      resolveClientModule,
-      viteServer,
-      resolveFrom: options.resolveFrom
-    });
     const previewProjectAnnotations = await loadPreviewProjectAnnotations(
       viteServer,
       options.resolveFrom
@@ -105,26 +80,6 @@ export async function createProductionRenderRuntime(
     const loadModule = async (moduleId: string) => {
       return (await viteServer.ssrLoadModule(moduleId)) as LoadedStoryModule;
     };
-    const renderAstroStory = createAstroRenderHandler({
-      container: astroContainer,
-      sanitization: options.sanitization,
-      rulesConfigFilePath: options.storyRulesConfigFilePath,
-      resolveRulesConfigModule: () => rulesConfigModule,
-      loadModule: async (moduleId: string) => {
-        const loadedModule = await loadModule(moduleId);
-
-        return {
-          default: loadedModule.default
-        };
-      },
-      invalidateModuleGraph: () => {
-        viteServer.moduleGraph.invalidateAll();
-      },
-      loadComponentStyles: (componentIds) =>
-        loadComponentStyles(viteServer, componentIds),
-      failOnStyleError: options.failOnStyleError
-    });
-
     const composeDecoratedTree = async ({
       storyModule,
       exportName
@@ -197,7 +152,6 @@ export async function createProductionRenderRuntime(
 
     return {
       loadModule,
-      renderAstroStory,
       composeDecoratedTree,
       close: () => viteServer.close()
     };
@@ -272,14 +226,19 @@ async function loadPreviewProjectAnnotations(
   }
 }
 
-/** Loads one Astro story module, merges its args, and renders the Astro component to HTML. */
-export async function renderProductionStoryToHtml(options: {
+/**
+ * Composes one Astro story under Node into the render request the browser
+ * would send: component, args, slots and decorator tree. `undefined` when the
+ * story can't be prerendered.
+ */
+export async function composeProductionStoryRequest(options: {
   story: ProductionStoryEntry;
-  runtime: ProductionRenderRuntime;
-  resolveFrom: string;
-}) {
-  const storyModulePath = resolveProjectImportPath(options.story.importPath, options.resolveFrom);
-  const componentPath = resolveProjectImportPath(options.story.componentPath, options.resolveFrom);
+  runtime: Pick<ProductionRenderRuntime, 'loadModule' | 'composeDecoratedTree'>;
+  /** What the index's paths are relative to: where `storybook build` runs. */
+  workingDir: string;
+}): Promise<HandlerProps | undefined> {
+  const storyModulePath = resolveProjectImportPath(options.story.importPath, options.workingDir);
+  const componentPath = resolveProjectImportPath(options.story.componentPath, options.workingDir);
   const storyModule = await options.runtime.loadModule(storyModulePath);
   const { metaComponent, metaArgs, storyComponent, storyLevelArgs } = resolveStoryAnnotations(
     storyModule,
@@ -320,8 +279,12 @@ export async function renderProductionStoryToHtml(options: {
     return undefined;
   }
 
-  return options.runtime.renderAstroStory({
-    component: componentPath,
+  // The component the story file loaded: the index can record it as an alias
+  // or package import (`@/components/Card.astro`), which isn't a path.
+  const { moduleId } = metaComponent as { moduleId?: unknown };
+
+  return {
+    component: typeof moduleId === 'string' ? moduleId : componentPath,
     args: componentArgs,
     slots: storySlots,
     ...(node !== undefined ? { node } : {}),
@@ -330,7 +293,7 @@ export async function renderProductionStoryToHtml(options: {
       title: options.story.title,
       name: options.story.name
     }
-  });
+  };
 }
 
 /**
@@ -370,9 +333,9 @@ function resolveStoryAnnotations(storyModule: LoadedStoryModule, exportName: str
   };
 }
 
-function resolveProjectImportPath(importPath: string, resolveFrom: string) {
+function resolveProjectImportPath(importPath: string, workingDir: string) {
   if (importPath.startsWith('./') || importPath.startsWith('../')) {
-    return resolve(resolveFrom, importPath);
+    return resolve(workingDir, importPath);
   }
 
   return importPath;

@@ -9,22 +9,22 @@ import type {
   StoryDocsPayload,
   StoryDocsProviderInput
 } from 'storybook/internal/types';
-import type { StorybookConfigVite, FrameworkOptions, ServerFrameworkOptions } from './types.ts';
+import type { StorybookConfigVite, FrameworkOptions, ServerFrameworkOptions, StaticFrameworkOptions } from './types.ts';
 import { vitePluginStorybookAstroMiddleware } from './viteStorybookAstroMiddlewarePlugin.ts';
 import { viteStorybookRendererFallbackPlugin } from './viteStorybookRendererFallbackPlugin.ts';
 import { viteStorybookAstroRendererPlugin } from './viteStorybookAstroRendererPlugin.ts';
 import { vitePluginAstroComponentMarker } from './vitePluginAstroComponentMarker.ts';
 import { vitePluginAstroSvgComponentMarker } from './vitePluginAstroSvgComponentMarker.ts';
-import { vitePluginAstroBuildPrerender } from './vitePluginAstroBuildPrerender.ts';
 import { vitePluginAstroFonts } from './vitePluginAstroFonts.ts';
 import { storyAstroImportsFile } from './serverApp/build.ts';
+import { buildStaticApp } from './serverApp/staticApp.ts';
 import { vitePluginServerAppBuild } from './serverApp/vitePluginServerAppBuild.ts';
 import { vitePluginStoryAstroImports } from './serverApp/vitePluginStoryAstroImports.ts';
 import { vitePluginAstroIntegrationOptsFallback } from './vitePluginAstroIntegrationOptsFallback.ts';
 import { vitePluginAstroVueFallback } from './vitePluginAstroVueFallback.ts';
 import { vitePluginAstroToolbarFallback } from './vitePluginAstroToolbarFallback.ts';
 import { resolveSanitizationOptions } from './lib/sanitization.ts';
-import { projectFrameworkRuntimePackages } from './lib/hydratedComponentBuild.ts';
+import { projectFrameworkRuntimePackages } from './lib/frameworkRuntimePackages.ts';
 import { mergeWithAstroConfig } from './vitePluginAstro.ts';
 import { vitePluginAstroOptimizeDeps } from './vitePluginAstroOptimizeDeps.ts';
 import { vitePluginSkipNativeReactRefresh } from './vitePluginSkipNativeReactRefresh.ts';
@@ -113,8 +113,8 @@ export const viteFinal: StorybookConfigVite['viteFinal'] = async (config, storyb
   // Story files and renderer glue can resolve physically different copies of
   // a framework package (workspace hoisting limits, nested installs). Two
   // copies of e.g. preact in the preview bundle break hooks at hydration, so
-  // force single instances in Storybook's own build too — the island asset
-  // build applies the same list (see lib/hydratedComponentBuild.ts).
+  // force single instances in Storybook's own build too — the Astro apps
+  // storybook build builds apply the same list (serverApp/build.ts).
   config.resolve = {
     ...config.resolve,
     dedupe: Array.from(
@@ -149,19 +149,35 @@ export const viteFinal: StorybookConfigVite['viteFinal'] = async (config, storyb
   } else {
     config.plugins.push(vitePluginAstroFonts({ fonts: options.fonts, root: options.resolveFrom }));
 
+    // Both modes build an Astro app at the end of this build: static mode
+    // prerenders each story with it, server mode serves it.
+    const appBuildOptions = {
+      // Where dev builds load Astro and astro.config from.
+      projectDir: resolveFrom,
+      configDir,
+      staticDir: (storybookOptions as Options & { outputDir: string }).outputDir
+    };
+
     if (renderMode === 'static') {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      config.plugins.push(vitePluginAstroBuildPrerender(options) as any);
+      config.plugins.push(
+        vitePluginServerAppBuild(
+          {
+            ...appBuildOptions,
+            // The app build takes astro.config's fonts unless the project set
+            // its own; the stories are composed with the fonts the preview loads.
+            frameworkOptions: { ...options, fonts: frameworkOptions.fonts } as StaticFrameworkOptions,
+            fonts: options.fonts
+          },
+          buildStaticApp
+        )
+      );
     } else {
-      // Server mode renders in an Astro app built at the end of this build;
-      // the preview build records which components each story file uses.
+      // The render app has a page per story file, so the preview build
+      // records which components each story file uses.
       config.plugins.push(
         vitePluginStoryAstroImports(storyAstroImportsFile(resolveFrom)),
         vitePluginServerAppBuild({
-          // Where dev and static builds load Astro and astro.config from.
-          projectDir: resolveFrom,
-          configDir,
-          staticDir: (storybookOptions as Options & { outputDir: string }).outputDir,
+          ...appBuildOptions,
           frameworkOptions: frameworkOptions as ServerFrameworkOptions
         })
       );

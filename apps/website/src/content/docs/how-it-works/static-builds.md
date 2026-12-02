@@ -3,25 +3,17 @@ title: Static Builds
 description: How Storybook Astro pre-renders Astro components at build time.
 ---
 
-Since Astro components require server-side rendering via the Container API, static builds (`storybook build`) use a **build-time pre-rendering** approach.
+Astro components render on a server, so static builds (`storybook build`, `renderMode: 'static'`) render every Astro story once, at build time, with a real `astro build`.
 
 ## How it works
 
-1. **SSR Server** — During the Vite build, `vitePluginAstroBuildPrerender` creates an internal Vite SSR server with AstroContainer.
+1. **Composing** — After the preview build, the framework loads each story file and `.storybook/preview.*` under Node and composes every Astro story with its args, slots and decorators, into the same render request the browser would send in dev.
 
-2. **Story Discovery** — For each story file that imports an `.astro` component, the plugin loads the full story module via `ssrLoadModule` to get fully evaluated args (including imported assets like images).
+2. **The Astro build** — It generates a small Astro app with one page for each set of components stories render (the story's component and the components in its args, slots and decorators), so a story ships only the styles and scripts of what it renders. Each page uses `getStaticPaths` to write one HTML file per story. `astro build` builds it with your project's `astro.config` and `output: 'static'`, so Astro compiles, scopes and bundles each story's styles, `<script>`s, islands, images and fonts as it would for a page of your site. Your site's `src/pages` aren't built. Each story renders inside its [story rules](/reference/configuration/#storyrules), with their module mocks, one story at a time; the module mock limits of server builds apply.
 
-3. **Pre-rendering** — Each story variant is rendered using AstroContainer with its merged args (meta-level + story-level).
+3. **The story HTML** — Each story's HTML goes into `astro-prerendered-stories.json`. Its stylesheets become `<style>` elements the renderer moves into the iframe `<head>` (and removes with the story), `<Font>`'s CSS is left out for the families the head already defines, and its `/_astro/` URLs are made relative, so a Storybook served under a subpath loads them. A script or stylesheet an island's bundle loads on its own at runtime still uses an absolute `/_astro/` URL, so under a subpath it doesn't load yet. Astro's `_astro/` files are copied into `storybook-static`.
 
-4. **HTML Injection** — The pre-rendered HTML is injected as a `parameters.__astroPrerendered` property on each story export.
-
-5. **Asset Emission** — Any `/@fs` dev-server asset URLs (e.g. images) in the rendered HTML are emitted as Rollup assets with content-hashed filenames, and the URLs are rewritten to their final paths.
-
-6. **Styles** — Each pre-rendered story carries the same `<style>` elements a dev render ships: the scoped CSS of every component it renders and the stylesheets they import. Asset URLs in that CSS (`url()`) point at the emitted assets. Each story has its own copy, so CSS from a component many stories share is repeated in the pre-rendered output ([#227](https://github.com/storybook-astro/storybook-astro/issues/227)); in the browser, stories that ship the same CSS still share one copy in the `<head>`.
-
-7. **Component Scripts** — Every `<script>` Astro processes (anything not `is:inline`) in a story's component, and in the components it renders, is bundled into `_astro/` alongside hydrated islands, and the pre-rendered HTML loads it from there.
-
-8. **Client Runtime** — At runtime, the renderer detects the pre-rendered HTML parameter and uses it directly, bypassing the HMR-based render path.
+4. **Client Runtime** — At runtime, the static renderer looks the story up in `astro-prerendered-stories.json` and injects its HTML instead of calling a server.
 
 ## Limitations
 
@@ -30,6 +22,8 @@ Astro component stories are rendered with their default args at build time. Chan
 :::
 
 - **No interactive Controls** — Since Astro components are pre-rendered at build time, the Controls panel cannot re-render them with different args. This only affects Astro components — framework component stories (React, Vue, etc.) remain fully interactive. In static builds, the package automatically disables all control inputs for Astro stories and shows an **ℹ️ Astro** info row in the Controls table so viewers understand why. No configuration is needed.
+- **Server islands render in place** — A static Storybook has no server to fetch a `server:defer` component from, so it renders at build time, in place of its fallback.
+- **`/_astro/` in story text** — A static build makes the story's `/_astro/` URLs relative (`./_astro/`), so a Storybook served under a subpath finds them. Text in a story that reads `/_astro/`, such as a code sample, changes the same way.
 - **No story-level component override** — Stories that override the meta-level `component` are not pre-rendered.
 - **Dev mode unaffected** — In `storybook dev`, all components render on-demand and Controls work as expected.
 

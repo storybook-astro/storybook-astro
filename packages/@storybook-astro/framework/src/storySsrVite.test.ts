@@ -33,7 +33,6 @@ describe('createStorySsrViteServer', () => {
 
       const viteServer = await createStorySsrViteServer({
         integrations: [],
-        trackedSpecifiers: new Set(),
         resolveFrom: fixtureDir
       });
 
@@ -74,7 +73,6 @@ describe('createStorySsrViteServer', () => {
 
       const viteServer = await createStorySsrViteServer({
         integrations: [],
-        trackedSpecifiers: new Set(),
         resolveFrom: fixtureDir
       });
 
@@ -131,7 +129,6 @@ describe('createStorySsrViteServer', () => {
 
       const viteServer = await createStorySsrViteServer({
         integrations: [],
-        trackedSpecifiers: new Set(),
         resolveFrom: fixtureDir
       });
 
@@ -177,7 +174,6 @@ describe('createStorySsrViteServer', () => {
 
       const viteServer = await createStorySsrViteServer({
         integrations: [],
-        trackedSpecifiers: new Set(),
         resolveFrom: fixtureDir
       });
 
@@ -217,7 +213,6 @@ describe('createStorySsrViteServer', () => {
       await expect(
         createStorySsrViteServer({
           integrations: [],
-          trackedSpecifiers: new Set(),
           resolveFrom: fixtureDir
         })
       ).rejects.toThrow('ENOENT: content.config.ts');
@@ -240,7 +235,6 @@ describe('createStorySsrViteServer', () => {
 
       const viteServer = await createStorySsrViteServer({
         integrations: [],
-        trackedSpecifiers: new Set(),
         resolveFrom: fixtureDir
       });
 
@@ -283,7 +277,6 @@ describe('createStorySsrViteServer', () => {
 
       const viteServer = await createStorySsrViteServer({
         integrations: [],
-        trackedSpecifiers: new Set(),
         resolveFrom: fixtureDir
       });
 
@@ -314,7 +307,6 @@ describe('createStorySsrViteServer', () => {
 
       const viteServer = await createStorySsrViteServer({
         integrations: [],
-        trackedSpecifiers: new Set(),
         resolveFrom: fixtureDir
       });
 

@@ -336,11 +336,11 @@ storybook-astro/
 │       │   │   ├── integrations/                         # Framework integrations
 │       │   │   ├── middleware.ts                         # SSR handler + createAstro compat
 │       │   │   ├── preset.ts                             # Storybook config
+│       │   │   ├── serverApp/                            # Astro apps storybook build builds (server and static)
 │       │   │   ├── portable-stories.ts                   # composeStories for testing
 │       │   │   ├── testing.ts                             # Testing runtime APIs (composeStories, renderStory)
 │       │   │   ├── vitest/                                # Vitest config helpers (defineConfig)
 │       │   │   ├── vitePluginAstroComponentMarker.ts     # Astro component detection (5–7)
-│       │   │   ├── vitePluginAstroBuildPrerender.ts      # Build-time pre-rendering
 │       │   │   ├── vitePluginAstroFonts.ts               # Astro Font Provider resolution
 │       │   │   ├── viteStorybookAstroMiddlewarePlugin.ts # Render request handling (dev)
 │       │   │   └── viteStorybookRendererFallbackPlugin.ts

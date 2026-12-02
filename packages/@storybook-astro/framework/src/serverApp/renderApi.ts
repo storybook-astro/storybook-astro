@@ -6,13 +6,8 @@ import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import type { HandlerProps } from '../astroRenderHandler.ts';
 import { assertValidSlotValue } from '../lib/reconstruct-component-args.ts';
-import { runWithStoryRules } from '../storyRulesRuntime.ts';
-import { applyModuleMockSwitches } from './moduleMockSwitches.ts';
 import { RENDER_REQUEST_LOCAL, type RenderPages } from './renderRequest.ts';
-import storyRulesConfigModule, {
-  storybookAstroStoryRulesConfigFilePath
-} from 'virtual:storybook-astro/story-rules';
-import { switchedSpecifiers } from 'virtual:storybook-astro/mock-switches';
+import { withStoryRules } from './storyRules.ts';
 import {
   storybookAstroServerAuthHeader,
   storybookAstroServerAuthToken
@@ -94,24 +89,16 @@ export function createRenderApi(renderPages: RenderPages) {
     }
 
     const renderStory = () =>
-      runWithStoryRules(
-        {
-          story: input.story,
-          rulesConfigFilePath: storybookAstroStoryRulesConfigFilePath,
-          resolveRulesConfigModule: () => storyRulesConfigModule,
-          applyModuleMocks: (moduleMocks) => applyModuleMockSwitches(moduleMocks, switchedSpecifiers)
-        },
-        async () => {
-          // The page reads the request from `locals`, which a rewrite keeps;
-          // requested directly, without it, the page answers 404.
-          (context.env.locals as Record<string, unknown>)[RENDER_REQUEST_LOCAL] = input;
+      withStoryRules(input.story, async () => {
+        // The page reads the request from `locals`, which a rewrite keeps;
+        // requested directly, without it, the page answers 404.
+        (context.env.locals as Record<string, unknown>)[RENDER_REQUEST_LOCAL] = input;
 
-          // A fresh request: Astro can't rewrite one whose body was already read.
-          const response = await context.env.rewrite(new Request(new URL(page, context.req.url)));
+        // A fresh request: Astro can't rewrite one whose body was already read.
+        const response = await context.env.rewrite(new Request(new URL(page, context.req.url)));
 
-          return { status: response.status, html: await response.text() };
-        }
-      );
+        return { status: response.status, html: await response.text() };
+      });
     const result = renderQueue.then(renderStory, renderStory);
 
     renderQueue = result.then(

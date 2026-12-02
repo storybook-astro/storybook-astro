@@ -56,7 +56,7 @@ export type ServerFrameworkOptions = BaseFrameworkOptions & {
   };
 };
 
-type StaticFrameworkOptions = BaseFrameworkOptions & {
+export type StaticFrameworkOptions = BaseFrameworkOptions & {
   renderMode?: 'static';
   storyRules?: StoryRulesOptions;
   server?: never;

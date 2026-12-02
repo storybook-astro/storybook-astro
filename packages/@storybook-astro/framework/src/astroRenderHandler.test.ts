@@ -79,7 +79,6 @@ function createHandler(options: {
   sanitization?: SanitizationOptions;
   renderToString?: FakeRenderToString;
   loadComponentStyles?: (componentIds: string[]) => Promise<ComponentStyles>;
-  failOnStyleError?: boolean;
 }) {
   const renderToString = vi.fn(options.renderToString ?? defaultRenderToString);
   const loadModule = vi.fn(async (id: string) => ({ default: options.components[id] }));
@@ -88,8 +87,7 @@ function createHandler(options: {
     container: { renderToString } as unknown as Parameters<typeof createAstroRenderHandler>[0]['container'],
     sanitization: options.sanitization,
     loadModule,
-    loadComponentStyles: options.loadComponentStyles,
-    failOnStyleError: options.failOnStyleError
+    loadComponentStyles: options.loadComponentStyles
   });
 
   return { handler, renderToString };
@@ -480,26 +478,6 @@ describe('createAstroRenderHandler — component styles', () => {
     } finally {
       warn.mockRestore();
     }
-  });
-
-  test('fails the render in a static build, naming each module whose styles failed', async () => {
-    const { handler } = createHandler({
-      components: { 'Button.astro': fakeComponent('Button.astro') },
-      loadComponentStyles: async () => ({
-        stylesheets: ['.button { color: red; }'],
-        failures: [
-          { moduleId: 'Button.astro?astro&type=style&index=1&lang.scss', error: new Error('Sass syntax error') },
-          { moduleId: 'Icon.astro', error: new Error('not in the SSR module graph') }
-        ]
-      }),
-      failOnStyleError: true
-    });
-
-    await expect(handler({ component: 'Button.astro' })).rejects.toThrow(
-      '[storybook-astro] Could not load component styles:\n' +
-        '- Button.astro?astro&type=style&index=1&lang.scss: Sass syntax error\n' +
-        '- Icon.astro: not in the SSR module graph'
-    );
   });
 
   test('a "</style" inside the CSS does not end the style tag early', async () => {

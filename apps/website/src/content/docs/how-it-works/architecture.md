@@ -21,7 +21,7 @@ The core framework implementation that integrates Astro with Storybook's build s
 - `src/middleware.ts` — Astro Container setup and SSR handler, includes `patchCreateAstroCompat` for compiler bridging
 - `src/integrations/` — Integration adapters for each supported framework
 - `src/viteStorybookAstroMiddlewarePlugin.ts` — Vite plugin for handling render requests (dev)
-- `src/vitePluginAstroBuildPrerender.ts` — Pre-renders Astro stories at build time
+- `src/serverApp/` — The Astro apps `storybook build` generates and builds with `astro build`: server mode's render app (`build.ts`) and static mode's prerender (`staticApp.ts`)
 - `src/vitePluginAstroComponentMarker.ts` — Patches Astro's client-side `.astro` stubs (Astro 6+ and Astro 7's Rust compiler)
 - `src/vitePluginAstroFonts.ts` — Resolves Astro's Font Provider API in Storybook's SSR context
 - `src/portable-stories.ts` — `composeStories`/`composeStory` for testing

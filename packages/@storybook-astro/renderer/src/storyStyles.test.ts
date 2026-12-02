@@ -103,6 +103,15 @@ describe('moveStoryStylesToHead', () => {
     expect(headStyles()[0].getAttribute('media')).toBe('print');
   });
 
+  test('the same CSS for another media stays its own element, in one render and across canvases', () => {
+    const print = `<style data-storybook-astro-styles media="print">.card {}</style>`;
+
+    renderInto(createCanvas(), `${styleFor('.card {}')}${print}<div></div>`);
+    renderInto(createCanvas(), `${print}<div></div>`);
+
+    expect(headStyles().map((style) => style.getAttribute('media'))).toEqual([null, 'print']);
+  });
+
   test('keeps the same elements when a Controls change rerenders with the same CSS', () => {
     const cardCanvas = createCanvas();
     const badgeCanvas = createCanvas();

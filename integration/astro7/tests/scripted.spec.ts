@@ -10,11 +10,12 @@ test.describe('Scripted', () => {
     await expect(page.getByTestId('scripted')).toHaveText('The component script ran.');
   });
 
-  test('the prerendered HTML loads the script from a built chunk', async ({ request }) => {
+  test('the prerendered HTML has the built script, not its dev-server URL', async ({ request }) => {
     const stories = await (await request.get('/astro-prerendered-stories.json')).json();
     const html = stories['astro-scripted--default'];
 
-    expect(html).toMatch(/<script type="module" src="\.\/_astro\/[^"]+\.js"><\/script>/);
+    // Astro inlines a small script, as on a site, or loads it from a built chunk.
+    expect(html).toMatch(/<script type="module"(?: src="\.\/_astro\/[^"]+\.js")?>/);
     expect(html).not.toContain('?astro&type=script');
   });
 });
