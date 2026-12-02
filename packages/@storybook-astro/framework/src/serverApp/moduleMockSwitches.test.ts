@@ -58,3 +58,21 @@ test("a mock that can't be applied undoes the story's other mocks", () => {
   expect(() => applyModuleMockSwitches(mocks)).toThrow('replacement not in this build');
   expect(githubClient.fetchStars()).toBe(66);
 });
+
+test("a mock that can't be applied while its module loads fails that render only", () => {
+  const mocks: StoryModuleMocks = new Map([['./lateBroken.ts', createInlineStoryModuleMock({})]]);
+  const restore = applyModuleMockSwitches(mocks);
+
+  // The render page loads mid-render; its module must still load.
+  expect(() =>
+    registerModuleMockSwitch('./lateBroken.ts', (mock) => {
+      if (mock) {
+        throw new Error("can't mock it");
+      }
+    })
+  ).not.toThrow();
+  expect(restore).toThrow("can't mock it");
+
+  // The next render without the mock is fine.
+  expect(applyModuleMockSwitches(new Map())).not.toThrow();
+});

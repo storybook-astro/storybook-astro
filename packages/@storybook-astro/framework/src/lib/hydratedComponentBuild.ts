@@ -11,7 +11,7 @@ import { collectComponentScripts, vitePluginComponentScripts } from './component
 import type { StaticCssMap, StaticModuleMap } from './staticHtmlRewriting.ts';
 
 /** Framework runtime packages that must resolve to a single physical copy in browser bundles. */
-export const FRAMEWORK_RUNTIME_PACKAGES = [
+const FRAMEWORK_RUNTIME_PACKAGES = [
   'preact',
   'react',
   'react-dom',
@@ -123,7 +123,7 @@ export async function buildHydratedComponentAssets(
       // hoistingLimits vs the hoisted one packages/components sees). Two
       // copies in one browser bundle break hooks ("Cannot read properties of
       // undefined (reading '__H')") — force a single instance per framework.
-      dedupe: FRAMEWORK_RUNTIME_PACKAGES
+      dedupe: projectFrameworkRuntimePackages(options.resolveFrom)
     },
     build: {
       write: false,

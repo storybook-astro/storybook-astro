@@ -6,6 +6,8 @@ type ApplyMock = (mock: ActiveMock | undefined) => void;
 
 const switchesBySpecifier = new Map<string, ApplyMock[]>();
 const activeMocks = new Map<string, ActiveMock>();
+// Renders run one at a time, so this belongs to the current render.
+let mockErrorWhileLoading: unknown;
 
 /** Called by each generated switch module (vite/moduleMockSwitchesPlugin.ts) when it loads. */
 export function registerModuleMockSwitch(specifier: string, applyMock: ApplyMock) {
@@ -16,7 +18,14 @@ export function registerModuleMockSwitch(specifier: string, applyMock: ApplyMock
   const activeMock = activeMocks.get(specifier);
 
   if (activeMock) {
-    applyMock(activeMock);
+    // Thrown here, the error would fail the module, and Node would keep that
+    // failure for every later render of the page. The module loads real
+    // instead, and the render fails when its mocks are undone.
+    try {
+      applyMock(activeMock);
+    } catch (error) {
+      mockErrorWhileLoading ??= error;
+    }
   }
 }
 
@@ -26,6 +35,8 @@ export function registerModuleMockSwitch(specifier: string, applyMock: ApplyMock
  * before the error reaches the render, so later stories get the real modules.
  */
 export function applyModuleMockSwitches(moduleMocks: StoryModuleMocks): () => void {
+  mockErrorWhileLoading = undefined;
+
   const restore = () => {
     for (const specifier of moduleMocks.keys()) {
       activeMocks.delete(specifier);
@@ -33,6 +44,14 @@ export function applyModuleMockSwitches(moduleMocks: StoryModuleMocks): () => vo
       for (const applyMock of switchesBySpecifier.get(specifier) ?? []) {
         applyMock(undefined);
       }
+    }
+
+    const error = mockErrorWhileLoading;
+
+    mockErrorWhileLoading = undefined;
+
+    if (error) {
+      throw error;
     }
   };
 
@@ -47,7 +66,12 @@ export function applyModuleMockSwitches(moduleMocks: StoryModuleMocks): () => vo
       }
     }
   } catch (error) {
-    restore();
+    try {
+      restore();
+    } catch {
+      // The error being thrown already fails the render.
+    }
+
     throw error;
   }
 

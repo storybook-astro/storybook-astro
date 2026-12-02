@@ -35,7 +35,7 @@ import {
   loadUserAstroIntegrations,
   loadUserAstroVitePlugins
 } from './loadUserAstroConfig.ts';
-import { FRAMEWORK_RUNTIME_PACKAGES } from './lib/hydratedComponentBuild.ts';
+import { projectFrameworkRuntimePackages } from './lib/hydratedComponentBuild.ts';
 
 export async function vitePluginStorybookAstroMiddleware(options: FrameworkOptions) {
   // Each dev server Storybook or Vitest starts gets its own internal Astro SSR
@@ -253,7 +253,7 @@ export async function createViteServer(
       // properties of undefined (reading '__H')"), so force one instance each.
       // Storybook's preview build and the island asset build apply the same list.
       dedupe: Array.from(
-        new Set([...(config.resolve?.dedupe ?? []), ...FRAMEWORK_RUNTIME_PACKAGES])
+        new Set([...(config.resolve?.dedupe ?? []), ...projectFrameworkRuntimePackages(resolveFrom)])
       )
     },
     // Astro's own runtime (e.g. `astro/assets/runtime`'s `createSvgComponent`,

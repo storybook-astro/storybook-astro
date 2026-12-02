@@ -285,7 +285,7 @@ export default defineStoryRules({
 In server builds, `mock()` replaces imports in the built render app, which has some limits:
 
 - Pass the module to `mock()` as a string literal, written as the components import it, and call the helper `mock` (not `{ mock: stub }`), since the build reads the mocked modules from the rules file.
-- A mocked npm package is bundled into the render app rather than loaded from `node_modules`, so its imports can be replaced. If your `astro.config` forces it external (`vite.ssr.external`), the build fails rather than call the real package.
+- A mocked npm package is bundled into the render app rather than loaded from `node_modules`, so its imports can be replaced. If your `astro.config` forces it external (`vite.ssr.external`), the build fails rather than call the real package. Node builtins such as `node:fs` can be mocked too.
 - A name a module re-exports with `export * from` can't be mocked through that module; the render fails with an error naming it. Mock the module that declares it instead.
 
 `use()` can also return a cleanup function. That lets you install and tear down user-owned runtime hooks such as MSW, fetch patches, or test doubles around each story render.

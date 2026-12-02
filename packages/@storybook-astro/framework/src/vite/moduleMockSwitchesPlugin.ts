@@ -49,7 +49,9 @@ export function moduleMockSwitchesPlugin(options: {
         return null;
       }
 
-      if (realModule.external) {
+      // A Node builtin is always external, and always there at runtime, so the
+      // switch module imports it as it is.
+      if (realModule.external && !isBuiltin(realModule.id)) {
         this.error(
           `[storybook-astro] Can't mock ${id} in a server build: the build leaves it external, so the story would call the real module.`
         );
@@ -66,7 +68,9 @@ export function moduleMockSwitchesPlugin(options: {
         string,
         string
       ];
-      const realModule = await this.load({ id: realModuleId });
+      const exportNames = isBuiltin(realModuleId)
+        ? Object.keys(await import(realModuleId))
+        : ((await this.load({ id: realModuleId })).exports ?? []);
       const replacements: Record<string, string> = {};
 
       for (const replacement of moduleMocks.get(specifier) ?? []) {
@@ -84,7 +88,7 @@ export function moduleMockSwitchesPlugin(options: {
         realModuleId,
         replacements,
         registryModule: options.registryModule,
-        exportNames: realModule.exports ?? []
+        exportNames
       });
     }
   };
@@ -110,13 +114,16 @@ export function collectModuleMocks(rulesConfigFilePath: string): Map<string, str
   }
 
   // The build only finds calls named `mock(`, so a renamed helper's mocks would be skipped silently.
-  if (/\(\s*\{[^}]*\bmock\s*:/.test(source)) {
+  // Only in a rule's `use` parameters, so a `mock:` key elsewhere (a story
+  // parameter, a fixture) is left alone.
+  if (/\buse\s*(?::\s*(?:async\s*)?(?:function\s*)?)?\(\s*\{[^}]*\bmock\s*:/.test(source)) {
     throw new Error(
       `${rulesConfigFilePath}: server mode finds mocks by the name mock, so don't rename it in a rule's parameters ({ mock: stub }).`
     );
   }
 
-  if (/\bmock\(\s*[^'"`\s)]/.test(source)) {
+  // A function of the file's own named mock is declared, not called.
+  if (/(?<!function\s+)\bmock\(\s*[^'"`\s)]/.test(source)) {
     throw new Error(
       `${rulesConfigFilePath}: server mode needs the module passed to mock() as a string literal, e.g. mock('./api.ts', ...).`
     );

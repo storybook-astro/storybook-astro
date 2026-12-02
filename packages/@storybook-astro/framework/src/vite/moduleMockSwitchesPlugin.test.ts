@@ -99,6 +99,15 @@ describe('moduleMockSwitchesPlugin', () => {
     expect(inBrowser).toBeNull();
     expect(onServer).toMatch(/^\0storybook-astro-mock-switch:/);
 
+    // A Node builtin is external, but the switch module can still import it.
+    const builtin = await resolveId.call(
+      { environment: { config: { consumer: 'server' } }, resolve: async () => ({ id: 'node:os', external: true }) },
+      './api.ts',
+      join(dir, 'Card.astro')
+    );
+
+    expect(builtin).toMatch(/^\0storybook-astro-mock-switch:/);
+
     await rm(dir, { recursive: true, force: true });
   });
 });
@@ -110,6 +119,24 @@ test("a rule that renames the mock helper fails the build instead of skipping it
   await writeFile(rulesFile, "export default { rules: [{ match: '*', use: ({ story, mock: stub }) => stub('./api.ts', () => ({})) }] };");
 
   expect(() => collectModuleMocks(rulesFile)).toThrow("don't rename it");
+
+  await rm(dir, { recursive: true, force: true });
+});
+
+test("a mock key outside a rule's use parameters, or a function named mock, is fine", async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'storybook-astro-rules-'));
+  const rulesFile = join(dir, 'story-rules.ts');
+
+  await writeFile(
+    rulesFile,
+    [
+      "function mock(spec) { return spec; }",
+      "const fixture = ({ parameters: { mock: 'github' } });",
+      "export default { rules: [{ match: '*', use: ({ mock }) => mock('./api.ts', () => ({})) }] };"
+    ].join('\n')
+  );
+
+  expect([...collectModuleMocks(rulesFile).keys()]).toEqual(['./api.ts']);
 
   await rm(dir, { recursive: true, force: true });
 });
