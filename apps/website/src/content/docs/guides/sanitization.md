@@ -133,11 +133,17 @@ sanitization: {
       a: ['href', 'target'],
     },
     allowedSchemes: ['https', 'mailto'],
+    // The default per-tag schemes win over allowedSchemes, so clear them.
+    allowedSchemesByTag: {},
   },
 }
 ```
 
 This creates a minimal allowlist (only paragraphs, emphasis, links, and lists).
+
+:::caution
+The defaults also set `allowedSchemesByTag` (`http`, `https`, `mailto` and `tel` for `<a>`; `http`, `https` and `data` for `<img>`), which sanitize-html checks before `allowedSchemes`. If you set only `allowedSchemes`, those tags still allow the default schemes. Set `allowedSchemesByTag` too, as above, to restrict them.
+:::
 
 ### Merging with defaults
 

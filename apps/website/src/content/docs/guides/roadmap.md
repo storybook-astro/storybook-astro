@@ -7,7 +7,7 @@ This page lists what's planned for Storybook Astro. Each item links to the GitHu
 
 ## 2.0
 
-2.0 is the next major release. Until it ships, 1.x stays the `latest` release on npm and gets critical fixes. The [2.0 milestone](https://github.com/storybook-astro/storybook-astro/milestone/4) lists the work.
+2.0 moves builds to `astro build` and supports Astro 6 and 7. [Storybook Astro 1.x](/getting-started/requirements/#storybook-astro-1x) stays available for Astro 5 projects and gets critical fixes. The [2.0 milestone](https://github.com/storybook-astro/storybook-astro/milestone/4) lists the work.
 
 ### Builds through `astro build`
 
@@ -21,7 +21,7 @@ A built Storybook also works under a subpath (in server mode, except for server 
 
 📋 **Planned** · [Issue #424](https://github.com/storybook-astro/storybook-astro/issues/424)
 
-Storybook Astro reads your integrations from `astro.config`, so you no longer repeat them in `.storybook/main.js` (`framework.options.integrations` becomes an optional override). The rest of the config applies too, such as aliases, `vite.css`, markdown and image settings, instead of the handful of fields read today.
+Storybook Astro reads your integrations from `astro.config`, so you no longer repeat them in `.storybook/main.js` (`framework.options.integrations` becomes an optional override). In dev, the rest of the config applies too, such as aliases, `vite.css`, markdown and image settings, instead of the handful of fields read today. (Static and server builds already use your whole `astro.config`.)
 
 ### Faster, cancellable renders in dev
 
@@ -139,7 +139,7 @@ This table tracks compatibility of Astro's built-in framework features with Stor
 | Actions | 🚧 Partial | `astro:actions` works in server builds (not under a subpath) |
 | Environment Variables | ❌ Not Supported | `astro:env` module for managing environment variables |
 | Database Integration | ❌ Not Supported | Astro DB and database utilities |
-| Internationalization (i18n) | 🚧 Partial | `astro:i18n` helpers work in server builds, with your locales; no i18n routing |
+| Internationalization (i18n) | 🚧 Partial | `astro:i18n` helpers work in static and server builds, with your locales; no i18n routing |
 | Prefetch | ❌ Not Supported | Automatic page prefetching utilities |
 | Dev Toolbar | ❌ Not Supported | Development toolbar integrations |
 | Markdown/MDX Features | ❌ Not Supported | Advanced markdown processing beyond basic rendering |

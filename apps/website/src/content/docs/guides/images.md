@@ -53,7 +53,7 @@ export const Default = {
 
 Storybook Astro injects a passthrough image service before rendering components. This service returns direct Vite asset URLs (`/@fs/...`) for imported `ImageMetadata` objects, bypassing Astro's image optimization pipeline in dev mode. The `ImageMetadata` object is passed unchanged to `<Image>`, so Astro's internal checks pass without errors.
 
-In static and server builds, the generated Astro app's `astro build` emits imported images as content-hashed files in `_astro/`, or inlines small ones, as it does on your site. Builds use the same passthrough service.
+In static builds, the generated Astro app imports each story's image args, so `astro build` emits them as content-hashed files in `_astro/`, or inlines small ones, as it does on your site. In server builds, images keep the URLs Storybook's preview build gave them, in `assets/`. Both use the same passthrough service.
 
 ## Accepting both `ImageMetadata` and URL strings
 
