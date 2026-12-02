@@ -14,7 +14,12 @@ export function vitePluginServerIslandsInPlace(): Plugin {
       order: 'pre',
       handler(code, id) {
         if (id.endsWith('.astro') && code.includes('server:defer')) {
-          return { code: code.replace(/\sserver:defer(?=[\s/>])/g, ''), map: null };
+          // Only the directive in a tag, bare or `={true}`; the words in text
+          // or a string outside a tag stay.
+          return {
+            code: code.replace(/(<[A-Za-z][^<>]*?)\sserver:defer(?:=\{\s*true\s*\})?(?=[\s/>])/g, '$1'),
+            map: null
+          };
         }
       }
     }

@@ -234,10 +234,11 @@ async function loadPreviewProjectAnnotations(
 export async function composeProductionStoryRequest(options: {
   story: ProductionStoryEntry;
   runtime: Pick<ProductionRenderRuntime, 'loadModule' | 'composeDecoratedTree'>;
-  resolveFrom: string;
+  /** What the index's paths are relative to: where `storybook build` runs. */
+  workingDir: string;
 }): Promise<HandlerProps | undefined> {
-  const storyModulePath = resolveProjectImportPath(options.story.importPath, options.resolveFrom);
-  const componentPath = resolveProjectImportPath(options.story.componentPath, options.resolveFrom);
+  const storyModulePath = resolveProjectImportPath(options.story.importPath, options.workingDir);
+  const componentPath = resolveProjectImportPath(options.story.componentPath, options.workingDir);
   const storyModule = await options.runtime.loadModule(storyModulePath);
   const { metaComponent, metaArgs, storyComponent, storyLevelArgs } = resolveStoryAnnotations(
     storyModule,
@@ -332,9 +333,9 @@ function resolveStoryAnnotations(storyModule: LoadedStoryModule, exportName: str
   };
 }
 
-function resolveProjectImportPath(importPath: string, resolveFrom: string) {
+function resolveProjectImportPath(importPath: string, workingDir: string) {
   if (importPath.startsWith('./') || importPath.startsWith('../')) {
-    return resolve(resolveFrom, importPath);
+    return resolve(workingDir, importPath);
   }
 
   return importPath;

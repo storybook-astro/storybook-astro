@@ -246,19 +246,21 @@ export async function toStoryFragment(html: string, options: { outDir: string; f
       const css = await readFile(resolve(options.outDir, href), 'utf-8');
       const media = /\bmedia="([^"]*)"/.exec(link)?.[1];
 
-      fragment = fragment.replace(link, () => storyStyle(css, media));
+      // `</style` in the CSS (in a string or comment) would end the element
+      // early, as the dev render handler guards against too.
+      fragment = fragment.replace(link, () => storyStyle(css.replace(/<\/(style)/gi, '<\\/$1'), media));
     }
   }
 
-  // A `<style>` inside an inline SVG stays there, and a script's text is left
-  // alone. Whole `<style>` and `<script>` elements are matched, so `<svg` in
-  // their text doesn't count as an SVG.
+  // A `<style>` inside an inline SVG stays there, and a script's text and
+  // comments are left alone. Whole `<style>`, `<script>` and comments are
+  // matched, so `<svg` in their text doesn't count as an SVG.
   let svgDepth = 0;
 
   fragment = fragment.replace(
-    /<script\b[\s\S]*?<\/script>|<style(\s[^>]*)?>([\s\S]*?)<\/style>|<svg(?=[\s/>])|<\/svg\s*>/g,
+    /<!--[\s\S]*?-->|<script\b[\s\S]*?<\/script>|<style(\s[^>]*)?>([\s\S]*?)<\/style>|<svg(?=[\s/>])[^>]*>|<\/svg\s*>/g,
     (element, attributes = '', css?: string) => {
-      if (element.startsWith('<svg')) {
+      if (element.startsWith('<svg') && !element.endsWith('/>')) {
         svgDepth += 1;
       } else if (element.startsWith('</svg')) {
         svgDepth = Math.max(0, svgDepth - 1);
@@ -274,7 +276,9 @@ export async function toStoryFragment(html: string, options: { outDir: string; f
   );
 
   // Every root-relative `/_astro/` URL: attributes, `srcset` entries, `url()`
-  // and the JSON props of islands.
+  // and the JSON props of islands. Text that reads `/_astro/` changes too
+  // (documented in the static-builds guide); telling it apart from a URL in
+  // island props would take parsing each context.
   return fragment.replace(/(?<![\w.\-/])\/_astro\//g, './_astro/');
 }
 
@@ -320,8 +324,10 @@ export async function copyDevServerFiles(fragment: string, options: { staticDir:
  * path unless the file goes on past it.
  */
 async function devServerUrl(text: string) {
-  // As far as its attribute, `url()` or text runs.
-  const run = /^[^"'<>()\n]*/.exec(text)![0];
+  // As far as its attribute, `url()` or text runs. An escaped quote ends it
+  // too, as in an island's props (`&quot;/@fs/…/logo.png?url&quot;`); only
+  // the `&` between query parameters is escaped inside the URL.
+  const run = /^[^"'<>()\n]*/.exec(text)![0].split(/&(?!amp;|#38;)#?\w+;/)[0];
   const pathRun = /^[^?#]*/.exec(run)![0];
   let path = /^[^\s,]*/.exec(pathRun)![0];
 
@@ -431,7 +437,9 @@ async function composeRequests(options: {
 
   try {
     for (const story of stories as ProductionStoryEntry[]) {
-      const request = await composeProductionStoryRequest({ story, runtime, resolveFrom: options.projectDir });
+      // The index's paths are relative to where `storybook build` runs, which
+      // in a monorepo (`storybook build -c apps/site/.storybook`) isn't the project.
+      const request = await composeProductionStoryRequest({ story, runtime, workingDir: process.cwd() });
 
       if (request) {
         const serialized = (await withModulePaths(serializeAstroComponentMarkers(markSvgComponents(request)))) as HandlerProps;

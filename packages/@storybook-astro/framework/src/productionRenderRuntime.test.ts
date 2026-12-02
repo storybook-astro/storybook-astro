@@ -47,7 +47,7 @@ describe('composeProductionStoryRequest', () => {
       Primary: { args: { label: 'Primary' } }
     });
 
-    const request = await composeProductionStoryRequest({ story, runtime, resolveFrom });
+    const request = await composeProductionStoryRequest({ story, runtime, workingDir: resolveFrom });
 
     expect(request).toEqual(
       expect.objectContaining({
@@ -70,7 +70,7 @@ describe('composeProductionStoryRequest', () => {
       }
     });
 
-    const request = await composeProductionStoryRequest({ story, runtime, resolveFrom });
+    const request = await composeProductionStoryRequest({ story, runtime, workingDir: resolveFrom });
 
     expect(request).toEqual(
       expect.objectContaining({
@@ -90,7 +90,7 @@ describe('composeProductionStoryRequest', () => {
       Primary: { component: OtherComponent }
     });
 
-    const request = await composeProductionStoryRequest({ story, runtime, resolveFrom });
+    const request = await composeProductionStoryRequest({ story, runtime, workingDir: resolveFrom });
 
     expect(request).toBeUndefined();
   });
@@ -101,7 +101,7 @@ describe('composeProductionStoryRequest', () => {
       Primary: {}
     });
 
-    const request = await composeProductionStoryRequest({ story, runtime, resolveFrom });
+    const request = await composeProductionStoryRequest({ story, runtime, workingDir: resolveFrom });
 
     const callArgs = request as Record<string, unknown>;
 
@@ -118,7 +118,7 @@ describe('composeProductionStoryRequest', () => {
       async () => ({ node: wrapperTree, skippedDecorators: [] })
     );
 
-    const request = await composeProductionStoryRequest({ story, runtime, resolveFrom });
+    const request = await composeProductionStoryRequest({ story, runtime, workingDir: resolveFrom });
 
     expect(request).toEqual(
       expect.objectContaining({
@@ -141,7 +141,7 @@ describe('composeProductionStoryRequest', () => {
       }
     );
 
-    const request = await composeProductionStoryRequest({ story, runtime, resolveFrom });
+    const request = await composeProductionStoryRequest({ story, runtime, workingDir: resolveFrom });
 
     expect(request).toBeUndefined();
     expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('boom'));
@@ -163,7 +163,7 @@ describe('composeProductionStoryRequest', () => {
       })
     );
 
-    const request = await composeProductionStoryRequest({ story, runtime, resolveFrom });
+    const request = await composeProductionStoryRequest({ story, runtime, workingDir: resolveFrom });
 
     expect(request).toEqual(expect.objectContaining({ node: wrapperTree }));
     expect(warnSpy).toHaveBeenCalledTimes(1);
@@ -190,7 +190,7 @@ describe('composeProductionStoryRequest', () => {
       }
     );
 
-    const request = await composeProductionStoryRequest({ story, runtime, resolveFrom });
+    const request = await composeProductionStoryRequest({ story, runtime, workingDir: resolveFrom });
 
     expect(request).toBeUndefined();
     expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('Dropped story'));
@@ -278,7 +278,7 @@ describe('createProductionRenderRuntime with a project preview', () => {
             exportName: 'Primary'
           },
           runtime,
-          resolveFrom: fixtureDir
+          workingDir: fixtureDir
         });
 
         return { request, warnings: warnSpy.mock.calls.map(([message]) => String(message)) };

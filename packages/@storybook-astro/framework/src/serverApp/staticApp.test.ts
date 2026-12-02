@@ -50,6 +50,20 @@ describe('toStoryFragment', () => {
     expect(await fragment(svg)).toBe(svg);
   });
 
+  test("a self-closing SVG or one in a comment doesn't keep later styles in the canvas", async () => {
+    expect(await fragment('<svg/><!-- <svg> --><style>.a{b:c}</style>')).toBe(
+      '<svg/><!-- <svg> --><style data-storybook-astro-styles>.a{b:c}</style>'
+    );
+  });
+
+  test("a linked stylesheet's </style text doesn't end its element", async () => {
+    await writeFile(join(outDir, '_astro', 'Quote.css'), ".q::after{content:'</style>'}");
+
+    expect(await fragment('<link rel="stylesheet" href="/_astro/Quote.css">')).toBe(
+      "<style data-storybook-astro-styles>.q::after{content:'<\\/style>'}</style>"
+    );
+  });
+
   test("a nested SVG's style stays in it, and <svg in CSS or a script doesn't count as an SVG", async () => {
     const nested = '<svg><svg><rect/></svg><style>.a{fill:red}</style></svg>';
 
@@ -145,6 +159,15 @@ describe('copyDevServerFiles', () => {
     expect(html).toMatch(
       /^<img src="\.\/_astro\/logo\.([0-9a-f]{8})\.png" srcset="\.\/_astro\/logo\.\1\.png 1x, \.\/_astro\/sprite\.[0-9a-f]{8}\.svg 2x">$/
     );
+  });
+
+  test("an island's props point at the copy, their escaped quotes kept", async () => {
+    const html = await copyDevServerFiles(
+      `<astro-island props="{&quot;src&quot;:[0,&quot;/@fs${dir}/sprite.svg?url&quot;]}"></astro-island>`,
+      options
+    );
+
+    expect(html).toMatch(/^<astro-island props="\{&quot;src&quot;:\[0,&quot;\.\/_astro\/sprite\.[0-9a-f]{8}\.svg&quot;\]\}"><\/astro-island>$/);
   });
 
   test("a public/ file keeps its path from the site root, whatever its type", async () => {
