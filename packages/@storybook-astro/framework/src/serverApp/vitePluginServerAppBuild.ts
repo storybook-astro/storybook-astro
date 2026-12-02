@@ -17,12 +17,22 @@ import { buildServerApp } from './build.ts';
  * build, so it stays in `storybook-static` only.)
  */
 export function vitePluginServerAppBuild(options: Parameters<typeof buildServerApp>[0]): Plugin {
+  // Vite also calls closeBundle after a failed build, and passes it no error
+  // when the failure came while writing the output, so this waits for a
+  // finished write instead.
+  let previewWritten = false;
+
   return {
     name: 'storybook-astro:server-app-build',
     apply: 'build',
-    async closeBundle(error?: Error) {
-      // Vite also calls this after a failed build.
-      if (error) {
+    buildStart() {
+      previewWritten = false;
+    },
+    writeBundle() {
+      previewWritten = true;
+    },
+    async closeBundle() {
+      if (!previewWritten) {
         return;
       }
 

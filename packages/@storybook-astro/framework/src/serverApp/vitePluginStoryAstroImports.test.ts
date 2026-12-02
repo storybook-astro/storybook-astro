@@ -2,7 +2,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, test } from 'vitest';
-import { vitePluginStoryAstroImports } from './vitePluginStoryAstroImports.ts';
+import { PROJECT_ANNOTATIONS_KEY, vitePluginStoryAstroImports } from './vitePluginStoryAstroImports.ts';
 
 let dir: string;
 
@@ -58,5 +58,23 @@ test('a story file importing through a barrel cycle gets every component in the 
   expect(imports['/p/src/Card.stories.js']?.sort()).toEqual([
     '/p/src/components/Badge.astro',
     '/p/src/components/Card.astro'
+  ]);
+});
+
+test("decorators from every preview annotation are recorded together, an addon's preview file included", async () => {
+  const imports = await recordImports({
+    '\0virtual:/@storybook/builder-vite/project-annotations.js': [
+      '/p/node_modules/theme-addon/preview.js',
+      '/p/.storybook/decorators.js',
+      '/p/.storybook/preview.js'
+    ],
+    '/p/node_modules/theme-addon/preview.js': ['/p/node_modules/theme-addon/Theme.astro'],
+    '/p/.storybook/decorators.js': ['/p/src/Layout.astro'],
+    '/p/.storybook/preview.js': []
+  });
+
+  expect(imports[PROJECT_ANNOTATIONS_KEY]?.sort()).toEqual([
+    '/p/node_modules/theme-addon/Theme.astro',
+    '/p/src/Layout.astro'
   ]);
 });

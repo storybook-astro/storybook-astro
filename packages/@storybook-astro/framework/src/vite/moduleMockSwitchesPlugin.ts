@@ -1,9 +1,10 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { isBuiltin } from 'node:module';
 import { dirname, isAbsolute, resolve } from 'node:path';
 import type { Plugin } from 'vite';
 
 const SWITCH_ID_PREFIX = '\0storybook-astro-mock-switch:';
+const SWITCHED_SPECIFIERS_ID = 'virtual:storybook-astro/mock-switches';
 
 /**
  * Story-rule mocks for server mode, whose built render app cannot reload modules per render.
@@ -33,6 +34,10 @@ export function moduleMockSwitchesPlugin(options: {
       return packages.length > 0 ? { ssr: { noExternal: packages } } : undefined;
     },
     async resolveId(id, importer) {
+      if (id === SWITCHED_SPECIFIERS_ID) {
+        return `\0${SWITCHED_SPECIFIERS_ID}`;
+      }
+
       if (!moduleMocks.has(id) || !importer || importer.startsWith(SWITCH_ID_PREFIX)) {
         return null;
       }
@@ -60,6 +65,11 @@ export function moduleMockSwitchesPlugin(options: {
       return `${SWITCH_ID_PREFIX}${JSON.stringify([id, realModule.id])}`;
     },
     async load(id) {
+      // What the render runtime checks a story's mocks against.
+      if (id === `\0${SWITCHED_SPECIFIERS_ID}`) {
+        return `export const switchedSpecifiers = ${JSON.stringify([...moduleMocks.keys()])};`;
+      }
+
       if (!id.startsWith(SWITCH_ID_PREFIX)) {
         return null;
       }
@@ -95,41 +105,116 @@ export function moduleMockSwitchesPlugin(options: {
 }
 
 /**
- * Reads the string literals passed to `mock(...)` in the rules file: each
- * mocked specifier, with the replacement paths it is mocked with.
+ * Reads the string literals passed to `mock(...)` in the rules file and the
+ * project modules it imports: each mocked specifier, with the replacement
+ * paths it is mocked with.
  */
 export function collectModuleMocks(rulesConfigFilePath: string): Map<string, string[]> {
-  const source = readFileSync(rulesConfigFilePath, 'utf-8');
   const moduleMocks = new Map<string, string[]>();
+  const visited = new Set<string>();
+  const pending = [rulesConfigFilePath];
 
-  for (const match of source.matchAll(/\bmock\(\s*(['"`])([^'"`]+)\1(?:\s*,\s*(['"`])([^'"`]+)\3)?/g)) {
-    const [, , specifier, , replacement] = match;
-    const replacements = moduleMocks.get(specifier) ?? [];
-
-    if (replacement && !replacements.includes(replacement)) {
-      replacements.push(replacement);
+  for (let file = pending.pop(); file !== undefined; file = pending.pop()) {
+    if (visited.has(file)) {
+      continue;
     }
 
-    moduleMocks.set(specifier, replacements);
-  }
+    visited.add(file);
 
-  // The build only finds calls named `mock(`, so a renamed helper's mocks would be skipped silently.
-  // Only in a rule's `use` parameters, so a `mock:` key elsewhere (a story
-  // parameter, a fixture) is left alone.
-  if (/\buse\s*(?::\s*(?:async\s*)?(?:function\s*)?)?\(\s*\{[^}]*\bmock\s*:/.test(source)) {
-    throw new Error(
-      `${rulesConfigFilePath}: server mode finds mocks by the name mock, so don't rename it in a rule's parameters ({ mock: stub }).`
-    );
-  }
+    const source = withoutComments(readFileSync(file, 'utf-8'));
 
-  // A function of the file's own named mock is declared, not called.
-  if (/(?<!function\s+)\bmock\(\s*[^'"`\s)]/.test(source)) {
-    throw new Error(
-      `${rulesConfigFilePath}: server mode needs the module passed to mock() as a string literal, e.g. mock('./api.ts', ...).`
-    );
+    for (const match of source.matchAll(/\bmock\(\s*(['"`])([^'"`]+)\1(?:\s*,\s*(['"`])([^'"`]+)\3)?/g)) {
+      const [, , specifier, , replacement] = match;
+      const replacements = moduleMocks.get(specifier) ?? [];
+
+      if (replacement && !replacements.includes(replacement)) {
+        replacements.push(replacement);
+      }
+
+      moduleMocks.set(specifier, replacements);
+    }
+
+    // The build only finds calls named `mock(`, so a renamed helper's mocks would be skipped silently.
+    // Only in a rule's `use` parameters, so a `mock:` key elsewhere (a story
+    // parameter, a fixture) is left alone.
+    if (/\buse\s*(?::\s*(?:async\s*)?(?:function\s*)?)?\(\s*\{[^}]*\bmock\s*:/.test(source)) {
+      throw new Error(
+        `${file}: server mode finds mocks by the name mock, so don't rename it in a rule's parameters ({ mock: stub }).`
+      );
+    }
+
+    // A function of the file's own named mock is declared, not called.
+    if (/(?<!function\s+)\bmock\(\s*[^'"`\s)]/.test(source)) {
+      throw new Error(
+        `${file}: server mode needs the module passed to mock() as a string literal, e.g. mock('./api.ts', ...).`
+      );
+    }
+
+    // A rule can call mock() from a helper module of the project's own.
+    for (const [, specifier] of source.matchAll(/\b(?:import|export)\s+(?:[^'"`;]*?\s+from\s+)?['"`](\.{1,2}\/[^'"`]+)['"`]/g)) {
+      const helper = resolveHelperModule(resolve(dirname(file), specifier));
+
+      if (helper) {
+        pending.push(helper);
+      }
+    }
   }
 
   return moduleMocks;
+}
+
+/** A relative import as Node or Vite finds it on disk, with or without its extension. */
+function resolveHelperModule(path: string) {
+  const extensions = ['', '.ts', '.mts', '.js', '.mjs', '.tsx', '.jsx'];
+  const candidates = [
+    ...extensions.map((extension) => `${path}${extension}`),
+    // TypeScript lets `./helpers.js` name `./helpers.ts`.
+    ...['.ts', '.mts', '.tsx'].map((extension) => path.replace(/\.[cm]?js$/, extension)),
+    ...extensions.slice(1).map((extension) => resolve(path, `index${extension}`))
+  ];
+
+  return candidates.find((candidate) => existsSync(candidate) && statSync(candidate).isFile());
+}
+
+/**
+ * The source with its comments blanked out, so a commented-out `mock()` call
+ * is neither collected nor rejected. Strings are skipped, so a URL's `//` stays.
+ */
+function withoutComments(source: string) {
+  let result = '';
+  let quote: string | undefined;
+
+  for (let index = 0; index < source.length; index++) {
+    const char = source[index];
+
+    if (quote) {
+      result += char;
+
+      if (char === '\\') {
+        result += source[++index] ?? '';
+      } else if (char === quote) {
+        quote = undefined;
+      }
+    } else if (char === '/' && source[index + 1] === '/') {
+      const end = source.indexOf('\n', index);
+
+      index = end === -1 ? source.length : end - 1;
+    } else if (char === '/' && source[index + 1] === '*') {
+      const end = source.indexOf('*/', index + 2);
+      const comment = source.slice(index, end === -1 ? source.length : end + 2);
+
+      result += comment.replace(/[^\n]/g, ' ');
+      index += comment.length - 1;
+    } else {
+      if (char === "'" || char === '"' || char === '`') {
+        quote = char;
+      }
+
+      result += char;
+    }
+  }
+
+  return result;
 }
 
 /** The package a bare specifier imports from (`@scope/pkg/sub` → `@scope/pkg`), or undefined for a path or a Node builtin. */
@@ -205,10 +290,8 @@ export function createSwitchModuleSource(options: {
           '  }'
         ]
       : []),
-    ...bindings.map(
-      ({ name, local }) =>
-        `  ${local} = ${name} in source ? source[${name}] : __storybookAstroReal[${name}];`
-    ),
+    // As in dev, a mock replaces the whole module: an export it leaves out is undefined.
+    ...bindings.map(({ name, local }) => `  ${local} = source[${name}];`),
     '});'
   ].join('\n');
 }

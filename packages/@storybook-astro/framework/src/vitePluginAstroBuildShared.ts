@@ -270,8 +270,11 @@ function isNonHydratableSourceFile(input: string) {
   );
 }
 
+// A match is one declaration: its clause stops at a semicolon or the next
+// import/export, so a type declaration without `from` (`export type Props = …`)
+// can't swallow the import after it.
 const IMPORT_RE =
-  /(?:import|export)\s+(?:[^'"`]*?\s+from\s+)?['"`]([^'"`]+)['"`]|import\(\s*['"`]([^'"`]+)['"`]\s*\)/g;
+  /\b(?:import|export)\s+(?:(?:(?!\b(?:import|export)\b)[^'"`;])*?\s+from\s+)?['"`]([^'"`]+)['"`]|import\(\s*['"`]([^'"`]+)['"`]\s*\)/g;
 
 /** Returns all import specifiers found in the file (relative, aliased, and package). */
 async function readAllImportSpecifiers(filePath: string): Promise<string[]> {
@@ -281,8 +284,7 @@ async function readAllImportSpecifiers(filePath: string): Promise<string[]> {
 
   const source = await readFile(filePath, 'utf-8');
 
-  // Filter individual declarations: type imports do not need a semicolon, so
-  // removing text up to the next one can also erase following runtime imports.
+  // A type-only import brings in no island.
   return Array.from(source.matchAll(IMPORT_RE))
     .filter((match) => !/^(?:import|export)\s+type\s+(?!from\b)/.test(match[0]))
     .map((match) => match[1] ?? match[2])

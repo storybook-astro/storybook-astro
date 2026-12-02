@@ -6,6 +6,16 @@ import type { Plugin } from 'vite';
 export type StoryAstroImports = Record<string, string[]>;
 
 /**
+ * The key for the components every preview annotation reaches: the project's
+ * preview, `previewAnnotations` entries and addons' preview files, whose
+ * decorators can wrap any story.
+ */
+export const PROJECT_ANNOTATIONS_KEY = 'storybook:project-annotations';
+
+// Storybook's Vite builder imports every preview annotation from this module.
+const PROJECT_ANNOTATIONS_MODULE = '\0virtual:/@storybook/builder-vite/project-annotations.js';
+
+/**
  * Records, during the Storybook build, which `.astro` components every module
  * reaches through its imports. The server build reads it to give each story
  * file a render page that imports exactly the components its stories use,
@@ -56,6 +66,11 @@ export function vitePluginStoryAstroImports(outFile: string): Plugin {
       // Story files and the preview are project modules, so only those are
       // recorded; packages are walked through, not from.
       for (const moduleId of this.getModuleIds()) {
+        if (moduleId === PROJECT_ANNOTATIONS_MODULE) {
+          imports[PROJECT_ANNOTATIONS_KEY] = [...collect(moduleId)];
+          continue;
+        }
+
         if (moduleId.startsWith('\0') || moduleId.endsWith('.astro') || moduleId.includes('/node_modules/')) {
           continue;
         }

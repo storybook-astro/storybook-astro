@@ -71,6 +71,20 @@ describe('createSwitchModuleSource', () => {
       "Can't mock shared of ./api.ts in a server build: it's re-exported with export *"
     );
   });
+
+  test('as in dev, an export the mock leaves out is undefined, not the real one', async () => {
+    const { switchModule, apply } = await loadSwitch(
+      'export const fetchUser = () => "real user"; export const fetchStars = () => 66;',
+      ['fetchUser', 'fetchStars']
+    );
+
+    apply({ exports: { fetchUser: () => 'mock user' }, replacement: '' });
+    expect(switchModule.fetchUser()).toBe('mock user');
+    expect(switchModule.fetchStars).toBeUndefined();
+
+    apply(undefined);
+    expect(switchModule.fetchStars()).toBe(66);
+  });
 });
 
 test('packageName finds the package a mocked bare specifier comes from', () => {
@@ -137,6 +151,36 @@ test("a mock key outside a rule's use parameters, or a function named mock, is f
   );
 
   expect([...collectModuleMocks(rulesFile).keys()]).toEqual(['./api.ts']);
+
+  await rm(dir, { recursive: true, force: true });
+});
+
+test("mock() calls in a project module the rules file imports are found, and commented-out ones aren't", async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'storybook-astro-rules-'));
+  const rulesFile = join(dir, 'story-rules.ts');
+
+  await writeFile(
+    join(dir, 'mocks.ts'),
+    [
+      '// Each helper calls mock(specifier, …) for its own client.',
+      "export const mockGithub = (mock) => mock('./github.ts', './github.mock.ts');",
+      "/* mock('./old.ts', () => ({})) */"
+    ].join('\n')
+  );
+  await writeFile(
+    rulesFile,
+    [
+      "import { mockGithub } from './mocks.js';",
+      "const docs = 'https://example.com/mocking';",
+      "// mock('./retired.ts', () => ({}));",
+      "export default { rules: [{ match: '*', use: ({ mock }) => { mockGithub(mock); mock('./api.ts', () => ({})); } }] };"
+    ].join('\n')
+  );
+
+  expect(Object.fromEntries(collectModuleMocks(rulesFile))).toEqual({
+    './api.ts': [],
+    './github.ts': ['./github.mock.ts']
+  });
 
   await rm(dir, { recursive: true, force: true });
 });

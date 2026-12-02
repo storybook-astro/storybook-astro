@@ -204,6 +204,7 @@ After the Storybook build, `storybook build` generates an Astro app with one ren
 
 - takes its integrations, Vite plugins, aliases and other settings from `astro.config`, not from `framework.options.integrations`, so list every UI framework integration your stories use there;
 - doesn't build your site's `src/pages`, and integrations add no routes or post-build output to it (Starlight's pages, a sitemap);
+- leaves out integrations' page scripts (`injectScript('page', …)`), as dev and static renders do, since the preview sets up Alpine and the other UI frameworks itself;
 - leaves out your site's routing settings: it's served from `/` with `trailingSlash: 'ignore'`, whatever `base` and `trailingSlash` say, and without your `i18n` and `redirects`;
 - reads your `content.config` file, so components that call `getCollection()` find your collections;
 - serves the Storybook UI as its public directory, and the render API at `/api/render` on the same origin.
@@ -284,7 +285,7 @@ export default defineStoryRules({
 
 In server builds, `mock()` replaces imports in the built render app, which has some limits:
 
-- Pass the module to `mock()` as a string literal, written as the components import it, and call the helper `mock` (not `{ mock: stub }`), since the build reads the mocked modules from the rules file.
+- Pass the module to `mock()` as a string literal, written as the components import it, and call the helper `mock` (not `{ mock: stub }`), since the build reads the mocked modules from the rules file and the project modules it imports with a relative path. A story that mocks a module the build didn't find fails to render with an error naming it.
 - A mocked npm package is bundled into the render app rather than loaded from `node_modules`, so its imports can be replaced. If your `astro.config` forces it external (`vite.ssr.external`), the build fails rather than call the real package. Node builtins such as `node:fs` can be mocked too.
 - A name a module re-exports with `export * from` can't be mocked through that module; the render fails with an error naming it. Mock the module that declares it instead.
 

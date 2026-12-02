@@ -36,6 +36,10 @@ declare module 'virtual:storybook-astro/story-rules' {
   export const storybookAstroStoryRulesConfigFilePath: string | undefined;
 }
 
+declare module 'virtual:storybook-astro/mock-switches' {
+  export const switchedSpecifiers: string[];
+}
+
 declare module 'virtual:storybook-astro/server-auth' {
   export const storybookAstroServerAuthToken: string | undefined;
   export const storybookAstroServerAuthHeader: string;

@@ -15,7 +15,7 @@ import { serverAuthPlugin } from '../vite/serverAuthPlugin.ts';
 import { storyRulesPlugin } from '../vite/storyRulesPlugin.ts';
 import { apiRouteSource, renderPageSource, storyNodeSource } from './files.ts';
 import type { RenderPages } from './renderRequest.ts';
-import type { StoryAstroImports } from './vitePluginStoryAstroImports.ts';
+import { PROJECT_ANNOTATIONS_KEY, type StoryAstroImports } from './vitePluginStoryAstroImports.ts';
 
 /**
  * Where the Storybook build leaves the story → component map and where the
@@ -179,6 +179,11 @@ async function loadProjectAstroConfig(projectDir: string): Promise<AstroInlineCo
  * routes) and doesn't post-process the build output (sitemap files, Pagefind),
  * since the output is Storybook's. Integrations it adds through `updateConfig`
  * get the same treatment.
+ *
+ * Its `page` scripts are left out too, as dev and static renders leave them
+ * out: the renderer re-runs a render's scripts on every render, so Alpine's
+ * would put a second, unstarted Alpine on `window` each time. The preview sets
+ * up Alpine and the other client frameworks itself.
  */
 export function forStoryBuild(integration: unknown): AstroIntegration {
   const { name, hooks } = integration as AstroIntegration;
@@ -194,6 +199,11 @@ export function forStoryBuild(integration: unknown): AstroIntegration {
           setup({
             ...params,
             injectRoute: () => {},
+            injectScript: (stage, content) => {
+              if (stage !== 'page') {
+                params.injectScript(stage, content);
+              }
+            },
             updateConfig: (update) =>
               params.updateConfig(
                 update.integrations
@@ -210,7 +220,8 @@ type StoryGroup = { storyIds: string[]; components: string[] };
 
 /**
  * One group per story file: its stories, and every `.astro` component the
- * file reaches plus the ones `.storybook/preview` reaches (global decorators).
+ * file reaches plus the ones the preview annotations reach (global decorators,
+ * from `.storybook/preview`, `previewAnnotations` and addons).
  */
 export async function groupStoriesByFile(options: {
   resolveFrom: string;
@@ -231,9 +242,12 @@ export async function groupStoriesByFile(options: {
   const astroImports = JSON.parse(
     await readFile(storyAstroImportsFile(options.resolveFrom), 'utf-8')
   ) as StoryAstroImports;
-  const previewComponents = Object.entries(astroImports)
-    .filter(([id]) => previewModule.test(id))
-    .flatMap(([, components]) => components);
+  const previewComponents = [
+    ...(astroImports[PROJECT_ANNOTATIONS_KEY] ?? []),
+    ...Object.entries(astroImports)
+      .filter(([id]) => previewModule.test(id))
+      .flatMap(([, components]) => components)
+  ];
   const groups = new Map<string, StoryGroup>();
 
   for (const entry of Object.values(index.entries ?? {})) {

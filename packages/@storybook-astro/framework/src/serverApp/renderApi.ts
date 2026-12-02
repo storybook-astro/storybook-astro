@@ -12,6 +12,7 @@ import { RENDER_REQUEST_LOCAL, type RenderPages } from './renderRequest.ts';
 import storyRulesConfigModule, {
   storybookAstroStoryRulesConfigFilePath
 } from 'virtual:storybook-astro/story-rules';
+import { switchedSpecifiers } from 'virtual:storybook-astro/mock-switches';
 import {
   storybookAstroServerAuthHeader,
   storybookAstroServerAuthToken
@@ -60,7 +61,10 @@ export function createRenderApi(renderPages: RenderPages) {
       }
     }
 
-    const page = renderPages.stories[input.story?.id ?? ''] ?? renderPages.components[input.component];
+    // Own keys only, so an id like `constructor` doesn't find Object.prototype's.
+    const pageFor = (pages: Record<string, string>, key: string | undefined) =>
+      key !== undefined && Object.hasOwn(pages, key) ? pages[key] : undefined;
+    const page = pageFor(renderPages.stories, input.story?.id) ?? pageFor(renderPages.components, input.component);
 
     if (!page) {
       return context.text(`No server render page for ${input.story?.id ?? input.component}`, 404);
@@ -72,7 +76,7 @@ export function createRenderApi(renderPages: RenderPages) {
           story: input.story,
           rulesConfigFilePath: storybookAstroStoryRulesConfigFilePath,
           resolveRulesConfigModule: () => storyRulesConfigModule,
-          applyModuleMocks: applyModuleMockSwitches
+          applyModuleMocks: (moduleMocks) => applyModuleMockSwitches(moduleMocks, switchedSpecifiers)
         },
         async () => {
           // The page reads the request from `locals`, which a rewrite keeps;

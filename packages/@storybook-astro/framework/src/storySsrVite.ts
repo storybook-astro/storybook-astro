@@ -21,6 +21,7 @@ import { vitePluginAstroVueFallback } from './vitePluginAstroVueFallback.ts';
 import { vitePluginNoClientDepOptimizer } from './vitePluginNoClientDepOptimizer.ts';
 import { vitePluginStoryModuleMocks } from './vitePluginStoryModuleMocks.ts';
 import { vitePluginCompiledStylesheets } from './lib/compiledStylesheets.ts';
+import { projectFrameworkRuntimePackages } from './lib/hydratedComponentBuild.ts';
 
 export async function createStorySsrViteServer(options: {
   integrations: Integration[];
@@ -98,8 +99,7 @@ export async function createStorySsrViteServer(options: {
           createProjectAstroResolutionPlugin(options.resolveFrom),
           // Static builds put every family's font CSS in the iframe head
           // (preset.ts), and the prerender runs in the same process, so <Font>
-          // drops its copy of those families. The standalone server-mode render
-          // server runs in its own process, where this strips nothing yet (#247).
+          // drops its copy of those families.
           vitePluginAstroFonts({ fonts: options.fonts, root: options.resolveFrom, fontCssInHead: true }),
           vitePluginAstroIntegrationOptsFallback(),
           vitePluginAstroVueFallback(),
@@ -111,6 +111,11 @@ export async function createStorySsrViteServer(options: {
         appType: 'custom',
         server: {
           middlewareMode: true
+        },
+        resolve: {
+          // As in dev and the preview build: stories in another workspace
+          // package can reach a second copy of a UI framework.
+          dedupe: projectFrameworkRuntimePackages(options.resolveFrom)
         },
         ssr: {
           // Keep Astro runtime classes in the Vite SSR graph so containers and

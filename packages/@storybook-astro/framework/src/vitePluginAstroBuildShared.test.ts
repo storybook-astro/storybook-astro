@@ -129,6 +129,24 @@ describe('collectHydratedComponentPaths', () => {
     expect(result).toContain(vueFile.replace(/\\/g, '/'));
   });
 
+  test('a type declaration before an island import keeps the island', async () => {
+    const astroFile = join(tmpDir, 'Island.astro');
+    const counterFile = join(tmpDir, 'Counter.tsx');
+    const typesFile = join(tmpDir, 'Types.tsx');
+
+    await writeFile(
+      astroFile,
+      `---\nexport type Props = { count?: number };\nimport type { Shape } from './Types.tsx';\nimport Counter from './Counter.tsx';\n---\n<Counter client:load />`
+    );
+    await writeFile(counterFile, `export default function Counter() { return null; }`);
+    await writeFile(typesFile, `export default function Types() { return null; }`);
+
+    const result = await collectHydratedComponentPaths(astroFile, tmpDir);
+
+    expect(result).toContain(counterFile.replace(/\\/g, '/'));
+    expect(result).not.toContain(typesFile.replace(/\\/g, '/'));
+  });
+
   test('includes a tsconfig-aliased island (the static build fix)', async () => {
     // Islands imported via path aliases never matched the staticModuleMap because
     // readLocalImportSpecifiers filtered them out before they could become Rollup

@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import type { AstroIntegration } from 'astro';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { forStoryBuild, groupStoriesByFile, storyAstroImportsFile } from './build.ts';
+import { PROJECT_ANNOTATIONS_KEY } from './vitePluginStoryAstroImports.ts';
 
 type SetupParams = Parameters<NonNullable<AstroIntegration['hooks']['astro:config:setup']>>[0];
 
@@ -42,6 +43,23 @@ describe('forStoryBuild', () => {
     expect(injectRoute).not.toHaveBeenCalled();
     expect(updateConfig).toHaveBeenCalledWith({ vite: { define: { DOCS: 'true' } } });
     expect(addRenderer).toHaveBeenCalledWith({ name: 'docs-renderer', serverEntrypoint: 'docs/server.js' });
+  });
+
+  test("an integration's page scripts stay out of renders, but its other scripts don't", async () => {
+    const alpine: AstroIntegration = {
+      name: 'alpine',
+      hooks: {
+        'astro:config:setup': ({ injectScript }) => {
+          injectScript('page', 'window.Alpine = Alpine;');
+          injectScript('before-hydration', 'setUpIslands();');
+        }
+      }
+    };
+    const injectScript = vi.fn();
+
+    await forStoryBuild(alpine).hooks['astro:config:setup']?.({ injectScript } as unknown as SetupParams);
+
+    expect(injectScript.mock.calls).toEqual([['before-hydration', 'setUpIslands();']]);
   });
 
   test("an integration doesn't post-process Storybook's output", () => {
@@ -116,6 +134,20 @@ describe('groupStoriesByFile', () => {
     expect(await groupStoriesByFile(options)).toEqual([
       {
         storyIds: ['card--default', 'card--wide'],
+        components: [join(projectDir, 'src', 'Wrapper.astro'), join(projectDir, 'src', 'Card.astro')]
+      }
+    ]);
+  });
+
+  test("a decorator from a previewAnnotations entry or an addon's preview file is in every render page", async () => {
+    const options = await writeBuild(
+      { 'card--default': { type: 'story', id: 'card--default', importPath: './src/Card.stories.js', componentPath: './src/Card.astro' } },
+      { [PROJECT_ANNOTATIONS_KEY]: [join(projectDir, 'src', 'Wrapper.astro')] }
+    );
+
+    expect(await groupStoriesByFile(options)).toEqual([
+      {
+        storyIds: ['card--default'],
         components: [join(projectDir, 'src', 'Wrapper.astro'), join(projectDir, 'src', 'Card.astro')]
       }
     ]);
