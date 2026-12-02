@@ -216,6 +216,8 @@ Server mode serves Storybook from the root of its host for now: the preview call
 
 Renders run one at a time in each server process, because a story's module mocks replace a module's exports for the length of its render.
 
+Each story file gets one render page, which imports every Astro component the file and the preview reach, and Astro ships the CSS of a page's imports. So a story also gets the styles of components another story in the same file renders, such as a decorator only one story uses. Scoped styles don't affect markup that isn't there, but `is:global` blocks and stylesheets those components import do. Dev and static builds ship only the CSS of the components a story renders.
+
 #### `storyRules`
 
 Path to a story rules configuration file that defines per-story API mocks and module replacements.
@@ -289,6 +291,7 @@ In server builds, `mock()` replaces imports in the built render app, which has s
 - Pass the module to `mock()` as a string literal, written as the components import it, and call the helper `mock` (not `{ mock: stub }`), since the build reads the mocked modules from the rules file and the project modules it imports with a relative path. A story that mocks a module the build didn't find fails to render with an error naming it.
 - A mocked npm package is bundled into the render app rather than loaded from `node_modules`, so its imports can be replaced. If your `astro.config` forces it external (`vite.ssr.external`), the build fails rather than call the real package. Node builtins such as `node:fs` can be mocked too.
 - A name a module re-exports with `export * from` can't be mocked through that module; the render fails with an error naming it. Mock the module that declares it instead.
+- Each module loads once per server process, and a mock replaces its exports only while a story renders. A value a module computes when it loads, such as a top-level `const stars = await fetchStars()`, keeps whatever it got the first time, mocked or not. Call mocked functions while rendering, not at a module's top level.
 
 `use()` can also return a cleanup function. That lets you install and tear down user-owned runtime hooks such as MSW, fetch patches, or test doubles around each story render.
 
