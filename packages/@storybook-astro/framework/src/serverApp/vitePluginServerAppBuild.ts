@@ -1,5 +1,6 @@
+import { copyFileSync, mkdirSync, readdirSync } from 'node:fs';
 import { readdir, readFile, stat } from 'node:fs/promises';
-import { resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { logger } from 'storybook/internal/node-logger';
 import type { Plugin } from 'vite';
@@ -12,9 +13,11 @@ import { buildServerApp } from './build.ts';
  * The render app copies Storybook's output as its public directory. Storybook
  * writes `index.json`, copies its static dirs and writes its manifests
  * alongside the preview build, not before it, and exits as soon as they're
- * done, so nothing runs after them. This waits until `index.json` parses and
- * the output stops changing. (`--stats-json` is written after the preview
- * build, so it stays in `storybook-static` only.)
+ * done, so no hook runs after them. This waits until `index.json` parses and
+ * the output stops changing, then builds; a write that comes later still
+ * (manifest docgen on a large project, say) is copied in when the process
+ * exits. (`--stats-json` is written after the preview build, so it stays in
+ * `storybook-static` only.)
  */
 export function vitePluginServerAppBuild(options: Parameters<typeof buildServerApp>[0]): Plugin {
   // Vite also calls closeBundle after a failed build, and passes it no error
@@ -40,8 +43,13 @@ export function vitePluginServerAppBuild(options: Parameters<typeof buildServerA
       await waitForOutputToSettle(options.staticDir);
       const startedAt = Date.now();
 
-      await buildServerApp(options);
+      const { clientDir } = await buildServerApp(options);
+
       logger.info(`[storybook-astro] Render app built in ${Date.now() - startedAt} ms`);
+
+      if (clientDir) {
+        copyOutputAgainOnExit(options.staticDir, clientDir);
+      }
     }
   };
 }
@@ -89,5 +97,38 @@ async function waitForOutputToSettle(dir: string, timeoutMs = 60_000) {
 
     previous = current;
     await sleep(1000);
+  }
+}
+
+/**
+ * Copies Storybook's output into the render app once more when `storybook
+ * build` exits, which it does as soon as all its writes are done. Only a
+ * synchronous copy can run then.
+ */
+function copyOutputAgainOnExit(staticDir: string, clientDir: string) {
+  process.once('exit', (code) => {
+    if (code !== 0) {
+      return;
+    }
+
+    try {
+      copyTreeSync(staticDir, clientDir);
+    } catch (error) {
+      process.stderr.write(`[storybook-astro] Couldn't copy Storybook's output into the render app: ${String(error)}\n`);
+      process.exitCode = 1;
+    }
+  });
+}
+
+/** `fs.cpSync`, which is still experimental on Node 20. */
+function copyTreeSync(from: string, to: string) {
+  mkdirSync(to, { recursive: true });
+
+  for (const entry of readdirSync(from, { withFileTypes: true })) {
+    if (entry.isDirectory()) {
+      copyTreeSync(join(from, entry.name), join(to, entry.name));
+    } else {
+      copyFileSync(join(from, entry.name), join(to, entry.name));
+    }
   }
 }

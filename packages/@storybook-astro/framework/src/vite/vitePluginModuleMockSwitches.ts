@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { isBuiltin } from 'node:module';
 import { dirname, isAbsolute, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import type { Plugin } from 'vite';
 
 const SWITCH_ID_PREFIX = '\0storybook-astro-mock-switch:';
@@ -92,9 +93,13 @@ export function vitePluginModuleMockSwitches(options: {
         string,
         string
       ];
-      const exportNames = isBuiltin(realModuleId)
+      const bundlerExportNames = isBuiltin(realModuleId)
         ? Object.keys(await import(realModuleId))
         : ((await this.load({ id: realModuleId })).exports ?? []);
+      // Rollup lists only its `__require` helper for a CommonJS module.
+      const exportNames = bundlerExportNames.some((name) => name !== 'default' && !name.startsWith('__'))
+        ? bundlerExportNames
+        : [...new Set([...bundlerExportNames, ...(await commonJsExportNames(realModuleId))])];
       const replacements: Record<string, string> = {};
 
       for (const replacement of moduleMocks.get(specifier) ?? []) {
@@ -124,6 +129,25 @@ export function vitePluginModuleMockSwitches(options: {
 }
 
 /**
+ * The names Node finds on a package's CommonJS module. Rollup (Vite 7) lists
+ * no named exports for one, so a switch would leave `import { valid } from
+ * 'semver'` without its export; Rolldown (Vite 8) lists them itself.
+ */
+async function commonJsExportNames(moduleId: string) {
+  if (!moduleId.includes('/node_modules/') || !/\.c?js$/.test(moduleId)) {
+    return [];
+  }
+
+  try {
+    const names = Object.keys(await import(pathToFileURL(moduleId).href));
+
+    return names.filter((name) => name !== 'module.exports' && name !== '__esModule');
+  } catch {
+    return [];
+  }
+}
+
+/**
  * Reads the string literals passed to `mock(...)` in the rules file and the
  * project modules it imports: each mocked specifier, with the replacement
  * paths it is mocked with.
@@ -142,7 +166,7 @@ export function collectModuleMocks(rulesConfigFilePath: string): Map<string, str
 
     const source = withoutComments(readFileSync(file, 'utf-8'));
 
-    for (const match of source.matchAll(/\bmock\(\s*(['"`])([^'"`]+)\1(?:\s*,\s*(['"`])([^'"`]+)\3)?/g)) {
+    for (const match of source.matchAll(/(?<!\.\s*)\bmock\(\s*(['"`])([^'"`]+)\1(?:\s*,\s*(['"`])([^'"`]+)\3)?/g)) {
       const [, , specifier, , replacement] = match;
 
       // A template literal with a placeholder isn't known until the rule runs.
@@ -170,8 +194,7 @@ export function collectModuleMocks(rulesConfigFilePath: string): Map<string, str
       );
     }
 
-    // A function of the file's own named mock is declared, not called.
-    if (/(?<!function\s+)\bmock\(\s*[^'"`\s)]/.test(source)) {
+    if (callsMockWithoutLiteral(source)) {
       throw new Error(
         `${file}: server mode needs the module passed to mock() as a string literal, e.g. mock('./api.ts', ...).`
       );
@@ -204,8 +227,42 @@ function resolveHelperModule(path: string) {
 }
 
 /**
- * The source with its comments blanked out, so a commented-out `mock()` call
- * is neither collected nor rejected. Strings are skipped, so a URL's `//` stays.
+ * Whether the source calls `mock()` with something other than a string
+ * literal. A method of another object (`vi.mock(x)`), and a function or method
+ * named mock being declared (`function mock(spec) {`, `mock(name) {`, a
+ * TypeScript signature `mock(specifier: string): void`), are not calls.
+ */
+function callsMockWithoutLiteral(source: string) {
+  for (const match of source.matchAll(/(?<!\.\s*)(\bfunction\s+)?\bmock\(/g)) {
+    if (match[1]) {
+      continue;
+    }
+
+    const argsStart = match.index + match[0].length;
+    let depth = 1;
+    let argsEnd = argsStart;
+
+    while (argsEnd < source.length && depth > 0) {
+      depth += source[argsEnd] === '(' ? 1 : source[argsEnd] === ')' ? -1 : 0;
+      argsEnd++;
+    }
+
+    const args = source.slice(argsStart, argsEnd - 1).trim();
+    const after = source.slice(argsEnd);
+    const isDeclaration = /^\s*(?::[^;{=]*)?\{/.test(after) || /^[\w$]+\s*\??\s*:/.test(args);
+
+    if (args !== '' && !isDeclaration && !/^['"`]/.test(args)) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+/**
+ * The source with its comments and regular expression literals blanked out,
+ * so a commented-out `mock()` call is neither collected nor rejected. Strings
+ * are skipped, so a URL's `//` stays.
  */
 function withoutComments(source: string) {
   let result = '';
@@ -232,6 +289,25 @@ function withoutComments(source: string) {
 
       result += comment.replace(/[^\n]/g, ' ');
       index += comment.length - 1;
+    } else if (char === '/' && /(?:^|[(,=:[!&|?{};+\-*%<>~^]|\breturn|\btypeof)\s*$/.test(result)) {
+      // A regular expression literal, which can hold quotes and slashes.
+      let end = index + 1;
+      let inClass = false;
+
+      for (; end < source.length && source[end] !== '\n'; end++) {
+        if (source[end] === '\\') {
+          end++;
+        } else if (source[end] === '[') {
+          inClass = true;
+        } else if (source[end] === ']') {
+          inClass = false;
+        } else if (source[end] === '/' && !inClass) {
+          break;
+        }
+      }
+
+      result += `/${' '.repeat(Math.max(end - index - 1, 0))}/`;
+      index = end;
     } else {
       if (char === "'" || char === '"' || char === '`') {
         quote = char;

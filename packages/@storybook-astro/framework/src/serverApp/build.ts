@@ -8,6 +8,7 @@ import { loadConfigFromFile, normalizePath } from 'vite';
 import { projectFrameworkRuntimePackages } from '../lib/hydratedComponentBuild.ts';
 import { resolveRulesConfigFilePath } from '../rules-options.ts';
 import type { ServerFrameworkOptions } from '../types.ts';
+import { CONFIG_FILENAMES } from '../loadUserAstroConfig.ts';
 import { vitePluginModuleMockSwitches } from '../vite/vitePluginModuleMockSwitches.ts';
 import { vitePluginPostcssBrowserField } from '../vite/vitePluginPostcssBrowserField.ts';
 import { sanitizeConfigPlugin } from '../vite/sanitizeConfigPlugin.ts';
@@ -93,6 +94,16 @@ export async function buildServerApp(options: {
   // middleware, which the render app doesn't run.)
   const { redirects: _redirects, ...userConfig } = await loadProjectAstroConfig(projectDir);
 
+  // Where the site's own build puts and serves its files: the site's CDN
+  // (`assetsPrefix`) doesn't have the render app's `_astro` files, and the
+  // adapter expects its default client and server folders.
+  if (userConfig.build) {
+    const { assetsPrefix: _assetsPrefix, client: _client, server: _server, serverEntry: _serverEntry, ...build } =
+      userConfig.build as Record<string, unknown>;
+
+    userConfig.build = build;
+  }
+
   if (userConfig.i18n) {
     userConfig.i18n = {
       defaultLocale: userConfig.i18n.defaultLocale,
@@ -138,13 +149,27 @@ export async function buildServerApp(options: {
       ssr: { noExternal: ['@storybook-astro/framework'] }
     } as AstroInlineConfig['vite']
   };
+  // Where the adapter put the app's public files, which Storybook's output
+  // was copied into: `storybook-server/client/` for @astrojs/node.
+  let clientDir: string | undefined;
+  const recordClientDir: AstroIntegration = {
+    name: 'storybook-astro:client-dir',
+    hooks: {
+      'astro:build:done': ({ dir }) => {
+        clientDir = fileURLToPath(dir);
+      }
+    }
+  };
   const config = {
     ...astro.mergeConfig(userConfig as Record<string, unknown>, overrides as Record<string, unknown>),
     // The user's adapter targets their site; the render app has its own.
     adapter: overrides.adapter,
-    integrations: (await withFrameworkIntegrations(userConfig.integrations ?? [], frameworkOptions, projectDir)).map(
-      forStoryBuild
-    ),
+    integrations: [
+      ...(await withFrameworkIntegrations(userConfig.integrations ?? [], frameworkOptions, projectDir)).map(
+        forStoryBuild
+      ),
+      recordClientDir
+    ],
     // Like dev and static builds, `framework.options.fonts` replaces the
     // astro.config's fonts when it's set.
     ...(frameworkOptions.fonts !== undefined && { fonts: frameworkOptions.fonts }),
@@ -152,6 +177,8 @@ export async function buildServerApp(options: {
   } as AstroInlineConfig;
 
   await astro.build(config);
+
+  return { clientDir };
 }
 
 /**
@@ -187,7 +214,7 @@ async function linkSrcDirConfigs(options: { projectDir: string; userSrcDir?: str
 
 /** The project's astro.config.*, loaded the way Astro loads it (through Vite). */
 async function loadProjectAstroConfig(projectDir: string): Promise<AstroInlineConfig & { integrations?: unknown[] }> {
-  const configFile = ['astro.config.mjs', 'astro.config.js', 'astro.config.ts', 'astro.config.mts', 'astro.config.cjs', 'astro.config.cts']
+  const configFile = CONFIG_FILENAMES
     .map((name) => resolve(projectDir, name))
     .find((file) => existsSync(file));
 

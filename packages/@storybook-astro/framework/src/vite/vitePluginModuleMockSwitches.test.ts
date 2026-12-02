@@ -198,3 +198,37 @@ test('a template literal with a placeholder fails the build like any other non-l
 
   await rm(dir, { recursive: true, force: true });
 });
+
+test("a mock method of another object, a declared mock method or signature, and a regex literal don't fail the build", async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'storybook-astro-rules-'));
+  const rulesFile = join(dir, 'story-rules.ts');
+
+  await writeFile(
+    rulesFile,
+    [
+      "interface Helpers { mock(specifier: string): void }",
+      'const fixtures = { mock(name) { return name; } };',
+      "const quoteOrSlash = /['\"]\\/\\//;",
+      'tools.mock(fixtureName);',
+      "export default { rules: [{ match: '*', use: async ({ mock }) => { await mock('./api.ts', () => ({})); } }] };"
+    ].join('\n')
+  );
+
+  expect([...collectModuleMocks(rulesFile).keys()]).toEqual(['./api.ts']);
+
+  await rm(dir, { recursive: true, force: true });
+});
+
+test('a mock() call awaited or returned with a variable still fails the build', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'storybook-astro-rules-'));
+  const rulesFile = join(dir, 'story-rules.ts');
+
+  await writeFile(
+    rulesFile,
+    "export default { rules: [{ match: '*', use: async ({ mock }) => { const path = './api.ts'; await mock(path, () => ({})); } }] };"
+  );
+
+  expect(() => collectModuleMocks(rulesFile)).toThrow('as a string literal');
+
+  await rm(dir, { recursive: true, force: true });
+});

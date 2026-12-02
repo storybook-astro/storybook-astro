@@ -41,6 +41,13 @@ export function createRenderApi(renderPages: RenderPages) {
     })
   );
 
+  // A render returns HTML built from the request's args; the browser mustn't
+  // read any response as another type.
+  app.use('*', async (context, next) => {
+    await next();
+    context.header('X-Content-Type-Options', 'nosniff');
+  });
+
   app.get('/', (context) => context.text('OK'));
 
   // The preview warms the server up with a GET while the Storybook UI loads.
@@ -49,6 +56,12 @@ export function createRenderApi(renderPages: RenderPages) {
   app.post('/render', async (context) => {
     if (!isRequestAuthorized(context.req.header(storybookAstroServerAuthHeader))) {
       return context.text('Unauthorized', 401);
+    }
+
+    // Only JSON, which a form on another site can't send without a CORS
+    // preflight, so a cross-site form can't make this origin render its HTML.
+    if (!/^application\/json\b/i.test(context.req.header('content-type') ?? '')) {
+      return context.text('The render request must be sent as application/json.', 415);
     }
 
     let input: HandlerProps;
