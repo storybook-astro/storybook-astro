@@ -113,8 +113,8 @@ export const viteFinal: StorybookConfigVite['viteFinal'] = async (config, storyb
   // Story files and renderer glue can resolve physically different copies of
   // a framework package (workspace hoisting limits, nested installs). Two
   // copies of e.g. preact in the preview bundle break hooks at hydration, so
-  // force single instances in Storybook's own build too — the island asset
-  // build applies the same list (see lib/hydratedComponentBuild.ts).
+  // force single instances in Storybook's own build too — the Astro apps
+  // storybook build builds apply the same list (serverApp/build.ts).
   config.resolve = {
     ...config.resolve,
     dedupe: Array.from(
@@ -150,8 +150,7 @@ export const viteFinal: StorybookConfigVite['viteFinal'] = async (config, storyb
     config.plugins.push(vitePluginAstroFonts({ fonts: options.fonts, root: options.resolveFrom }));
 
     // Both modes build an Astro app at the end of this build: static mode
-    // prerenders each story with it, server mode serves it. The preview build
-    // records which components each story file uses.
+    // prerenders each story with it, server mode serves it.
     const appBuildOptions = {
       // Where dev builds load Astro and astro.config from.
       projectDir: resolveFrom,
@@ -159,19 +158,25 @@ export const viteFinal: StorybookConfigVite['viteFinal'] = async (config, storyb
       staticDir: (storybookOptions as Options & { outputDir: string }).outputDir
     };
 
-    config.plugins.push(
-      vitePluginStoryAstroImports(storyAstroImportsFile(resolveFrom)),
-      renderMode === 'static'
-        ? vitePluginServerAppBuild(
-            // With the fonts resolved above: the head defines those families.
-            { ...appBuildOptions, frameworkOptions: options as StaticFrameworkOptions },
-            buildStaticApp
-          )
-        : vitePluginServerAppBuild({
-            ...appBuildOptions,
-            frameworkOptions: frameworkOptions as ServerFrameworkOptions
-          })
-    );
+    if (renderMode === 'static') {
+      config.plugins.push(
+        vitePluginServerAppBuild(
+          // With the fonts resolved above: the head defines those families.
+          { ...appBuildOptions, frameworkOptions: options as StaticFrameworkOptions },
+          buildStaticApp
+        )
+      );
+    } else {
+      // The render app has a page per story file, so the preview build
+      // records which components each story file uses.
+      config.plugins.push(
+        vitePluginStoryAstroImports(storyAstroImportsFile(resolveFrom)),
+        vitePluginServerAppBuild({
+          ...appBuildOptions,
+          frameworkOptions: frameworkOptions as ServerFrameworkOptions
+        })
+      );
+    }
 
     config.build = {
       ...(config.build ?? {}),

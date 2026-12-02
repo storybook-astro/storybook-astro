@@ -7,10 +7,11 @@ import type { Plugin } from 'vite';
 import { buildServerApp } from './build.ts';
 
 /**
- * Builds server mode's render app at the end of `storybook build`, so no
- * separate command is needed.
+ * Builds the Astro app at the end of `storybook build`, so no separate
+ * command is needed: server mode's render app, or static mode's prerender.
  *
- * The render app copies Storybook's output as its public directory. Storybook
+ * Both need Storybook's `index.json`, and the render app also copies
+ * Storybook's output as its public directory. Storybook
  * writes `index.json`, copies its static dirs and writes its manifests
  * alongside the preview build, not before it, and exits as soon as they're
  * done, so no hook runs after them. This waits until `index.json` parses and
@@ -69,7 +70,7 @@ async function waitForIndex(file: string, timeoutMs = 60_000) {
       return;
     } catch {
       if (Date.now() > deadline) {
-        throw new Error(`[storybook-astro] ${file} was not written; can't build the render app.`);
+        throw new Error(`[storybook-astro] ${file} was not written; can't build the Astro app.`);
       }
 
       await sleep(100);

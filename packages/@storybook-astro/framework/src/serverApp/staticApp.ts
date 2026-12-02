@@ -1,6 +1,7 @@
+import { createHash } from 'node:crypto';
 import { constants } from 'node:fs';
 import { copyFile, mkdir, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { basename, extname, join, resolve } from 'node:path';
 import { serializeAstroComponentMarkers, STORY_STYLE_ATTRIBUTE } from '@storybook-astro/renderer/types';
 import type { HandlerProps } from '../astroRenderHandler.ts';
 import {
@@ -9,8 +10,8 @@ import {
   type ProductionStoryEntry
 } from '../productionRenderRuntime.ts';
 import type { StaticFrameworkOptions } from '../types.ts';
-import { buildStoryApp, groupStoriesByFile, importSpecifier, serverAppDir } from './build.ts';
-import { staticPageSource, storyNodeSource } from './files.ts';
+import { buildStoryApp, importSpecifier, serverAppDir } from './build.ts';
+import { staticMiddlewareSource, staticPageSource, storyNodeSource } from './files.ts';
 
 /** What the static renderer reads: each Astro story's HTML, by story id. */
 export const PRERENDERED_STORIES_FILE = 'astro-prerendered-stories.json';
@@ -18,10 +19,11 @@ export const PRERENDERED_STORIES_FILE = 'astro-prerendered-stories.json';
 /**
  * Builds static mode's stories at the end of `storybook build`. Each Astro
  * story is composed under Node into the render request the browser would
- * send, then an Astro app with one `getStaticPaths` page per story file is
- * built with `output: 'static'`. Astro writes each story's HTML with its
- * stylesheets and island scripts; the HTML goes into
- * `astro-prerendered-stories.json`, and Astro's assets into Storybook's output.
+ * send, then an Astro app renders the requests with `output: 'static'`: one
+ * `getStaticPaths` page per set of components a story renders, so a story
+ * ships only their styles and scripts. Astro writes each story's HTML; it
+ * goes into `astro-prerendered-stories.json`, and Astro's assets into
+ * Storybook's output.
  */
 export async function buildStaticApp(options: {
   /** `framework.options.resolveFrom`: where the project's Astro and astro.config are. */
@@ -35,35 +37,32 @@ export async function buildStaticApp(options: {
   const srcDir = resolve(appDir, 'src');
   const outDir = resolve(appDir, 'dist');
   const requests = await composeRequests({ projectDir, staticDir, frameworkOptions });
-  const groups = await groupStoriesByFile({ ...options, resolveFrom: projectDir });
+  const groups = groupByComponents(requests);
 
   await rm(appDir, { recursive: true, force: true });
   await mkdir(srcDir, { recursive: true });
   await writeFile(resolve(srcDir, 'StoryNode.astro'), storyNodeSource());
+  // Story rules run around each page's render, as server mode's render API
+  // runs them; the middleware finds the story by its page parameter.
+  await writeFile(
+    resolve(srcDir, 'stories.json'),
+    JSON.stringify(Object.fromEntries(Object.entries(requests).map(([id, request]) => [id, request.story])))
+  );
+  await writeFile(resolve(srcDir, 'middleware.js'), staticMiddlewareSource());
 
   for (const [index, group] of groups.entries()) {
-    const groupRequests = Object.fromEntries(
-      group.storyIds.filter((id) => requests[id]).map((id) => [id, requests[id]])
-    );
-
-    if (Object.keys(groupRequests).length === 0) {
-      continue;
-    }
-
     const pageDir = resolve(srcDir, 'pages', 'story', String(index));
     const pageFile = resolve(pageDir, '[story].astro');
 
     await mkdir(pageDir, { recursive: true });
-    await writeFile(resolve(pageDir, 'requests.json'), JSON.stringify(groupRequests));
+    await writeFile(
+      resolve(pageDir, 'requests.json'),
+      JSON.stringify(Object.fromEntries(group.storyIds.map((id) => [id, requests[id]])))
+    );
     await writeFile(
       pageFile,
       staticPageSource({
-        components: Object.fromEntries(
-          [...new Set([...group.components, ...imageFiles(groupRequests)])].map((moduleId) => [
-            moduleId,
-            importSpecifier(pageFile, moduleId)
-          ])
-        ),
+        components: Object.fromEntries(group.modules.map((moduleId) => [moduleId, importSpecifier(pageFile, moduleId)])),
         storyNodeImport: importSpecifier(pageFile, resolve(srcDir, 'StoryNode.astro'))
       })
     );
@@ -78,10 +77,13 @@ export async function buildStaticApp(options: {
       publicDir: resolve(appDir, 'public'),
       output: 'static',
       adapter: undefined,
-      build: { format: 'file' }
+      // One page at a time: a story's module mocks replace a module's exports
+      // for the length of its render.
+      build: { format: 'file', concurrency: 1 }
     }
   });
 
+  const fontVariables = new Set((frameworkOptions.fonts ?? []).map((family) => family.cssVariable));
   // Each story's HTML, as the fragment the static renderer injects.
   const prerendered: Record<string, string> = {};
 
@@ -92,10 +94,7 @@ export async function buildStaticApp(options: {
       );
 
       if (html !== undefined) {
-        prerendered[storyId] = await toStoryFragment(html, {
-          outDir,
-          fontVariables: new Set((frameworkOptions.fonts ?? []).map((family) => family.cssVariable))
-        });
+        prerendered[storyId] = await copyDevServerFiles(await toStoryFragment(html, { outDir, fontVariables }), staticDir);
       }
     }
   }
@@ -111,37 +110,140 @@ export async function buildStaticApp(options: {
 }
 
 /**
+ * Stories grouped by the modules their render request names: its component,
+ * the components in its args, slots and decorators, and its image args. Each
+ * group gets one page, which imports only those, so Astro ships only their
+ * styles with the story.
+ */
+export function groupByComponents(requests: Record<string, HandlerProps>) {
+  const groups = new Map<string, { modules: string[]; storyIds: string[] }>();
+
+  for (const [storyId, request] of Object.entries(requests)) {
+    const modules = [...new Set([request.component, ...markerModules(request), ...imageFiles(request)])].sort();
+    const key = modules.join('\n');
+    const group = groups.get(key) ?? { modules, storyIds: [] };
+
+    group.storyIds.push(storyId);
+    groups.set(key, group);
+  }
+
+  return [...groups.values()];
+}
+
+/** The module ids of the components a request passes as markers. */
+function markerModules(value: unknown): string[] {
+  if (Array.isArray(value)) {
+    return value.flatMap(markerModules);
+  }
+
+  if (!value || typeof value !== 'object') {
+    return [];
+  }
+
+  const record = value as Record<string, unknown>;
+  const own = record.__astroComponent === true && typeof record.moduleId === 'string' ? [record.moduleId] : [];
+
+  return [...own, ...Object.values(record).flatMap(markerModules)];
+}
+
+/** The image files a request's args use, which its page imports so Astro's build emits them. */
+function imageFiles(value: unknown): string[] {
+  if (Array.isArray(value)) {
+    return value.flatMap(imageFiles);
+  }
+
+  if (!value || typeof value !== 'object') {
+    return [];
+  }
+
+  const record = value as Record<string, unknown>;
+
+  if (typeof record.src === 'string' && record.src.startsWith('/@fs/') && typeof record.format === 'string') {
+    return [fsUrlToPath(record.src)];
+  }
+
+  return Object.values(record).flatMap(imageFiles);
+}
+
+/** A Vite dev server `/@fs/` URL's file path, with forward slashes (`/@fs/C:/x.png` → `C:/x.png`). */
+export function fsUrlToPath(url: string) {
+  return decodeURI(url.slice('/@fs'.length).split(/[?#]/)[0]).replace(/^\/([a-zA-Z]:\/)/, '$1');
+}
+
+/**
  * One page of Astro's output as the static renderer takes it:
  * - its stylesheets as `<style data-storybook-astro-styles>` elements, which
  *   the renderer moves into the iframe head and removes with the story; a
- *   linked stylesheet is inlined;
+ *   linked stylesheet is inlined, keeping its `media`;
  * - without `<Font>`'s CSS for families the iframe head already defines (#248),
  *   and without font preload links;
  * - with `/_astro/` URLs relative, so a Storybook served under a subpath
  *   loads them from its own folder.
+ *
+ * An inline SVG's own `<style>` stays in the SVG.
  */
 export async function toStoryFragment(html: string, options: { outDir: string; fontVariables: Set<string> }) {
-  const relativeAssetUrls = (text: string) => text.replace(/(url\(\s*["']?|=")\/_astro\//g, '$1./_astro/');
-  const storyStyle = (css: string) => `<style ${STORY_STYLE_ATTRIBUTE}>${relativeAssetUrls(css)}</style>`;
+  const storyStyle = (css: string, media?: string) =>
+    `<style ${STORY_STYLE_ATTRIBUTE}${media ? ` media="${media}"` : ''}>${css}</style>`;
   let fragment = html.replace(/^<!DOCTYPE html>/i, '').replace(/<link\b[^>]*\bas="font"[^>]*>/g, '');
 
   for (const link of fragment.match(/<link\b[^>]*\brel="stylesheet"[^>]*>/g) ?? []) {
     const href = /\bhref="\/(_astro\/[^"]+)"/.exec(link)?.[1];
 
     if (href) {
-      fragment = fragment.replace(link, storyStyle(await readFile(resolve(options.outDir, href), 'utf-8')));
+      const css = await readFile(resolve(options.outDir, href), 'utf-8');
+      const media = /\bmedia="([^"]*)"/.exec(link)?.[1];
+
+      fragment = fragment.replace(link, () => storyStyle(css, media));
     }
   }
 
-  fragment = fragment.replace(/<style(?:\s[^>]*)?>([\s\S]*?)<\/style>/g, (element, css: string) => {
-    if (element.startsWith(`<style ${STORY_STYLE_ATTRIBUTE}>`)) {
-      return element;
+  // Outside inline SVGs: split on them and leave their parts as they are.
+  fragment = fragment
+    .split(/(<svg\b[\s\S]*?<\/svg>)/)
+    .map((part) =>
+      part.startsWith('<svg')
+        ? part
+        : part.replace(/<style(?:\s[^>]*)?>([\s\S]*?)<\/style>/g, (element, css: string) => {
+          if (element.startsWith(`<style ${STORY_STYLE_ATTRIBUTE}`)) {
+            return element;
+          }
+
+          return isHeadFontCss(css, options.fontVariables) ? '' : storyStyle(css);
+        })
+    )
+    .join('');
+
+  // Every root-relative `/_astro/` URL: attributes, `srcset` entries, `url()`
+  // and the JSON props of islands.
+  return fragment.replace(/(?<![\w.\-/])\/_astro\//g, './_astro/');
+}
+
+/**
+ * Copies the files a story's HTML still points at on the dev server (a `?url`
+ * import passed as an arg, say) into Storybook's output, and points it there.
+ */
+async function copyDevServerFiles(fragment: string, staticDir: string) {
+  const urls = [...new Set(fragment.match(/\/@fs\/[^"'\s)<>,&]+/g) ?? [])];
+  let result = fragment;
+
+  for (const url of urls) {
+    const file = fsUrlToPath(url);
+    const contents = await readFile(file).catch(() => undefined);
+
+    if (!contents) {
+      continue;
     }
 
-    return isHeadFontCss(css, options.fontVariables) ? '' : storyStyle(css);
-  });
+    const hash = createHash('sha256').update(contents).digest('hex').slice(0, 8);
+    const name = `${basename(file, extname(file))}.${hash}${extname(file)}`;
 
-  return relativeAssetUrls(fragment);
+    await mkdir(resolve(staticDir, '_astro'), { recursive: true });
+    await writeFile(resolve(staticDir, '_astro', name), contents);
+    result = result.split(url).join(`./_astro/${name}`);
+  }
+
+  return result;
 }
 
 /** Whether a `<style>` holds only `<Font>`'s `@font-face` rules and `:root` variables the head defines. */
@@ -205,9 +307,11 @@ async function composeRequests(options: {
       const request = await composeProductionStoryRequest({ story, runtime, resolveFrom: options.projectDir });
 
       if (request) {
-        requests[story.id] = serializeAstroComponentMarkers(
-          markSvgComponents({ ...request, component: await realpath(request.component) })
-        ) as HandlerProps;
+        // A real path with forward slashes, as Vite names the components the
+        // request's markers point at.
+        const component = (await realpath(request.component).catch(() => request.component)).replace(/\\/g, '/');
+
+        requests[story.id] = serializeAstroComponentMarkers(markSvgComponents({ ...request, component })) as HandlerProps;
       }
     }
   } finally {
@@ -215,13 +319,6 @@ async function composeRequests(options: {
   }
 
   return requests;
-}
-
-/** The image files a story's args use, which its page imports so Astro's build emits them. */
-function imageFiles(requests: Record<string, HandlerProps>) {
-  return [...JSON.stringify(requests).matchAll(/"src":"\/@fs(\/[^"?]+\.(?:png|jpe?g|gif|webp|avif|svg))[^"]*"/g)].map(
-    (match) => decodeURI(match[1])
-  );
 }
 
 /**
@@ -245,7 +342,7 @@ function markSvgComponents(value: unknown): unknown {
   if (record.format === 'svg' && typeof record.src === 'string' && record.src.startsWith('/@fs/')) {
     const { src, width, height, format } = record;
 
-    return { src, width, height, format, __astroComponent: true, moduleId: decodeURI(src.slice('/@fs'.length).split('?')[0]) };
+    return { src, width, height, format, __astroComponent: true, moduleId: fsUrlToPath(src) };
   }
 
   // Only plain objects can hold one; a Date or class instance passes through.

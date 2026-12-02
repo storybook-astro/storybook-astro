@@ -278,8 +278,12 @@ export async function composeProductionStoryRequest(options: {
     return undefined;
   }
 
+  // The component the story file loaded: the index can record it as an alias
+  // or package import (`@/components/Card.astro`), which isn't a path.
+  const { moduleId } = metaComponent as { moduleId?: unknown };
+
   return {
-    component: componentPath,
+    component: typeof moduleId === 'string' ? moduleId : componentPath,
     args: componentArgs,
     slots: storySlots,
     ...(node !== undefined ? { node } : {}),

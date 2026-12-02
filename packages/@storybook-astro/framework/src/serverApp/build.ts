@@ -156,7 +156,13 @@ export async function buildStoryApp(options: {
     };
   }
 
-  await linkSrcDirConfigs({ projectDir, userSrcDir: userConfig.srcDir, srcDir });
+  await linkSrcDirConfigs({
+    projectDir,
+    userSrcDir: userConfig.srcDir,
+    srcDir,
+    // Astro builds actions only with a server: a static build fails on them.
+    actions: options.overrides.output === 'server'
+  });
 
   const overrides: AstroInlineConfig = {
     root: projectDir,
@@ -170,6 +176,9 @@ export async function buildStoryApp(options: {
     // endpoint that would look for them in the app's sources.
     image: { service: { entrypoint: '@storybook-astro/framework/image-service' } },
     ...options.overrides,
+    // The story HTML and the renderer expect Astro's files in `_astro/`; a
+    // site's own folder name could also collide with Storybook's `assets/`.
+    build: { ...options.overrides.build, assets: '_astro' },
     vite: {
       plugins: [
         sanitizeConfigPlugin(frameworkOptions.sanitization),
@@ -213,11 +222,16 @@ export async function buildStoryApp(options: {
  * Astro looks for some project files in `srcDir`, which the render app moves,
  * so the generated `src/` re-exports the project's: the content and live
  * collection configs, so `getCollection()` and `getLiveCollection()` find the
- * collections, and the actions, so `astro:actions` has them. Middleware isn't
+ * collections, and in server builds the actions, so `astro:actions` has them. Middleware isn't
  * linked, since it could answer the render API's requests itself; dev and
  * static renders don't run it either.
  */
-async function linkSrcDirConfigs(options: { projectDir: string; userSrcDir?: string | URL; srcDir: string }) {
+async function linkSrcDirConfigs(options: {
+  projectDir: string;
+  userSrcDir?: string | URL;
+  srcDir: string;
+  actions: boolean;
+}) {
   const userSrcDir = options.userSrcDir
     ? resolve(options.projectDir, options.userSrcDir instanceof URL ? fileURLToPath(options.userSrcDir) : options.userSrcDir)
     : resolve(options.projectDir, 'src');
@@ -225,7 +239,9 @@ async function linkSrcDirConfigs(options: { projectDir: string; userSrcDir?: str
   const configs = [
     extensions.map((extension) => `content.config.${extension}`),
     extensions.map((extension) => `live.config.${extension}`),
-    [...extensions.map((extension) => `actions/index.${extension}`), ...extensions.map((extension) => `actions.${extension}`)]
+    ...(options.actions
+      ? [[...extensions.map((extension) => `actions/index.${extension}`), ...extensions.map((extension) => `actions.${extension}`)]]
+      : [])
   ];
 
   for (const candidates of configs) {
