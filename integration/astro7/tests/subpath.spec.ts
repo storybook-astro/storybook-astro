@@ -6,23 +6,34 @@ import { test, expect, type Page } from '@playwright/test';
 // anywhere else.
 const SUBPATH = 'http://127.0.0.1:6009/sb/';
 
-/** The paths a page requests on the proxy outside the subpath. */
-function requestsOutsideSubpath(page: Page) {
-  const outside: string[] = [];
+/**
+ * What a page fetched that the subpath doesn't serve: a request on the proxy
+ * outside the subpath, or a response under it that failed.
+ */
+function missedRequests(page: Page) {
+  const missed: string[] = [];
+  const proxy = new URL(SUBPATH).origin;
 
   page.on('request', (request) => {
     const url = new URL(request.url());
 
-    if (url.origin === new URL(SUBPATH).origin && !url.pathname.startsWith('/sb/')) {
-      outside.push(url.pathname);
+    if (url.origin === proxy && !url.pathname.startsWith('/sb/')) {
+      missed.push(`outside the subpath: ${url.pathname}`);
+    }
+  });
+  page.on('response', (response) => {
+    const url = new URL(response.url());
+
+    if (url.origin === proxy && url.pathname.startsWith('/sb/') && response.status() >= 400) {
+      missed.push(`${response.status()}: ${url.pathname}`);
     }
   });
 
-  return outside;
+  return missed;
 }
 
 test('an island story hydrates, loading its scripts and styles from the subpath', async ({ page }) => {
-  const outside = requestsOutsideSubpath(page);
+  const missed = missedRequests(page);
 
   await page.goto(`${SUBPATH}iframe.html?id=astro-code-tabs--preact-hydrated&viewMode=story`);
 
@@ -30,11 +41,11 @@ test('an island story hydrates, loading its scripts and styles from the subpath'
 
   await yarnTab.click();
   await expect(yarnTab).toHaveAttribute('aria-selected', 'true');
-  expect(outside).toEqual([]);
+  expect(missed).toEqual([]);
 });
 
 test("a story's images and scoped CSS load from the subpath", async ({ page }) => {
-  const outside = requestsOutsideSubpath(page);
+  const missed = missedRequests(page);
 
   await page.goto(`${SUBPATH}iframe.html?id=astro-logo--default&viewMode=story`);
   await expect
@@ -43,13 +54,13 @@ test("a story's images and scoped CSS load from the subpath", async ({ page }) =
 
   await page.goto(`${SUBPATH}iframe.html?id=astro-scoped-styles-imported-stylesheets--frontmatter-imports&viewMode=story`);
   await expect(page.getByTestId('imported-styles-card')).toHaveCSS('border-top-color', 'rgb(106, 27, 154)');
-  expect(outside).toEqual([]);
+  expect(missed).toEqual([]);
 });
 
 // Astro inlines this story's small client script into the page, and its
 // client-only island's CSS loads an image with url().
 test("a client script's imported image and an island's url() image load from the subpath", async ({ page, request }) => {
-  const outside = requestsOutsideSubpath(page);
+  const missed = missedRequests(page);
 
   await page.goto(`${SUBPATH}iframe.html?id=astro-builtassets--default&viewMode=story`);
   await expect
@@ -63,5 +74,5 @@ test("a client script's imported image and an island's url() image load from the
 
   expect(imageUrl).toContain('/sb/_astro/');
   expect((await request.get(imageUrl!)).status()).toBe(200);
-  expect(outside).toEqual([]);
+  expect(missed).toEqual([]);
 });

@@ -6,23 +6,34 @@ import { test, expect, type Page } from '@playwright/test';
 // subpath: the proxy answers 404 anywhere else.
 const SUBPATH = 'http://127.0.0.1:6020/sb/';
 
-/** The paths a page requests on the proxy outside the subpath. */
-function requestsOutsideSubpath(page: Page) {
-  const outside: string[] = [];
+/**
+ * What a page fetched that the subpath doesn't serve: a request on the proxy
+ * outside the subpath, or a response under it that failed.
+ */
+function missedRequests(page: Page) {
+  const missed: string[] = [];
+  const proxy = new URL(SUBPATH).origin;
 
   page.on('request', (request) => {
     const url = new URL(request.url());
 
-    if (url.origin === new URL(SUBPATH).origin && !url.pathname.startsWith('/sb/')) {
-      outside.push(url.pathname);
+    if (url.origin === proxy && !url.pathname.startsWith('/sb/')) {
+      missed.push(`outside the subpath: ${url.pathname}`);
+    }
+  });
+  page.on('response', (response) => {
+    const url = new URL(response.url());
+
+    if (url.origin === proxy && url.pathname.startsWith('/sb/') && response.status() >= 400) {
+      missed.push(`${response.status()}: ${url.pathname}`);
     }
   });
 
-  return outside;
+  return missed;
 }
 
 test('a decorated island story renders through the render API and hydrates', async ({ page }) => {
-  const outside = requestsOutsideSubpath(page);
+  const missed = missedRequests(page);
 
   await page.goto(`${SUBPATH}iframe.html?id=server-decorated-island--default&viewMode=story`);
 
@@ -34,16 +45,21 @@ test('a decorated island story renders through the render API and hydrates', asy
 
   await yarnTab.click();
   await expect(yarnTab).toHaveAttribute('aria-selected', 'true');
-  expect(outside).toEqual([]);
+  expect(missed).toEqual([]);
 });
 
-test('an asset that component CSS loads with url() comes from the subpath', async ({ page }) => {
-  const outside = requestsOutsideSubpath(page);
+test('an asset that component CSS loads with url() comes from the subpath', async ({ page, request }) => {
+  const missed = missedRequests(page);
 
   await page.goto(`${SUBPATH}iframe.html?id=astro-urlasset--default&viewMode=story`);
 
   await expect
     .poll(() => page.getByTestId('url-asset').evaluate((element) => getComputedStyle(element).backgroundImage))
     .toContain('/sb/_astro/');
-  expect(outside).toEqual([]);
+
+  const background = await page.getByTestId('url-asset').evaluate((element) => getComputedStyle(element).backgroundImage);
+  const assetUrl = /url\("?([^")]+)"?\)/.exec(background)?.[1];
+
+  expect((await request.get(assetUrl!)).status()).toBe(200);
+  expect(missed).toEqual([]);
 });

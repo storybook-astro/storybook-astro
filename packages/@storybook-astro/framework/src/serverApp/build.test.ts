@@ -1,6 +1,7 @@
 import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import type { AstroIntegration } from 'astro';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import {
@@ -9,7 +10,8 @@ import {
   groupStoriesByFile,
   relativeStylesheetUrls,
   storyAstroImportsFile,
-  withFrameworkIntegrations
+  withFrameworkIntegrations,
+  withRelativeStylesheets
 } from './build.ts';
 import { PROJECT_ANNOTATIONS_KEY } from './vitePluginStoryAstroImports.ts';
 
@@ -265,10 +267,39 @@ describe('a built file loaded from a browser script', () => {
     );
   });
 
+  test("in an inline Web Worker, which has no folder, comes from the host's root", () => {
+    expect(run({ self: { location: { href: 'blob:https://example.com/0b1c' } } })).toBe('/_astro/x.png');
+  });
+
   test('in a Web Worker, whose script is in _astro/, comes from the same folder', () => {
     expect(run({ self: { location: { href: 'https://example.com/sb/_astro/worker.js' } } })).toBe(
       'https://example.com/sb/_astro/x.png'
     );
   });
+});
+
+test("the adapter's build:done hook finds the stylesheets already relative, as @astrojs/vercel copies them there", async () => {
+  const clientDir = await mkdtemp(join(tmpdir(), 'storybook-astro-client-'));
+
+  try {
+    await mkdir(join(clientDir, '_astro'));
+    await writeFile(join(clientDir, '_astro', 'page.css'), '.a{background:url(/_astro/bg.png)}');
+
+    let copied = '';
+    const adapter = withRelativeStylesheets({
+      name: 'copying-adapter',
+      hooks: {
+        'astro:build:done': async () => {
+          copied = await readFile(join(clientDir, '_astro', 'page.css'), 'utf-8');
+        }
+      }
+    });
+
+    await adapter.hooks['astro:build:done']!({ dir: pathToFileURL(`${clientDir}/`) } as never);
+
+    expect(copied).toBe('.a{background:url(./bg.png)}');
+  } finally {
+    await rm(clientDir, { recursive: true, force: true });
+  }
 });
 

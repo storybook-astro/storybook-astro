@@ -94,7 +94,7 @@ export async function buildServerApp(options: {
       publicDir: options.staticDir,
       outDir: resolve(projectDir, 'storybook-server'),
       output: 'server',
-      adapter: frameworkOptions.server.adapter
+      adapter: withRelativeStylesheets(frameworkOptions.server.adapter)
     },
     integrations: [
       {
@@ -108,21 +108,41 @@ export async function buildServerApp(options: {
     ]
   });
 
-  if (clientDir) {
-    await relativeStylesheetUrls(resolve(clientDir, '_astro'));
-  }
-
   return { clientDir };
+}
+
+/**
+ * The adapter, with the app's stylesheets made relative before its own
+ * `astro:build:done` hook runs. Astro runs the adapter's hooks ahead of every
+ * other integration's, and one like `@astrojs/vercel` copies the client files
+ * into its deployment there.
+ */
+export function withRelativeStylesheets(adapter: AstroIntegration): AstroIntegration {
+  const buildDone = adapter.hooks['astro:build:done'];
+
+  return {
+    ...adapter,
+    hooks: {
+      ...adapter.hooks,
+      'astro:build:done': async (options) => {
+        await relativeStylesheetUrls(resolve(fileURLToPath(options.dir), '_astro'));
+        await buildDone?.(options);
+      }
+    }
+  };
 }
 
 /**
  * The expression a browser script evaluates for the URL of a built file
  * (`_astro/x.png`): from the Storybook folder, which holds `iframe.html` and
  * `_astro/`. A Web Worker has no document; its script is in `_astro/`, one
- * folder down.
+ * folder down. An inline worker's `blob:` or `data:` location has no folder,
+ * so it gets the root-relative URL Vite would have used.
  */
 export function browserBuiltUrl(filename: string) {
-  return `new URL(${JSON.stringify(filename)}, typeof document < "u" ? document.baseURI : new URL("../", self.location.href)).href`;
+  const name = JSON.stringify(filename);
+
+  return `(() => { try { return new URL(${name}, typeof document < "u" ? document.baseURI : new URL("../", self.location.href)).href } catch { return "/" + ${name} } })()`;
 }
 
 /**
