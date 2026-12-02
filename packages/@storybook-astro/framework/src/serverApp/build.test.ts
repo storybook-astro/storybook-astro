@@ -1,9 +1,15 @@
-import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { AstroIntegration } from 'astro';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { forStoryBuild, groupStoriesByFile, storyAstroImportsFile, withFrameworkIntegrations } from './build.ts';
+import {
+  forStoryBuild,
+  groupStoriesByFile,
+  relativeStylesheetUrls,
+  storyAstroImportsFile,
+  withFrameworkIntegrations
+} from './build.ts';
 import { PROJECT_ANNOTATIONS_KEY } from './vitePluginStoryAstroImports.ts';
 
 type SetupParams = Parameters<NonNullable<AstroIntegration['hooks']['astro:config:setup']>>[0];
@@ -224,3 +230,25 @@ describe('groupStoriesByFile', () => {
     ]);
   });
 });
+
+test("an emitted stylesheet's /_astro/ URLs become relative to it", async () => {
+  const assetsDir = await mkdtemp(join(tmpdir(), 'storybook-astro-css-'));
+
+  try {
+    await mkdir(join(assetsDir, 'fonts'));
+    await writeFile(join(assetsDir, 'page.css'), '.a{background:url(/_astro/bg.png)}.b{src:url("/_astro/fonts/a.woff2")}');
+    await writeFile(join(assetsDir, 'fonts', 'faces.css'), '@font-face{src:url(/_astro/fonts/a.woff2)}');
+    await writeFile(join(assetsDir, 'cdn.css'), '.c{background:url(https://cdn.example/_astro/x.png)}');
+
+    await relativeStylesheetUrls(assetsDir);
+
+    expect(await readFile(join(assetsDir, 'page.css'), 'utf-8')).toBe(
+      '.a{background:url(./bg.png)}.b{src:url("./fonts/a.woff2")}'
+    );
+    expect(await readFile(join(assetsDir, 'fonts', 'faces.css'), 'utf-8')).toBe('@font-face{src:url(../fonts/a.woff2)}');
+    expect(await readFile(join(assetsDir, 'cdn.css'), 'utf-8')).toBe('.c{background:url(https://cdn.example/_astro/x.png)}');
+  } finally {
+    await rm(assetsDir, { recursive: true, force: true });
+  }
+});
+

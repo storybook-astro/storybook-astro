@@ -208,11 +208,11 @@ After the Storybook build, `storybook build` generates an Astro app with one ren
 - leaves out your site's routing settings: it's served from `/` with `trailingSlash: 'ignore'`, whatever `base` and `trailingSlash` say, serves its own files whatever `build.assetsPrefix` says, without your `redirects`, and with only your `i18n` locales and default locale, so `astro:i18n` works but adds no locale routes or redirects;
 - reads your `content.config`, `live.config` and actions files, so components that call `getCollection()`, `getLiveCollection()` or an action find them;
 - doesn't run your `src/middleware` or middleware an integration adds, as dev and static renders don't, so `Astro.locals` starts empty;
-- serves the Storybook UI as its public directory, and the render API at `/api/render` on the same origin.
+- serves the Storybook UI as its public directory, and the render API at `api/render` next to it.
 
 Where the output goes depends on the adapter. With `@astrojs/node` in standalone mode it's `storybook-server/`, which you start with `node storybook-server/server/entry.mjs` (set `HOST` and `PORT` as for any Astro Node server). `@astrojs/vercel` writes `.vercel/output/`, which `vercel deploy --prebuilt` deploys.
 
-A Storybook can be served under a subpath behind a reverse proxy that strips it (`location /storybook/ { proxy_pass http://127.0.0.1:4321/; }` in nginx): the preview calls the render API at `./api/render`, relative to `iframe.html`, and the render API makes a story's `/_astro/` URLs relative (text in a story that reads `/_astro/` changes the same way). Without such a proxy, serve it from the root of its host.
+A Storybook can be served under a subpath behind a reverse proxy that strips it (`location /storybook/ { proxy_pass http://127.0.0.1:4321/; }` in nginx): the preview calls the render API at `./api/render`, relative to `iframe.html`, and the render API makes a story's `/_astro/` URLs relative (text in a story that reads `/_astro/` changes the same way). Server islands (`server:defer`) and actions still call `/_server-islands/` and `/_actions/` at the root of the host, so under a subpath they fail unless the proxy routes those paths to the app too. Without such a proxy, serve Storybook from the root of its host.
 
 Renders run one at a time in each server process, because a story's module mocks replace a module's exports for the length of its render.
 

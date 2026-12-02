@@ -30,6 +30,13 @@ createServer((req, res) => {
     }
   );
 
-  upstream.on('error', (error) => res.writeHead(502, { 'content-type': 'text/plain' }).end(String(error)));
+  upstream.on('error', (error) => {
+    // A failure after the response started can only cut it short.
+    if (res.headersSent) {
+      res.destroy(error);
+    } else {
+      res.writeHead(502, { 'content-type': 'text/plain' }).end(String(error));
+    }
+  });
   req.pipe(upstream);
 }).listen(port, '127.0.0.1');

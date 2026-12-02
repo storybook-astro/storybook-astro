@@ -174,6 +174,8 @@ describe('createServerRenderer', () => {
       )
     );
     vi.stubGlobal('crypto', { randomUUID: () => 'uuid-5' });
+    // A Storybook served under a subpath.
+    vi.stubGlobal('document', { baseURI: 'https://example.com/sb/iframe.html' });
 
     const renderer = createServerRenderer();
     const rendering = renderer.render(renderPayload, {
@@ -181,7 +183,8 @@ describe('createServerRenderer', () => {
       timeoutMs: 1000
     });
     const failure = expect(rendering).rejects.toMatchObject({
-      name: 'AstroRenderServerUnavailableError'
+      name: 'AstroRenderServerUnavailableError',
+      message: expect.stringContaining('at https://example.com/sb/api.')
     });
 
     await vi.advanceTimersByTimeAsync(1000);
@@ -204,6 +207,8 @@ describe('createServerRenderer', () => {
       }))
     );
     vi.stubGlobal('crypto', { randomUUID: () => 'uuid-6' });
+    // A Storybook served under a subpath.
+    vi.stubGlobal('document', { baseURI: 'https://example.com/sb/iframe.html' });
 
     const rendering = createServerRenderer().render(renderPayload, { timeoutMs: 1000 });
     const failure = expect(rendering).rejects.toMatchObject({ name: 'AstroRenderServerUnavailableError' });

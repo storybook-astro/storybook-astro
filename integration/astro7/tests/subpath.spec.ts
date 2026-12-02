@@ -45,3 +45,23 @@ test("a story's images and scoped CSS load from the subpath", async ({ page }) =
   await expect(page.getByTestId('imported-styles-card')).toHaveCSS('border-top-color', 'rgb(106, 27, 154)');
   expect(outside).toEqual([]);
 });
+
+// Astro inlines this story's small client script into the page, and its
+// client-only island's CSS loads an image with url().
+test("a client script's imported image and an island's url() image load from the subpath", async ({ page, request }) => {
+  const outside = requestsOutsideSubpath(page);
+
+  await page.goto(`${SUBPATH}iframe.html?id=astro-builtassets--default&viewMode=story`);
+  await expect
+    .poll(() => page.getByTestId('script-image').evaluate((element: HTMLImageElement) => element.naturalWidth))
+    .toBeGreaterThan(0);
+
+  const background = await page
+    .getByTestId('background-card')
+    .evaluate((element) => getComputedStyle(element).backgroundImage);
+  const imageUrl = /url\("?([^")]+)"?\)/.exec(background)?.[1];
+
+  expect(imageUrl).toContain('/sb/_astro/');
+  expect((await request.get(imageUrl!)).status()).toBe(200);
+  expect(outside).toEqual([]);
+});

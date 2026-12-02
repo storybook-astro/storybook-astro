@@ -5,7 +5,7 @@ import { Meta } from '@storybook/addon-docs/blocks';
 # Astro 6 server mode
 
 These stories render on the server, with interactive Controls in production.
-The preview calls `/api/render` on the same origin as the Storybook UI.
+The preview calls the render API at `api/render`, next to the Storybook UI.
 
 `storybook build` also builds the render app with `astro build`: `yarn build`
 uses `@astrojs/node`, and `yarn build:vercel` uses `@astrojs/vercel`. The
