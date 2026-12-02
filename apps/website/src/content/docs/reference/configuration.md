@@ -212,7 +212,7 @@ After the Storybook build, `storybook build` generates an Astro app with one ren
 
 Where the output goes depends on the adapter. With `@astrojs/node` in standalone mode it's `storybook-server/`, which you start with `node storybook-server/server/entry.mjs` (set `HOST` and `PORT` as for any Astro Node server). `@astrojs/vercel` writes `.vercel/output/`, which `vercel deploy --prebuilt` deploys.
 
-Server mode serves Storybook from the root of its host for now: the preview calls `/api/render`, so a Storybook under a subpath can't reach it.
+A Storybook can be served under a subpath behind a reverse proxy that strips it (`location /storybook/ { proxy_pass http://127.0.0.1:4321/; }` in nginx): the preview calls the render API at `./api/render`, relative to `iframe.html`, and the render API makes a story's `/_astro/` URLs relative (text in a story that reads `/_astro/` changes the same way). Without such a proxy, serve it from the root of its host.
 
 Renders run one at a time in each server process, because a story's module mocks replace a module's exports for the length of its render.
 

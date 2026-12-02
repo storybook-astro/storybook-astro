@@ -5,6 +5,7 @@ import type { APIContext } from 'astro';
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import type { HandlerProps } from '../astroRenderHandler.ts';
+import { relativeAssetUrls } from '../lib/relativeAssetUrls.ts';
 import { assertValidSlotValue } from '../lib/reconstruct-component-args.ts';
 import { RENDER_REQUEST_LOCAL, type RenderPages } from './renderRequest.ts';
 import { withStoryRules } from './storyRules.ts';
@@ -124,7 +125,7 @@ export function createRenderApi(renderPages: RenderPages) {
     }
 
     // Astro starts every page with a doctype; the preview injects a fragment.
-    return context.html(rendered.html.replace(/^<!DOCTYPE html>/i, ''));
+    return context.html(relativeAssetUrls(rendered.html.replace(/^<!DOCTYPE html>/i, '')));
   });
 
   return app;

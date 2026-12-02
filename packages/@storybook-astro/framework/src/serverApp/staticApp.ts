@@ -12,6 +12,7 @@ import {
 import type { AstroIntegration } from 'astro';
 import { logger } from 'storybook/internal/node-logger';
 import type { StaticFrameworkOptions } from '../types.ts';
+import { relativeAssetUrls } from '../lib/relativeAssetUrls.ts';
 import { vitePluginServerIslandsInPlace } from '../vite/vitePluginServerIslandsInPlace.ts';
 import { buildStoryApp, importSpecifier, serverAppDir } from './build.ts';
 import { staticMiddlewareSource, staticPageSource, storyNodeSource } from './files.ts';
@@ -275,11 +276,7 @@ export async function toStoryFragment(html: string, options: { outDir: string; f
     }
   );
 
-  // Every root-relative `/_astro/` URL: attributes, `srcset` entries, `url()`
-  // and the JSON props of islands. Text that reads `/_astro/` changes too
-  // (documented in the static-builds guide); telling it apart from a URL in
-  // island props would take parsing each context.
-  return fragment.replace(/(?<![\w.\-/])\/_astro\//g, './_astro/');
+  return relativeAssetUrls(fragment);
 }
 
 // File types a story's HTML may still point at on the dev server, such as a

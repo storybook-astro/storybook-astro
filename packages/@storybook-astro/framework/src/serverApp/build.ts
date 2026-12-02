@@ -196,7 +196,14 @@ export async function buildStoryApp(options: {
         dedupe: projectFrameworkRuntimePackages(projectDir)
       },
       // The runtime imports the virtual modules above, so Vite must bundle it.
-      ssr: { noExternal: ['@storybook-astro/framework'] }
+      ssr: { noExternal: ['@storybook-astro/framework'] },
+      experimental: {
+        // Scripts and stylesheets load the files they need (a dynamic
+        // import's preloads, a `url()`) relative to themselves rather than
+        // from `/_astro/`, so a Storybook served under a subpath finds them.
+        renderBuiltUrl: (_filename: string, { hostType }: { hostType: string }) =>
+          hostType === 'js' || hostType === 'css' ? { relative: true } : undefined
+      }
     } as AstroInlineConfig['vite']
   };
   const config = {

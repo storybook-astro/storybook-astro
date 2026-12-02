@@ -45,7 +45,7 @@ describe('createServerRenderer', () => {
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(fetchMock).toHaveBeenCalledWith(
-      '/api/render',
+      './api/render',
       expect.objectContaining({
         method: 'POST',
         headers: {
@@ -75,7 +75,7 @@ describe('createServerRenderer', () => {
     await renderer.render(renderPayload, { timeoutMs: 1000 });
 
     expect(fetchMock).toHaveBeenCalledWith(
-      '/api/render',
+      './api/render',
       expect.objectContaining({
         headers: {
           'content-type': 'application/json',
