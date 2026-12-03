@@ -51,7 +51,7 @@ export default {
 
 Optional directory path to resolve Astro and framework integrations from. Useful when your Storybook is configured in a different directory than your project root (e.g., monorepos, monorepo workspaces).
 
-Default: `process.cwd()` (current working directory)
+Default: the folder that holds your Storybook config directory (the parent of `.storybook`)
 
 ```javascript
 export default {
@@ -174,6 +174,10 @@ Development mode (`storybook dev`) always uses the HMR-based renderer regardless
 
 Server-mode build settings. Only applies when `renderMode: 'server'`.
 
+:::note
+2.0 removed `server.serverUrl` and `STORYBOOK_ASTRO_SERVER_URL`: the render API is built into the same Astro app as the Storybook UI and runs on its origin. If you need the render server on another origin, stay on [Storybook Astro 1.x](/getting-started/requirements/#storybook-astro-1x).
+:::
+
 - **`adapter`** — Required. The [Astro adapter](https://docs.astro.build/en/guides/on-demand-rendering/) the render app is built with, called as you would in `astro.config`: `node({ mode: 'standalone' })` from `@astrojs/node`, `vercel()` from `@astrojs/vercel`, and so on. Install the adapter version that matches your Astro version. The adapter in your `astro.config` isn't used, since it targets your site rather than Storybook.
 - **`authToken`** — Optional token the render API requires on every render request. The preview sends it, and it's in the built preview, so anyone who can open the Storybook can read it; use it to keep other sites from calling the API, not as a secret. To keep the Storybook and its render API private, protect the deployment at the host, such as with Vercel's Deployment Protection or basic auth in front of the Node server.
 - **`authHeader`** — Optional HTTP header name for the token. Defaults to `'authorization'`, where the token may also be sent as `Bearer <token>`.
@@ -212,15 +216,25 @@ After the Storybook build, `storybook build` generates an Astro app with one ren
 
 Where the output goes depends on the adapter. With `@astrojs/node` in standalone mode it's `storybook-server/`, which you start with `node storybook-server/server/entry.mjs` (set `HOST` and `PORT` as for any Astro Node server). `@astrojs/vercel` writes `.vercel/output/`, which `vercel deploy --prebuilt` deploys.
 
-A Storybook can be served under a subpath behind a reverse proxy that strips it (`location /storybook/ { proxy_pass http://127.0.0.1:4321/; }` in nginx): the preview calls the render API at `./api/render`, relative to `iframe.html`, and the render API makes a story's `/_astro/` URLs relative (text in a story that reads `/_astro/` changes the same way). Server islands (`server:defer`) and actions still call `/_server-islands/` and `/_actions/` at the root of the host, so under a subpath they fail unless the proxy routes those paths to the app too. An image a client script imports as an object (`logo.src`), a root-relative path to a `public/` file (`/logo.svg`, `url(/fonts/a.woff2)`) and a URL built from `import.meta.env.BASE_URL` still point at the root of the host. This applies to static builds too. Without such a proxy, serve Storybook from the root of its host.
-
 Renders run one at a time in each server process, because a story's module mocks replace a module's exports for the length of its render.
 
 Each story file gets one render page, which imports every Astro component the file and the preview reach, and Astro ships the CSS of a page's imports. So a story also gets the styles of components another story in the same file renders, such as a decorator only one story uses. Scoped styles don't affect markup that isn't there, but `is:global` blocks and stylesheets those components import do. Dev and static builds ship only the CSS of the components a story renders.
 
+##### Serving under a subpath
+
+A Storybook can be served under a subpath behind a reverse proxy that strips it (`location /storybook/ { proxy_pass http://127.0.0.1:4321/; }` in nginx): the preview calls the render API at `./api/render`, relative to `iframe.html`, and the render API makes a story's `/_astro/` URLs relative (text in a story that reads `/_astro/` changes the same way). Server islands (`server:defer`) and actions still call `/_server-islands/` and `/_actions/` at the root of the host, so under a subpath they fail unless the proxy routes those paths to the app too. An image a client script imports as an object (`logo.src`), a root-relative path to a `public/` file (`/logo.svg`, `url(/fonts/a.woff2)`) and a URL built from `import.meta.env.BASE_URL` still point at the root of the host. This applies to static builds too. Without such a proxy, serve Storybook from the root of its host.
+
+#### `fonts`
+
+The Astro font families stories load, in the same shape as `fonts` in `astro.config`. Omit it to use the families in `astro.config`; when set, it replaces them, in dev and in builds. Pass `[]` for none. See [Fonts](/guides/styling/#fonts).
+
+#### `docgen`
+
+Controls the props table and description generated from a component's frontmatter JSDoc. Pass `false` to turn extraction off. See [Turning extraction off](/writing-stories/controls/#turning-extraction-off).
+
 #### `storyRules`
 
-Path to a story rules configuration file that defines per-story API mocks and module replacements.
+Path to a story rules configuration file that defines per-story API mocks and module replacements, relative to [`resolveFrom`](#resolvefrom). `{ configFile: './path' }` works too.
 
 Useful for mocking external APIs or replacing modules in specific stories:
 
@@ -351,7 +365,7 @@ export default preview;
 
 ### `parameters.renderer`
 
-Set on individual stories or at the meta level to delegate rendering to a specific framework renderer instead of the Astro Container API. The value is the integration's name — `'react'`, `'vue'`, `'svelte'`, `'preact'` or `'solid'` — not the Storybook renderer package:
+Set on individual stories or at the meta level to delegate rendering to a specific framework renderer instead of rendering the story on Astro's server. The value is the integration's name — `'react'`, `'vue'`, `'svelte'`, `'preact'` or `'solid'` — not the Storybook renderer package:
 
 ```javascript
 export default {
@@ -364,14 +378,16 @@ export default {
 
 ## `package.json` scripts
 
+Astro projects already use `dev` and `build` for `astro dev` and `astro build`, so give Storybook its own script names:
+
 ```json
 {
   "scripts": {
-    "dev": "storybook dev",
-    "build": "storybook build"
+    "storybook": "storybook dev",
+    "build-storybook": "storybook build"
   }
 }
 ```
 
-- **`dev`** — Starts the Storybook development server with live rendering and HMR
-- **`build`** — Produces the package's built Storybook artifact
+- **`storybook`** — Starts the Storybook development server with live rendering and HMR
+- **`build-storybook`** — Builds Storybook: a static site by default, or with [`renderMode: 'server'`](#rendermode), the Storybook UI and its Astro render app

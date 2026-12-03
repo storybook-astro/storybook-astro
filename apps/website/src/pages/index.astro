@@ -19,6 +19,9 @@ import ProjectStats from '@storybook-astro/components/ProjectStats/astro/Project
     <div class="install-cmd">
       <InstallCommandTabs client:idle />
     </div>
+    <p class="version-note">
+      On Astro 5? <a href="/getting-started/requirements/#storybook-astro-1x">Storybook Astro 1.x</a> still supports it.
+    </p>
   </section>
 
   <section class="metrics" aria-label="Project activity stats">
@@ -42,7 +45,7 @@ import ProjectStats from '@storybook-astro/components/ProjectStats/astro/Project
     <div class="feature">
       <div class="feature-icon">🧪</div>
       <h3>Portable Stories</h3>
-      <p>Use composeStories to test your stories in Vitest with full type safety and zero config.</p>
+      <p>Use composeStories to test your stories in Vitest with full type safety.</p>
     </div>
   </section>
 
@@ -151,6 +154,16 @@ import ProjectStats from '@storybook-astro/components/ProjectStats/astro/Project
     color: #f0f6fc;
     border-color: #484f58;
     text-decoration: none;
+  }
+
+  .version-note {
+    margin-top: 1rem;
+    font-size: 0.9rem;
+    color: #8b949e;
+  }
+
+  .version-note a {
+    color: #58a6ff;
   }
 
   .install-cmd {

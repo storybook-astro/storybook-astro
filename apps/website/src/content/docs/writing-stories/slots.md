@@ -237,7 +237,7 @@ Each slot row also has a text control in the Controls panel, so you can edit a s
 - **Slot content is an HTML string, a component, or a list** — write raw HTML strings (not JSX or Astro template syntax), pass an imported Astro component (bare or configured with `{ component, props, slots }`), or an array mixing them. Component **tags inside a string are not compiled** — always pass the imported reference.
 - **Multi-line content** — Use template literals (backtick strings) for readable multi-line slot content.
 - **No slot fallback in stories** — If you don't provide a `slots` entry, the component's `<slot>` fallback content (if any) will render.
-- **Static in builds** — Like other Astro component args, slot content is pre-rendered at build time. It's fully interactive in dev mode.
+- **Static in static builds** — Like other Astro component args, slot content is pre-rendered in a static build. It's fully interactive in dev mode and in server builds.
 
 ## See also
 

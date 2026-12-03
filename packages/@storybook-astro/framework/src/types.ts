@@ -30,9 +30,8 @@ type BaseFrameworkOptions = {
   /**
    * Astro font families to resolve and inject as @font-face CSS during story
    * rendering. Pass the same array you have in your `astro.config.ts` under
-   * `fonts:`. When set, it replaces the astro.config's fonts, in server builds
-   * too. The `local` provider isn't supported in development and static
-   * builds (#244).
+   * `fonts:`. When set, it replaces the astro.config's fonts, in builds too.
+   * The `local` provider isn't supported in development (#244).
    */
   fonts?: StorybookFontFamily[];
   /**

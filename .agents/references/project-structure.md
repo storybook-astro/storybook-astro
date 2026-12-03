@@ -144,7 +144,7 @@ Read in this order:
 
 From the `package.json` files:
 
-- **Node.js**: 20.16.0+, 22.19.0+, or 24.0.0+
+- **Node.js**: 22.19.0+ or 24+
 - **Yarn**: 4.12.0
 - **TypeScript**: 5.8.3+ in the repo; the framework accepts TypeScript 5 or 6
 - **Vite**: 7 or 8

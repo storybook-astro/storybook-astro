@@ -44,7 +44,6 @@ async function loadPrerenderedStories() {
   if (!prerenderedStoriesPromise) {
     const jsonPath = resolvePrerenderedStoriesUrl();
 
-    // eslint-disable-next-line n/no-unsupported-features/node-builtins
     prerenderedStoriesPromise = fetch(jsonPath).then(async (response) => {
       if (!response.ok) {
         throw new Error(

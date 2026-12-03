@@ -4,7 +4,7 @@
   "type": "module",
   "version": "0.0.1",
   "engines": {
-    "node": ">=20.16.0 || >=22.19.0 || >=24.0.0"
+    "node": "^22.19.0 || >=24.0.0"
   },
   "scripts": {
     "dev": "yarn build:packages && yarn workspaces foreach -A --parallel --interlaced --exclude '@storybook-astro/{integration-astro6-server,integration-astro7-server}' run dev",

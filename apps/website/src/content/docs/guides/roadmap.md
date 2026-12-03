@@ -7,21 +7,21 @@ This page lists what's planned for Storybook Astro. Each item links to the GitHu
 
 ## 2.0
 
-2.0 is the next major release. Until it ships, 1.x stays the `latest` release on npm and gets critical fixes. The [2.0 milestone](https://github.com/storybook-astro/storybook-astro/milestone/4) lists the work.
+2.0 moves builds to `astro build` and supports Astro 6 and 7. [Storybook Astro 1.x](/getting-started/requirements/#storybook-astro-1x) stays available for Astro 5 projects and gets critical fixes. The [2.0 milestone](https://github.com/storybook-astro/storybook-astro/milestone/4) lists the work.
 
 ### Builds through `astro build`
 
-🚧 **In Progress** · [Issue #423](https://github.com/storybook-astro/storybook-astro/issues/423)
+✅ **Done** · [Issue #423](https://github.com/storybook-astro/storybook-astro/issues/423)
 
-`storybook build` builds Astro stories with a real Astro build of a generated app, one page per story file, in both static and server mode. Astro then handles what Storybook Astro reimplements today: component CSS, `url()` assets, islands, scripts, fonts and images, the way your own site gets them. In server mode the render app deploys with Astro's own adapters (`@astrojs/node`, `@astrojs/vercel` and so on). It's also the base for keeping Controls live for Astro stories in a deployed Storybook, planned for 2.1 ([Issue #156](https://github.com/storybook-astro/storybook-astro/issues/156)).
+`storybook build` now builds Astro stories with a real Astro build of a generated app, in both static and server mode: one page per story file in server mode, and one page per set of components the stories render in static mode. Astro handles what Storybook Astro used to reimplement: component CSS, `url()` assets, islands, scripts, fonts and images, the way your own site gets them. In server mode the render app deploys with Astro's own adapters (`@astrojs/node`, `@astrojs/vercel` and so on), and Controls stay live for Astro stories in the deployed Storybook.
 
-Server and static mode build this way now, and a built Storybook works under a subpath (in server mode, except for server islands and actions).
+A built Storybook also works under a subpath (in server mode, except for server islands and actions).
 
 ### Settings from `astro.config`
 
 📋 **Planned** · [Issue #424](https://github.com/storybook-astro/storybook-astro/issues/424)
 
-Storybook Astro reads your integrations from `astro.config`, so you no longer repeat them in `.storybook/main.js` (`framework.options.integrations` becomes an optional override). The rest of the config applies too, such as aliases, `vite.css`, markdown and image settings, instead of the handful of fields read today.
+Storybook Astro reads your integrations from `astro.config`, so you no longer repeat them in `.storybook/main.js` (`framework.options.integrations` becomes an optional override). In dev, the rest of the config applies too, such as aliases, `vite.css`, markdown and image settings, instead of the handful of fields read today. (Static and server builds already use your whole `astro.config`.)
 
 ### Faster, cancellable renders in dev
 
@@ -31,9 +31,9 @@ Dev renders move from Vite's HMR channel to an HTTP request, so a render you nav
 
 ### Supported versions
 
-- Storybook 10.6 and later, including 11 ([Issue #316](https://github.com/storybook-astro/storybook-astro/issues/316))
-- Node 22.12 and later ([Issue #318](https://github.com/storybook-astro/storybook-astro/issues/318))
-- Astro 6 and 7: the current Astro major and the one before. Astro 5 projects stay on 1.x.
+- Storybook 10 and 11
+- Node 22.19 and later, or 24 and later ([Issue #318](https://github.com/storybook-astro/storybook-astro/issues/318))
+- Astro 6 and 7: the current Astro major and the one before. Astro 5 projects stay on [1.x](/getting-started/requirements/#storybook-astro-1x).
 
 The migration guide is tracked in [Issue #321](https://github.com/storybook-astro/storybook-astro/issues/321), and installing with `npm create storybook` on Storybook 11 in [Issue #409](https://github.com/storybook-astro/storybook-astro/issues/409).
 
@@ -53,12 +53,12 @@ An "Astro" tab in the Storybook panel that shows, for the selected story, the HT
 
 ### More Astro Features
 
-Once stories build as real Astro pages, some of these may come within reach. Each is reassessed after 2.0:
+Now that builds render stories as real Astro pages, some of these may come within reach. Each is reassessed after 2.0:
 
-- **Content collections** (`astro:content`, [Issue #166](https://github.com/storybook-astro/storybook-astro/issues/166))
-- **Server islands and API routes**
+- **Content collections in dev** (`astro:content`, [Issue #166](https://github.com/storybook-astro/storybook-astro/issues/166))
+- **API routes**
 - **Middleware and environment variables** (`astro:env`)
-- **Internationalization** (i18n routing and helpers)
+- **Internationalization** (i18n routing)
 - **View Transitions**
 
 ## Recently Completed
@@ -105,11 +105,11 @@ A story now gets the CSS an Astro page would: each `<style>` block, compiled and
 
 ## Known Limitations
 
-- **Astro components in static builds** are pre-rendered with default args — the Controls panel is automatically disabled for these stories in static builds (framework components remain fully interactive)
-- **Client-side behavior** of Astro components requires end-to-end tests (Playwright, Cypress) as the Container API doesn't execute script tags
+- **Astro components in static builds** are pre-rendered with each story's args — the Controls panel is automatically disabled for these stories in static builds (framework components remain fully interactive)
+- **Client-side behavior** of Astro components can't be tested with portable stories, since happy-dom doesn't run their scripts. Use the [Storybook Test addon](/guides/testing/) or end-to-end tests (Playwright, Cypress)
 - **Circular component references** are not yet detected or prevented when passing components as props
 - **Module hot-reloading** with nested component references may require manual refresh in some cases
-- **Function args are not supported for Astro component stories** — args are serialized over Vite HMR to the server-side Container, so function values (callbacks, render functions) cannot be passed. Astro components rarely need function props, but if yours does, consider wrapping the logic server-side or delegating to a framework component.
+- **Function args are not supported for Astro component stories** — args are serialized to the server (over Vite HMR in dev, to the render API in server builds, at build time in static builds), so function values (callbacks, render functions) cannot be passed. Astro components rarely need function props, but if yours does, consider wrapping the logic server-side or delegating to a framework component.
 
 ## Feature Support
 
@@ -127,20 +127,19 @@ This table tracks compatibility of Astro's built-in framework features with Stor
 | Static Builds | ✅ Supported | `storybook build` with build-time pre-rendering of Astro component stories (default mode) |
 | Server Builds | ✅ Supported | `renderMode: 'server'` renders stories on request in an Astro app built with `astro build` and your Astro adapter. See [`server`](/reference/configuration/#server) |
 | `astro:assets` (Image) | ✅ Supported | Components using `<Image>` render correctly. Import image assets as `ImageMetadata` and pass as props. [See Images guide](/guides/images/) |
-| Font Provider API | 🚧 Partial | `<Font>` component renders with provider-resolved URLs (Google, Bunny, Fontsource) in dev, static and server builds. Missing in dev and static builds: the `local` provider, preload links, Capsize fallback metrics, font file emission. [See Styling guide](/guides/styling/#astro-font-provider-api) |
+| Font Provider API | 🚧 Partial | `<Font>` component renders with provider-resolved URLs (Google, Bunny, Fontsource) in dev, static and server builds. Missing in dev: the `local` provider. Missing in dev and static builds, for families the preview's head defines: preload links, Capsize fallback metrics, font file emission. [See Styling guide](/guides/styling/#astro-font-provider-api) |
 | Nested Components (Template) | ✅ Supported | Components using other Astro components in templates render correctly |
 | Nested Components (Props) | ✅ Supported | Pass Astro component factories as props (e.g. `args: { Icon: MyIcon }`). See [Props guide](/writing-stories/props/) |
 | Nested Components (Slots) | ✅ Supported | Pass Astro component factories as slot content (e.g. `slots: { default: ChildComponent }`). See [Slots guide](/writing-stories/slots/) |
-| View Transitions | ❌ Not Supported | Astro's View Transitions API (`<ViewTransitions />`) |
-| Content Collections | ❌ Not Supported | `astro:content` module for type-safe content management |
+| View Transitions | ❌ Not Supported | Astro's View Transitions API (`<ClientRouter />`) |
+| Content Collections | 🚧 Partial | `astro:content` works in static and server builds, which read your `content.config`; not yet in dev ([#166](https://github.com/storybook-astro/storybook-astro/issues/166)) |
 | Middleware | ❌ Not Supported | Astro's middleware system for request/response handling |
 | API Routes | ❌ Not Supported | Server endpoints (`/pages/api/*` routes) |
-| Server Islands | ❌ Not Supported | Dynamic content islands with server-side rendering |
-| Actions | ❌ Not Supported | Type-safe backend functions (`astro:actions`) |
+| Server Islands | 🚧 Partial | `server:defer` works in server builds (not under a subpath) and renders in place in static builds |
+| Actions | 🚧 Partial | `astro:actions` works in server builds (not under a subpath) |
 | Environment Variables | ❌ Not Supported | `astro:env` module for managing environment variables |
-| Glob Imports | ❌ Not Supported | `Astro.glob()` for batch file imports |
 | Database Integration | ❌ Not Supported | Astro DB and database utilities |
-| Internationalization (i18n) | ❌ Not Supported | Built-in i18n routing and helpers |
+| Internationalization (i18n) | 🚧 Partial | `astro:i18n` helpers work in static and server builds, with your locales; no i18n routing |
 | Prefetch | ❌ Not Supported | Automatic page prefetching utilities |
 | Dev Toolbar | ❌ Not Supported | Development toolbar integrations |
 | Markdown/MDX Features | ❌ Not Supported | Advanced markdown processing beyond basic rendering |
@@ -155,7 +154,7 @@ This table tracks compatibility of Storybook's built-in features when used with 
 | Feature | Status | Description |
 |---------|--------|-------------|
 | Stories (CSF) | ✅ Supported | Component Story Format for defining stories |
-| Args & Controls | ✅ Supported | Interactive controls for component props, and a text control for each slot (dev only for Astro components; pre-rendered in static builds) |
+| Args & Controls | ✅ Supported | Interactive controls for component props, and a text control for each slot (dev and server builds for Astro components; pre-rendered in static builds) |
 | Actions | ✅ Supported | Log user interactions and events |
 | Docs (Autodocs) | ✅ Supported | Automatic documentation pages, with props tables generated from frontmatter JSDoc and a Slots section listing each slot |
 | Docs (MDX) | ✅ Supported | Custom documentation pages with MDX |

@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Removed
 - **Breaking:** server mode's snapshot render server is gone (#423), with `framework.options.server.serverUrl`, `STORYBOOK_ASTRO_SERVER_URL` and the generated Hono app in `storybook-server/index.js`. The render API is part of the Astro-built app and always runs on the Storybook origin. Storybook warns when either setting is still there.
 - **Breaking:** Astro 5 and Vite 6 are no longer supported (#433). Storybook Astro 2.0 supports Astro 6 (Vite 7) and Astro 7 (Vite 8). Astro 5 projects keep using 1.x. The peer ranges drop `astro` 5, `vite` 6 and the integration majors only Astro 5 uses (`@astrojs/alpinejs` 0.4, `@astrojs/preact` 4, `@astrojs/react` 4, `@astrojs/solid-js` 5, `@astrojs/svelte` 7, `@astrojs/vue` 5). Storybook no longer looks for `astro.config.cjs` or `astro.config.cts`, which only Astro 5 reads.
+- **Breaking:** Node.js 20 is no longer supported. Both packages now need Node.js 22.19.0+ or 24+: Astro 6.0.6 and later need 22.12.0+, and Storybook 10 needs 22.19.0+ on Node 22. Node 20 worked with Astro 5 and Astro 6.0.0–6.0.5; on Node 20, stay on 1.x.
 
 ## [1.19.1] - 2026-11-30
 
