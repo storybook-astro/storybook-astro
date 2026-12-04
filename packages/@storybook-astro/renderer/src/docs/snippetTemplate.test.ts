@@ -258,6 +258,18 @@ describe('the snippet template (issue #444)', () => {
     );
   });
 
+  test('a slot the story leaves empty prints in its place once a control fills it', () => {
+    const storyArgs = { title: 'Hi', slots: { header: '', default: '<p>Body</p>' } };
+    const changed = { 'slot-header': 'Title' };
+    const fresh = generateAstroSource('Card', { ...storyArgs, ...changed }, {
+      importPath: './Card.astro',
+      initialArgs: storyArgs
+    });
+
+    expect(snippetAfterEdit(storyArgs, changed)).toBe(fresh);
+    expect(fresh).toContain('<Fragment slot="header">Title</Fragment>\n  <p>Body</p>');
+  });
+
   test('editing a prop keeps the slots as written', () => {
     const args = { title: 'Hi', slots: { default: '<p>Body</p>' } };
 

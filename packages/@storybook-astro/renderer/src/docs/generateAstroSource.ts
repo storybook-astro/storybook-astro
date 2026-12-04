@@ -114,7 +114,8 @@ export type AstroHole =
   /**
    * The end of the tag and its children. `slots` holds the story's slot
    * content as the snippet prints it, so a slot a control didn't change keeps
-   * it. `nonTextSlots` names the slots whose story content isn't text, such as
+   * it, and an empty slot as `''`, so one a control fills prints in the
+   * story's slot order. `nonTextSlots` names the slots whose story content isn't text, such as
    * a component, which a `slot-<name>` arg doesn't replace (#267).
    */
   | {
@@ -557,29 +558,30 @@ function nonTextSlotsOf(initialArgs: Record<string, ArgValue> | undefined): stri
   return Object.keys(slots).filter((slot) => holdsNonText(slots, slot));
 }
 
-/** Each slot's content as the snippet prints it, leaving out empty slots. */
+/**
+ * Each slot's content as the snippet prints it, in the story's order. An empty
+ * slot keeps its place as `''`, so the `children` hole fills a slot a control
+ * gives content where a fresh snippet prints it; `childrenOf` leaves it out.
+ */
 function printSlots(slots: ArgValue): Record<string, string> {
   if (!slots || typeof slots !== 'object' || Array.isArray(slots)) {
     return {};
   }
 
-  const printed: Record<string, string> = {};
-
-  for (const [slotName, content] of Object.entries(slots as Record<string, ArgValue>)) {
-    const text = slotContentToString(content);
-
-    if (text) {
-      printed[slotName] = text;
-    }
-  }
-
-  return printed;
+  return Object.fromEntries(
+    Object.entries(slots as Record<string, ArgValue>).map(([slotName, content]) => [
+      slotName,
+      slotContentToString(content) ?? ''
+    ])
+  );
 }
 
 function childrenOf(slots: Record<string, string>): string[] {
-  return Object.entries(slots).map(([slotName, text]) =>
-    slotName === 'default' ? text : `<Fragment slot="${slotName}">${text}</Fragment>`
-  );
+  return Object.entries(slots)
+    .filter(([, text]) => text !== '')
+    .map(([slotName, text]) =>
+      slotName === 'default' ? text : `<Fragment slot="${slotName}">${text}</Fragment>`
+    );
 }
 
 /**
