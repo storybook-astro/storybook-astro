@@ -288,10 +288,10 @@ export async function buildStoryApp(options: {
     // runtime out of the bundle; Astro 6's config schema rejects it, so only
     // the memory driver is set for everyone else.
     ...(overrides.output === 'server' &&
-      userConfig.session !== false && { session: { driver: astro.sessionDrivers.memory() } }),
+      (userConfig.session as unknown) !== false && { session: { driver: astro.sessionDrivers.memory() } }),
     integrations: [
       ...(await withFrameworkIntegrations(userConfig.integrations ?? [], frameworkOptions, projectDir)).map(
-        forStoryBuild
+        (integration) => forStoryBuild(integration, { dropSession: overrides.output === 'server' })
       ),
       ...(options.integrations ?? [])
     ],
@@ -384,8 +384,8 @@ export async function withFrameworkIntegrations(
  * config changes apply, but it adds no pages (Starlight's docs, a sitemap's
  * routes) and doesn't post-process the build output (sitemap files, Pagefind),
  * since the output is Storybook's. Integrations it adds through `updateConfig`
- * get the same treatment, and its `session` change is dropped, since the render
- * app has its own session driver.
+ * get the same treatment. With `dropSession` (server builds), its `session`
+ * change is dropped too, since the render app sets its own session driver.
  *
  * Its `page` and `head-inline` scripts are left out too, as dev and static
  * renders leave them out: the renderer re-runs a render's scripts on every
@@ -394,7 +394,7 @@ export async function withFrameworkIntegrations(
  * So is its middleware, like the site's own: an auth or locale middleware
  * could redirect or answer the render API's requests.
  */
-export function forStoryBuild(integration: unknown): AstroIntegration {
+export function forStoryBuild(integration: unknown, { dropSession = false } = {}): AstroIntegration {
   const { name, hooks } = integration as AstroIntegration;
   const setup = hooks['astro:config:setup'];
   const { 'astro:build:done': _buildDone, ...otherHooks } = hooks;
@@ -415,12 +415,19 @@ export function forStoryBuild(integration: unknown): AstroIntegration {
               }
             },
             updateConfig: (update) => {
-              // The render app's session driver is set in the inline config.
-              const { session: _session, ...rest } = update;
+              // A server build's session driver is set in the inline config.
+              const { session: _session, ...withoutSession } = update;
+              const rest = dropSession ? withoutSession : update;
 
               return params.updateConfig(
                 rest.integrations
-                  ? { ...rest, integrations: rest.integrations.flat().filter(Boolean).map(forStoryBuild) }
+                  ? {
+                      ...rest,
+                      integrations: rest.integrations
+                        .flat()
+                        .filter(Boolean)
+                        .map((added) => forStoryBuild(added, { dropSession }))
+                    }
                   : rest
               );
             }
