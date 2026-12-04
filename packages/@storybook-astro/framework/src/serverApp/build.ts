@@ -241,6 +241,7 @@ export async function buildStoryApp(options: {
     // them as they are, like dev builds do, instead of through an `/_image`
     // endpoint that would look for them in the app's sources.
     image: { service: { entrypoint: '@storybook-astro/framework/image-service' } },
+    ...(options.overrides.output === 'server' ? memorySession(astro.sessionDrivers) : {}),
     ...options.overrides,
     // The story HTML and the renderer expect Astro's files in `_astro/`; a
     // site's own folder name could also collide with Storybook's `assets/`.
@@ -484,6 +485,16 @@ function escapeRegExp(text: string) {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
+/**
+ * Stories never use sessions, but an adapter that finds no session driver adds
+ * its own store: `@astrojs/cloudflare` binds a KV namespace named `SESSION`,
+ * which a deploy then has to provision. A memory driver keeps that out of
+ * every render app. Astro versions without `sessionDrivers` get no override.
+ */
+export function memorySession(sessionDrivers?: { memory?: () => unknown }) {
+  return sessionDrivers?.memory ? { session: { driver: sessionDrivers.memory() } } : {};
+}
+
 export function importSpecifier(fromFile: string, toFile: string) {
   const specifier = relative(dirname(fromFile), toFile).replace(/\\/g, '/');
 
@@ -493,13 +504,14 @@ export function importSpecifier(fromFile: string, toFile: string) {
 /** The project's own `astro`, so the render app is built by the Astro version it uses. */
 async function importProjectAstro(projectDir: string): Promise<{
   build: typeof astroBuild;
+  sessionDrivers?: { memory?: () => unknown };
   mergeConfig: (base: Record<string, unknown>, overrides: Record<string, unknown>) => Record<string, unknown>;
 }> {
   const require = createRequire(resolve(projectDir, 'package.json'));
-  const [{ build }, { mergeConfig }] = await Promise.all([
+  const [{ build }, { mergeConfig, sessionDrivers }] = await Promise.all([
     import(pathToFileURL(require.resolve('astro')).href),
     import(pathToFileURL(require.resolve('astro/config')).href)
   ]);
 
-  return { build, mergeConfig };
+  return { build, mergeConfig, sessionDrivers };
 }

@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import {
   browserBuiltUrl,
   forStoryBuild,
+  memorySession,
   groupStoriesByFile,
   relativeStylesheetUrls,
   storyAstroImportsFile,
@@ -303,3 +304,15 @@ test("the adapter's build:done hook finds the stylesheets already relative, as @
   }
 });
 
+
+describe('memorySession', () => {
+  test("gives the render app a memory session driver, so an adapter doesn't add its own store", () => {
+    const driver = { entrypoint: 'unstorage/drivers/memory' };
+
+    expect(memorySession({ memory: () => driver })).toEqual({ session: { driver } });
+  });
+
+  test('leaves the session alone on an Astro without session drivers', () => {
+    expect(memorySession(undefined)).toEqual({});
+  });
+});
