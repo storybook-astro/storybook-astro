@@ -29,8 +29,8 @@ import {
  * the initial args and the merged `docs.source` parameters. Any other story
  * still gets this snippet: one the provider gave no snippet or template (its
  * args aren't literals, say), one whose preview-level args or `objectProps`
- * the provider can't see, and one with an argTypes `mapping`, which Storybook
- * would fill with the unmapped value. So does a story whose `slots` arg a
+ * the provider can't see, and one whose args an argTypes `mapping` changed,
+ * which Storybook would fill with the option's key. So does a story whose `slots` arg a
  * control or `updateArgs` unset: Storybook gives the template's `children`
  * hole only the args that are set, so its filled snippet would keep the old
  * slot content. A standalone `<Source>` block shows Storybook's snippet
@@ -138,18 +138,21 @@ function features(): Record<string, unknown> | undefined {
  * Storybook's own emit does. Without the service, or when the load fails, the
  * decorator emits as before.
  *
- * A story with an argTypes `mapping` always gets this decorator's snippet:
- * Storybook fills the template with the args before mapping, so it would
- * print the option's key where the canvas renders the value it maps to.
+ * Storybook fills the template with `unmappedArgs`: the args before an
+ * argTypes `mapping` turns an option's key into its value, and with the
+ * conditional (`if`) args the canvas doesn't get. So whenever the canvas got
+ * other args, such as a mapped value, the decorator's snippet, printed from
+ * those args, is the one that matches it. (`context.argTypes`, which would
+ * name the mappings, throws on Storybook 11 with the Docgen Server on.)
  */
 async function storybookShowsThisSnippet(context: StoryContext<AstroRenderer>): Promise<boolean> {
   const input = { id: context.id.split('--')[0], scope: 'all' } as const;
 
-  if (Object.values(context.argTypes ?? {}).some((argType) => argType?.mapping)) {
-    return false;
-  }
-
   try {
+    if (!sameArgs(context.args, context.unmappedArgs)) {
+      return false;
+    }
+
     // A namespace import: `getService` isn't in Storybook before 10.5, and a
     // named import of it would fail to load the module there.
     const { getService } = previewApi as unknown as { getService: GetStoryDocsService };

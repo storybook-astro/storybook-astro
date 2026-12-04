@@ -547,9 +547,10 @@ an imported fixture (see [Components manifest and AI agents](#components-manifes
 keeps the snippet generated in the browser from its current args, as on
 Storybook 10. So does a story the stories file's snippet doesn't match: one
 with args or `docs.source.objectProps` set in `.storybook/preview.js`. So does
-every story with an argTypes `mapping`, since Storybook fills in the option you
-pick rather than the value it maps to, and a story Storybook has no template
-for, such as on a Storybook 11 prerelease before 11.0.0-rc.2. Clearing a
+a story whose current args an argTypes `mapping` turns into other values,
+since Storybook fills in the option you pick rather than the value it maps to,
+and a story Storybook has no template for, such as on a Storybook 11
+prerelease before 11.0.0-rc.2. Clearing a
 story's whole `slots` arg switches to that snippet too, since Storybook can't
 fill that change in. Storybook emits its own snippet as well, so the Code
 panel may show it for a moment before this one replaces it. The Code panel

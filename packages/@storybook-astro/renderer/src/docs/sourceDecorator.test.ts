@@ -244,6 +244,15 @@ function providerStoryDoc(args: Record<string, unknown>) {
   };
 }
 
+/** A story context as Storybook 11 with the Docgen Server on passes it: reading `argTypes` throws. */
+function withHiddenArgTypes(storyContext: object) {
+  return Object.defineProperty(storyContext, 'argTypes', {
+    get() {
+      throw new Error('`argTypes` is no longer part of the story context');
+    }
+  }) as never;
+}
+
 /** Lets the decorator's wait for the story docs run out. */
 const settle = () => new Promise((resolve) => setTimeout(resolve, 10));
 
@@ -307,17 +316,15 @@ describe('on Storybook 11 with live snippets on (issue #444)', () => {
   });
 
   test.each([
-    ['the story sets the mapped arg to a key', { icon: 'Arrow' }, { icon: { name: 'arrow' } }],
-    ['the story leaves the mapped arg out', {}, { icon: { name: 'arrow' } }],
-    ['the story sets the mapped arg to a value that is no key', { icon: 'none' }, { icon: 'none' }]
+    ['the story sets the mapped arg to a key', { icon: 'Arrow' }, { icon: 'Arrow' }],
+    ['a control picks a key for a mapped arg the story leaves out', {}, { icon: 'Arrow' }]
   ])(
     'an argTypes mapping keeps this snippet, which prints the value the canvas renders: %s',
-    async (_, initialArgs, args) => {
+    async (_, initialArgs, unmappedArgs) => {
+      const args = { icon: { name: 'arrow' } };
+
       storyDocsService({ 'astro-card--default': providerStoryDoc(initialArgs) });
-      sourceDecorator(
-        storyFn,
-        context({ args, initialArgs, argTypes: { icon: { mapping: { Arrow: { name: 'arrow' } } } } })
-      );
+      sourceDecorator(storyFn, withHiddenArgTypes(context({ args, unmappedArgs, initialArgs })));
 
       await vi.waitFor(() => expect(emitTransformCode).toHaveBeenCalledTimes(1));
       expect(emitTransformCode.mock.calls[0][0]).toBe(
@@ -325,6 +332,16 @@ describe('on Storybook 11 with live snippets on (issue #444)', () => {
       );
     }
   );
+
+  test('a mapped arg set to a value that is no key is left to Storybook, which prints the same value', async () => {
+    const args = { icon: 'none', title: 'Hello' };
+
+    storyDocsService({ 'astro-card--default': providerStoryDoc(args) });
+    sourceDecorator(storyFn, withHiddenArgTypes(context({ args })));
+    await settle();
+
+    expect(emitTransformCode).not.toHaveBeenCalled();
+  });
 
   test('a story whose story docs have its snippet but no template keeps this snippet', async () => {
     storyDocsService({ 'astro-card--default': { snippet: providerSnippet({ title: 'Hello' }) } });
