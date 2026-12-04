@@ -125,7 +125,9 @@ vi.mock('storybook/internal/common', async (importOriginal) => {
 const storyDocsBuilder = vi.hoisted(() => ({
   error: undefined as Error | undefined,
   loadError: undefined as Error | undefined,
-  payload: undefined as StoryDocsPayload | undefined
+  payload: undefined as StoryDocsPayload | undefined,
+  /** The context the provider last called the builder with. */
+  context: undefined as StoryDocsPayloadModule.StoryDocsPayloadContext | undefined
 }));
 
 vi.mock('./docgen/story-docs-payload.ts', async (importOriginal) => {
@@ -140,6 +142,8 @@ vi.mock('./docgen/story-docs-payload.ts', async (importOriginal) => {
       }
 
       return (...args: Parameters<typeof actual.buildStoryDocsPayload>) => {
+        storyDocsBuilder.context = args[1];
+
         if (storyDocsBuilder.error) {
           throw storyDocsBuilder.error;
         }
@@ -169,6 +173,7 @@ afterEach(() => {
   storyDocsBuilder.error = undefined;
   storyDocsBuilder.payload = undefined;
   storyDocsBuilder.loadError = undefined;
+  storyDocsBuilder.context = undefined;
 });
 
 describe('contributing the Docgen Server descriptor', () => {
@@ -564,6 +569,16 @@ describe('providing story docs for AI agents (issue #354)', () => {
     expect(next).toHaveBeenCalledWith({ entry: reactEntry });
   });
 
+  test('asks for no snippet templates, which Storybook 10 has no printer for', async () => {
+    storyDocsBuilder.payload = { id: 'components-card', name: 'Card', path: './src/Card.stories.jsx', stories: {} };
+
+    const provider = await experimental_storyDocsProvider(vi.fn(async () => undefined));
+
+    await extractOf(provider)({ entry: reactEntry });
+
+    expect(storyDocsBuilder.context).toEqual({ templates: false });
+  });
+
   test('passes the request on to the next provider when building the story docs throws', async () => {
     storyDocsBuilder.error = new Error('Unexpected stories file');
 
@@ -612,12 +627,74 @@ describe('story docs on Storybook 11, where providers are objects (issue #420)',
     stories: {}
   };
 
-  test('hands back an object, keeping the next provider\'s printHole', async () => {
+  test('hands back an object whose printHole is the Astro printer, over the next provider\'s (issue #444)', async () => {
     const next = { extract: vi.fn(async () => theirs), printHole: '/react/print-hole.js' };
     const provider = await experimental_storyDocsProvider(next);
 
     expect(typeof provider).toBe('object');
-    expect(provider).toMatchObject({ printHole: '/react/print-hole.js' });
+    expect((provider as { printHole?: string }).printHole).toBe(
+      fileURLToPath(import.meta.resolve('@storybook-astro/renderer/register-print-hole'))
+    );
+  });
+
+  test('asks for snippet templates, which Storybook 11 fills as Controls change (issue #444)', async () => {
+    storyDocsBuilder.payload = { id: 'components-card', name: 'Card', path: './src/Card.stories.jsx', stories: {} };
+
+    const provider = await experimental_storyDocsProvider({ extract: vi.fn(async () => theirs) });
+
+    await extractOf(provider)({ entry: reactEntry });
+
+    expect(storyDocsBuilder.context).toEqual({ templates: true });
+  });
+
+  test('an Astro story never keeps the next provider\'s template (issue #444)', async () => {
+    const ours: StoryDocsPayload = {
+      id: 'components-card',
+      name: 'Card',
+      path: './src/Card.stories.jsx',
+      stories: {
+        'components-card--default': { id: 'components-card--default', name: 'Default', snippet: '<Card />' }
+      }
+    };
+    const reactTemplate = ['<Card', { kind: 'attrs', spread: true, except: [], text: '' }, ' />'];
+
+    storyDocsBuilder.payload = ours;
+
+    const next = {
+      extract: vi.fn(async () => ({
+        ...theirs,
+        stories: {
+          'components-card--default': {
+            id: 'components-card--default',
+            name: 'Default',
+            snippet: '<Card />',
+            template: reactTemplate
+          }
+        }
+      }))
+    };
+    const provider = await experimental_storyDocsProvider(next);
+    const payload = await extractOf(provider)({ entry: reactEntry });
+
+    expect(payload?.stories['components-card--default']).not.toHaveProperty('template');
+  });
+
+  test('a stories file passed on keeps its snippets but not the templates the Astro printer cannot fill (issue #444)', async () => {
+    const reactStory = {
+      id: 'react-widget--default',
+      name: 'Default',
+      snippet: 'const Default = () => <Widget />;',
+      template: ['const Default = () => <Widget', { kind: 'attrs', spread: true, except: [], text: '' }, ' />;']
+    };
+    const next = { extract: vi.fn(async () => ({ ...theirs, stories: { [reactStory.id]: reactStory } })) };
+    const provider = await experimental_storyDocsProvider(next);
+    const payload = await extractOf(provider)({ entry: reactEntry });
+
+    expect(payload?.stories[reactStory.id]).toEqual({
+      id: reactStory.id,
+      name: 'Default',
+      snippet: 'const Default = () => <Widget />;'
+    });
   });
 
   test('passes a stories file it does not document to the next provider\'s extract', async () => {

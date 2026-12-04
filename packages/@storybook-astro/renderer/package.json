@@ -59,6 +59,7 @@
       "types": "./dist/docs/generateAstroSource.d.ts",
       "import": "./dist/docs/generateAstroSource.js"
     },
+    "./register-print-hole": "./dist/docs/registerPrintHole.js",
     "./slotArgs": {
       "types": "./dist/slotArgs.d.ts",
       "import": "./dist/slotArgs.js"

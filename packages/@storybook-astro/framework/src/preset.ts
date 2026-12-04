@@ -401,12 +401,22 @@ export const experimental_docgenProvider = async (
  * functions. From 11.0.0-rc.2 they're objects that carry the function as
  * `extract` (storybookjs/storybook#37205, #420). This checks the shape it was
  * given rather than the Storybook version, and hands back the same shape.
+ *
+ * The object shape also carries `printHole`, the module that registers the
+ * printer for the snippet templates the provider writes, so the Code panel,
+ * Show code and the `Source` block follow Controls (issue #444). Storybook
+ * registers one printer for the whole chain, so this provider sets its own
+ * over the next provider's, and drops the templates the next provider wrote
+ * for stories files this provider passes on: the Astro printer can't fill
+ * them, and those stories keep their snippets as written.
  */
 // eslint-disable-next-line camelcase -- the preset key Storybook core reads.
 export const experimental_storyDocsProvider = async (
   next: StoryDocsProviderOnAnyVersion
 ): Promise<StoryDocsProviderOnAnyVersion> => {
-  const extractNext = typeof next === 'function' ? next : next.extract;
+  const fillsTemplates = typeof next !== 'function';
+  const extractNext: ExtractStoryDocs =
+    typeof next === 'function' ? next : async (input) => withoutTemplates(await next.extract(input));
 
   const extract: ExtractStoryDocs = async (input) => {
     let ours: StoryDocsPayload | undefined;
@@ -414,7 +424,7 @@ export const experimental_storyDocsProvider = async (
     try {
       const { buildStoryDocsPayload } = await import('./docgen/story-docs-payload.ts');
 
-      ours = await buildStoryDocsPayload(input);
+      ours = await buildStoryDocsPayload(input, { templates: fillsTemplates });
     } catch {
       // A stories file this provider can't handle, or a module that fails to
       // load on this Storybook version, shouldn't fail the request: the rest
@@ -423,18 +433,47 @@ export const experimental_storyDocsProvider = async (
     }
 
     // Merged over the rest of the chain, as `@storybook/react` merges its own.
+    // `stories` is ours alone, so no story keeps another provider's template.
     // Our snippets each import their component, so another provider's `import`
     // (which core prints above every snippet) is dropped.
     return ours ? { ...(await extractNext(input)), ...ours, import: undefined } : extractNext(input);
   };
 
-  return typeof next === 'function' ? extract : { ...next, extract };
+  if (!fillsTemplates) {
+    return extract;
+  }
+
+  return {
+    ...next,
+    extract,
+    printHole: fileURLToPath(import.meta.resolve('@storybook-astro/renderer/register-print-hole'))
+  };
 };
 
 type ExtractStoryDocs = (input: StoryDocsProviderInput) => Promise<StoryDocsPayload | undefined>;
 
 /** Before Storybook 11.0.0-rc.2 the provider is the function; from rc.2 it's an object holding it. */
 type StoryDocsProviderOnAnyVersion = ExtractStoryDocs | { extract: ExtractStoryDocs, printHole?: string };
+
+/** The payload without its stories' `template`s, or the payload itself when none has one. */
+function withoutTemplates(payload: StoryDocsPayload | undefined): StoryDocsPayload | undefined {
+  const stories = Object.entries(payload?.stories ?? {});
+
+  if (!payload || !stories.some(([, story]) => 'template' in story)) {
+    return payload;
+  }
+
+  return {
+    ...payload,
+    stories: Object.fromEntries(
+      stories.map(([id, story]) => {
+        const { template: _template, ...rest } = story as typeof story & { template?: unknown };
+
+        return [id, rest];
+      })
+    )
+  };
+}
 
 /**
  * Declares which engine produced the Docgen Server's payloads. With the

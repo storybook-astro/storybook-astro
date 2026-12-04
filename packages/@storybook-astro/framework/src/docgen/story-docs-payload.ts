@@ -18,8 +18,10 @@ import * as csfTools from 'storybook/internal/csf-tools';
 import type { StoryDoc, StoryDocsPayload, StoryDocsProviderInput } from 'storybook/internal/types';
 import {
   generateAstroSource,
+  generateAstroTemplate,
   resolveComponentName,
-  resolveImportPath
+  resolveImportPath,
+  type AstroSnippetTemplate
 } from '@storybook-astro/renderer/generateAstroSource';
 
 /** Both caches live for the dev server's lifetime, as they do in `@storybook/react`. */
@@ -29,17 +31,31 @@ const openStoryReferences = createStoryReferenceResolver();
 export interface StoryDocsPayloadContext {
   /** Directory the story index's import paths are relative to; tests pass a fixture directory. */
   workingDir?: string;
+  /**
+   * Whether each generated snippet also gets its `template`, which Storybook
+   * 11 fills with the args a control changed (issue #444). Storybook 10 has
+   * no templates.
+   */
+  templates?: boolean;
 }
+
+/** Storybook 10's `StoryDoc` type has no `template`. */
+type StoryDocWithTemplate = StoryDoc & { template?: AstroSnippetTemplate };
 
 /**
  * Builds the story docs AI agents read through `docs-show` and
  * `docs-show-story`: each story's name, description and an Astro snippet.
  *
  * The snippet comes from the same generator as Show code, built from the args
- * written in the stories file, read statically from the CSF file. With the
- * Docgen Server on, a standalone `<Source>` block prints this snippet, so it
- * doesn't follow Controls; Show code under a story (`<Canvas>`) never reads
- * it. A story whose args can't all be read gets a
+ * written in the stories file, read statically from the CSF file. On
+ * Storybook 11 a generated snippet also gets a `template`, the same snippet
+ * with a hole wherever an arg prints, and Storybook fills the holes of the
+ * args a control changed with the renderer's `printAstroHole`, so the Code
+ * panel, Show code and the `<Source>` block follow Controls (issue #444). On
+ * Storybook 10.6, with the Docgen Server on, a standalone `<Source>` block
+ * prints the snippet as written, so it doesn't follow Controls; Show code
+ * under a story (`<Canvas>`) never reads it there. A story whose args can't
+ * all be read gets a
  * `warning` and no snippet, since a snippet missing an arg would show the
  * wrong usage. A story's hand-written `parameters.docs.source.code` is used
  * as it is, or gets a warning when it can't be read statically, and
@@ -89,7 +105,7 @@ export async function buildStoryDocsPayload(
   const stories: Record<string, StoryDoc> = {};
 
   for (const [exportName, story] of Object.entries(csf._stories)) {
-    const doc: StoryDoc = {
+    const doc: StoryDocWithTemplate = {
       id: story.id,
       name: story.name ?? storyNameFromExport(exportName)
     };
@@ -155,13 +171,21 @@ export async function buildStoryDocsPayload(
         if (unreadable.length > 0) {
           doc.warning = noSnippetWarning(unreadable);
         } else {
-          doc.snippet = generateAstroSource(componentName, values, {
+          const sourceOptions = {
             importPath: resolveImportPath(resolved.component.path, componentName),
             objectProps: readSourceParameter('objectProps') === 'inline' ? 'inline' : 'frontmatter',
             // Nothing has been edited, so an unedited `slot-<name>` arg defers
             // to `args.slots`, as it does in Show code.
             initialArgs: values
-          });
+          } as const;
+
+          doc.snippet = generateAstroSource(componentName, values, sourceOptions);
+
+          // Only a generated snippet has holes: a hand-written one, or none,
+          // stays as it is when Controls change.
+          if (context.templates) {
+            doc.template = generateAstroTemplate(componentName, values, sourceOptions);
+          }
         }
       }
     } catch (error) {

@@ -367,12 +367,16 @@ since it may render with another integration. A story's own
 `parameters.docs.source.code` is its snippet as written. When it isn't a plain
 string, such as one built with `dedent`, the story gets a warning instead of a
 snippet. A story set to `docs.source.type: 'code'` without one gets no snippet.
-`objectProps: 'inline'` applies when the story or its meta sets it. With the
-Docgen Server on, a standalone `<Source>` block, such as one in an MDX page,
-shows this snippet, built from the stories file's args, so it doesn't follow
-Controls, even for a story set to `docs.source.type: 'dynamic'`. Show code under
-a story on the Docs page doesn't use it and still follows Controls, and so does
-the Code panel after the first edit. Args and a
+`objectProps: 'inline'` applies when the story or its meta sets it. On
+Storybook 11 the Code panel, Show code and a standalone `<Source>` block show
+this snippet and fill in the args you change in Controls (see
+[Following Controls on Storybook 11](#following-controls-on-storybook-11)).
+On Storybook 10.6, with the Docgen Server on, a standalone `<Source>` block,
+such as one in an MDX page, shows this snippet, built from the stories file's
+args, so it doesn't follow Controls, even for a story set to
+`docs.source.type: 'dynamic'`. Show code under a story on the Docs page doesn't
+use it there and still follows Controls, and so does the Code panel after the
+first edit. Args and a
 `parameters.docs.source.objectProps` set in `.storybook/preview.js` aren't
 applied to the snippet. `storybook build` writes the story snippets to
 `services/core/story-docs/` in the output directory.
@@ -500,6 +504,41 @@ It's an ordinary parameter, so it can go in `.storybook/preview.js` for every
 story, on a component's meta as above, or on a single story. The snippet still
 follows Controls. Set it back to `'frontmatter'` to restore the default for a
 component or story.
+
+### Following Controls on Storybook 11
+
+On Storybook 11 with the Docgen Server on, which is its default, Storybook
+builds each Astro story's snippet from the stories file, as it does for AI
+agents (see [Components manifest and AI agents](#components-manifest-and-ai-agents)), and
+fills in the values you change in Controls. The Code panel, Show code and
+`<Source>` blocks show it, in `storybook dev` and in a built Storybook. While a
+story has the args it's written with, they show the snippet as written; after
+an edit, only what you changed moves:
+
+- A changed prop prints its new value where it was. A prop you clear leaves the
+  tag, without leaving a gap.
+- An object or array prop updates its `const` in the frontmatter, or its
+  attribute with `objectProps: 'inline'`. A `const` whose prop is cleared or
+  is no longer an object leaves the frontmatter.
+- A prop the story's args leave out, such as an empty string, prints in its
+  alphabetical place once you give it a value. A prop the story has no arg for
+  prints after the others.
+- An edited slot replaces that slot's content and keeps the others. A tag
+  without children opens up when you give it some.
+- The tag keeps the layout the story's own args gave it: on one line, or one
+  attribute per line.
+
+A value the snippet can't write, such as an object that refers back to itself,
+shows the snippet as written, with a warning that names the arg. A story with a
+hand-written `parameters.docs.source.code`, a story whose snippet the stories
+file can't show (see [Components manifest and AI agents](#components-manifest-and-ai-agents)),
+and a story delegated to a framework integration keep their snippet as it is.
+Stories rendered in a static build (`renderMode: 'static'`) have no Controls,
+so their snippet doesn't change. To always show the snippet as written, set
+`features.experimentalLiveServerSnippets: false` in `.storybook/main.js`.
+
+Storybook 10, and Storybook 11 with the Docgen Server off, generate the snippet
+in the browser from the story's current args instead, as described above.
 
 ### Turning the Code panel on everywhere
 

@@ -20,6 +20,11 @@ import type {
 import { defaultPreviewParameters } from '@storybook-astro/renderer/preview-defaults';
 import { lockNonTextSlotControls, seedSlotArgs } from '@storybook-astro/renderer/slotArgs';
 import { applyDecorators } from '@storybook-astro/renderer/decorators';
+// Registers the printer Storybook 11 fills Astro snippet templates with, so
+// Show code and the `Source` block follow Controls (issue #444). CSF-factory
+// previews never load the renderer's `entry-preview-docs`, which registers it
+// for CSF3 previews. Importing it only sets a global, so it's safe in Node too.
+import '@storybook-astro/renderer/register-print-hole';
 import type { AstroRenderer } from './portable-stories.ts';
 
 // CSF4 consumers reach `definePreview` from the preview iframe; Node test setup

@@ -307,6 +307,40 @@ describe('the options Show code reads', () => {
   });
 });
 
+describe('snippet templates for Storybook 11 (issue #444)', () => {
+  const buildWithTemplates = (importPath: string, title: string) =>
+    buildStoryDocsPayload({ entry: storyEntry(importPath, title) }, { workingDir, templates: true });
+  const joined = (template: Array<string | { text: string }>) =>
+    template.map((segment) => (typeof segment === 'string' ? segment : segment.text)).join('');
+
+  test('a generated snippet gets the template it was printed from, with a hole for each arg', async () => {
+    const payload = await buildWithTemplates('Button.stories.jsx', 'Astro/Button');
+    const outline = payload!.stories['astro-button--outline'] as { snippet?: string; template?: Array<string | { kind: string; arg?: string; text: string }> };
+
+    expect(joined(outline.template!)).toBe(outline.snippet);
+    expect(outline.template!.flatMap((segment) => (typeof segment === 'string' ? [] : [`${segment.kind} ${segment.arg ?? '*'}`]))).toEqual([
+      'const items',
+      'attr items',
+      'attr size',
+      'attr variant',
+      'attrs *',
+      'children *'
+    ]);
+  });
+
+  test('a hand-written docs.source.code gets no template, so it stays as written', async () => {
+    const payload = await buildWithTemplates('Options.stories.jsx', 'Astro/Options');
+
+    expect(payload!.stories['astro-options--hand-written']).not.toHaveProperty('template');
+  });
+
+  test('without templates asked for, as on Storybook 10, no story gets one', async () => {
+    const payload = await build('Button.stories.jsx', 'Astro/Button');
+
+    expect(payload!.stories['astro-button--outline']).not.toHaveProperty('template');
+  });
+});
+
 describe('function args and unreadable source', () => {
   test('a meta-level fn() spy is left out, as Show code leaves it out', async () => {
     const payload = await build('Handlers.stories.jsx', 'Astro/Handlers');
