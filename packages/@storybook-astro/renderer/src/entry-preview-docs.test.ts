@@ -19,28 +19,12 @@ describe('the Code panel snippet', () => {
     vi.unstubAllGlobals();
   });
 
-  test('is left to Storybook 11 when it fills snippet templates with changed args', async () => {
+  // The decorator itself skips the stories Storybook fills a snippet for, so
+  // a story Storybook has none for still gets one (issue #444).
+  test('comes from the source decorator on Storybook 11 with live snippets on', async () => {
     expect(
       await docsDecoratorsWith({ docgenServer: true, experimentalLiveServerSnippets: true })
-    ).toEqual([]);
-  });
-
-  test('comes from the source decorator on Storybook 11 with live snippets off', async () => {
-    expect(
-      await docsDecoratorsWith({ docgenServer: true, experimentalLiveServerSnippets: false })
     ).toEqual(['sourceDecorator']);
-  });
-
-  test('comes from the source decorator on Storybook 11 with the Docgen Server off', async () => {
-    expect(
-      await docsDecoratorsWith({ docgenServer: false, experimentalLiveServerSnippets: true })
-    ).toEqual(['sourceDecorator']);
-  });
-
-  test('comes from the source decorator on Storybook 10.6 with its Docgen Server on', async () => {
-    expect(await docsDecoratorsWith({ experimentalDocgenServer: true })).toEqual([
-      'sourceDecorator'
-    ]);
   });
 
   test('comes from the source decorator when the preview has no features', async () => {

@@ -1,11 +1,13 @@
-import { describe, test, expect, vi, beforeEach } from 'vitest';
+import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest';
 
 const emitTransformCode = vi.fn();
+const getService = vi.fn();
 
 // `useEffect` runs the callback immediately here — the decorator's emission is
 // what we're asserting on, not Storybook's effect scheduling.
 vi.mock('storybook/internal/preview-api', () => ({
   emitTransformCode: (...args: unknown[]) => emitTransformCode(...args),
+  getService: (...args: unknown[]) => getService(...args),
   useEffect: (fn: () => void) => fn()
 }));
 
@@ -27,6 +29,7 @@ function astroStub(moduleId: string, displayName?: string) {
 function context(overrides: Record<string, unknown> = {}) {
   return {
     component: astroStub('/src/components/Card.astro', 'Card'),
+    id: 'astro-card--default',
     title: 'Astro/Card',
     args: { title: 'Hello' },
     ...overrides,
@@ -165,6 +168,100 @@ describe('the renderer default does not suppress emission', () => {
     sourceDecorator(storyFn, context({ parameters: { renderer: 'astro' } }));
 
     expect(emitTransformCode).toHaveBeenCalledTimes(1);
+  });
+});
+
+/** Storybook 11's story docs service, holding these snippets for the Card stories. */
+function storyDocsService(stories: Record<string, { snippet?: string }>) {
+  const storyDocs = {
+    get: vi.fn(() => undefined),
+    loaded: vi.fn(async ({ id }: { id: string }) =>
+      id === 'astro-card' ? { id, stories } : undefined
+    )
+  };
+
+  getService.mockReturnValue({ queries: { storyDocs } });
+
+  return storyDocs;
+}
+
+describe('on Storybook 11 with live snippets on (issue #444)', () => {
+  beforeEach(() => {
+    vi.stubGlobal('FEATURES', { docgenServer: true, experimentalLiveServerSnippets: true });
+    getService.mockReset();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  test('a story Storybook has a snippet for is left to Storybook', async () => {
+    storyDocsService({ 'astro-card--default': { snippet: '<Card title="Hello" />' } });
+
+    sourceDecorator(storyFn, context());
+    await vi.waitFor(() => expect(getService).toHaveBeenCalled());
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    expect(emitTransformCode).not.toHaveBeenCalled();
+  });
+
+  test('a story Storybook has no snippet for, such as one with fixture args, keeps this one', async () => {
+    const storyDocs = storyDocsService({ 'astro-card--default': { snippet: undefined } });
+
+    sourceDecorator(storyFn, context());
+
+    await vi.waitFor(() => expect(emitTransformCode).toHaveBeenCalledTimes(1));
+    expect(storyDocs.loaded).toHaveBeenCalledWith({ id: 'astro-card', scope: 'all' });
+    expect(emitTransformCode.mock.calls[0][0]).toContain('<Card title="Hello" />');
+  });
+
+  test('story docs already loaded are read without loading them again', async () => {
+    const storyDocs = storyDocsService({});
+
+    storyDocs.get.mockReturnValue({
+      id: 'astro-card',
+      stories: { 'astro-card--default': { snippet: '<Card />' } }
+    } as never);
+
+    sourceDecorator(storyFn, context());
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    expect(storyDocs.loaded).not.toHaveBeenCalled();
+    expect(emitTransformCode).not.toHaveBeenCalled();
+  });
+
+  test('without the story docs service, the snippet is emitted as before', async () => {
+    getService.mockImplementation(() => {
+      throw new Error('not registered');
+    });
+
+    sourceDecorator(storyFn, context());
+
+    await vi.waitFor(() => expect(emitTransformCode).toHaveBeenCalledTimes(1));
+  });
+
+  test('when loading the story docs fails, the snippet is emitted as before', async () => {
+    storyDocsService({}).loaded.mockRejectedValue(new Error('offline'));
+
+    sourceDecorator(storyFn, context());
+
+    await vi.waitFor(() => expect(emitTransformCode).toHaveBeenCalledTimes(1));
+  });
+});
+
+describe('with live snippets off', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  test('the snippet is emitted without asking Storybook', () => {
+    vi.stubGlobal('FEATURES', { docgenServer: true, experimentalLiveServerSnippets: false });
+    getService.mockReset();
+
+    sourceDecorator(storyFn, context());
+
+    expect(emitTransformCode).toHaveBeenCalledTimes(1);
+    expect(getService).not.toHaveBeenCalled();
   });
 });
 

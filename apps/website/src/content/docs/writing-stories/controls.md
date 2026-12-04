@@ -532,11 +532,13 @@ an edit, only what you changed moves:
 
 A value the snippet can't write, such as an object that refers back to itself,
 shows the snippet as written, with a warning that names the arg. A story with a
-hand-written `parameters.docs.source.code`, a story whose snippet the stories
-file can't show (see [Components manifest and AI agents](#components-manifest-and-ai-agents)),
-and a story delegated to a framework integration keep their snippet as it is;
-once you change a control, Storybook shows the warning "The snippet does not
-follow the changed args." with it.
+hand-written `parameters.docs.source.code` and a story delegated to a framework
+integration keep their snippet as it is; once you change a control, Storybook
+shows the warning "The snippet does not follow the changed args." with it. A
+story whose snippet the stories file can't show, such as one whose args use an
+imported fixture (see [Components manifest and AI agents](#components-manifest-and-ai-agents)),
+keeps the snippet generated in the browser from its current args, as on
+Storybook 10.
 Stories rendered in a static build (`renderMode: 'static'`) have no Controls,
 so their snippet doesn't change.
 

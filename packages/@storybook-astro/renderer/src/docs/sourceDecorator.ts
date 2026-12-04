@@ -1,4 +1,5 @@
 import { SourceType } from 'storybook/internal/docs-tools';
+import * as previewApi from 'storybook/internal/preview-api';
 import { emitTransformCode, useEffect } from 'storybook/internal/preview-api';
 import type { PartialStoryFn, StoryContext } from 'storybook/internal/types';
 import type { AstroRenderer } from '../types.ts';
@@ -17,6 +18,13 @@ import {
  * never load it. The snippet is generated from `context.component` + args
  * rather than from what `storyFn()` returns, which keeps it independent of
  * decorators and of which render mode produced the HTML.
+ *
+ * On Storybook 11 with the Docgen Server and live snippets on, Storybook emits
+ * the story docs provider's snippet, filled with the changed args (issue
+ * #444), so the decorator leaves a story with one alone: its emit would
+ * replace Storybook's in the Code panel. A story the provider gave no snippet
+ * (its args aren't literals, say) still gets this one, in place of the raw
+ * story source Storybook falls back to.
  */
 export const sourceDecorator = (
   storyFn: PartialStoryFn<AstroRenderer>,
@@ -45,9 +53,28 @@ export const sourceDecorator = (
       return;
     }
 
-    if (code) {
-      emitTransformCode(code, context);
+    if (!code) {
+      return;
     }
+
+    if (!storybookFillsSnippets()) {
+      emitTransformCode(code, context);
+
+      return;
+    }
+
+    let cancelled = false;
+    const emitUnlessStorybookHasSnippet = async () => {
+      if (!(await storybookHasSnippetFor(context)) && !cancelled) {
+        emitTransformCode(code, context);
+      }
+    };
+
+    void emitUnlessStorybookHasSnippet();
+
+    return () => {
+      cancelled = true;
+    };
   });
 
   return story;
@@ -67,6 +94,58 @@ function shouldSkipSourceRender(context: StoryContext<AstroRenderer>): boolean {
     source?.type === SourceType.CODE
   );
 }
+
+// Storybook 10.6 names its flag `experimentalDocgenServer` and has no
+// templates, so this is Storybook 11 only.
+function storybookFillsSnippets(): boolean {
+  const features = (globalThis as { FEATURES?: Record<string, unknown> }).FEATURES;
+
+  return Boolean(features?.docgenServer && features.experimentalLiveServerSnippets);
+}
+
+/**
+ * Whether Storybook's story docs service has a snippet for this story, which
+ * it emits itself. Waits for the component's story docs to load, as
+ * Storybook's own emit does, and then for one more task, so an emit that
+ * follows lands after Storybook's raw-source fallback. Without the service,
+ * or when the load fails, the decorator emits as before.
+ */
+async function storybookHasSnippetFor(context: StoryContext<AstroRenderer>): Promise<boolean> {
+  const input = { id: context.id.split('--')[0], scope: 'all' } as const;
+
+  try {
+    // A namespace import: `getService` isn't in Storybook before 10.5, and a
+    // named import of it would fail to load the module there.
+    const { getService } = previewApi as unknown as { getService: GetStoryDocsService };
+    const storyDocs = getService('core/story-docs', { internal: true }).queries.storyDocs;
+    // A loaded component is read as is; `loaded` would extract it again.
+    const payload = storyDocs.get(input) ?? (await storyDocs.loaded(input));
+
+    if (payload?.stories?.[context.id]?.snippet !== undefined) {
+      return true;
+    }
+  } catch {
+    return false;
+  }
+
+  await new Promise((resolve) => setTimeout(resolve, 0));
+
+  return false;
+}
+
+type StoryDocsInput = { id: string; scope: 'all' };
+type StoryDocsPayload = { stories?: Record<string, { snippet?: string }> };
+type GetStoryDocsService = (
+  id: 'core/story-docs',
+  options: { internal: true }
+) => {
+  queries: {
+    storyDocs: {
+      get(input: StoryDocsInput): StoryDocsPayload | undefined;
+      loaded(input: StoryDocsInput): Promise<StoryDocsPayload | undefined>;
+    };
+  };
+};
 
 /**
  * Returns the snippet, or `null` when this story isn't one we can describe in
