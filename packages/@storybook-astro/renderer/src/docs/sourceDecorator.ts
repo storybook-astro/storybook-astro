@@ -19,21 +19,24 @@ import {
  * rather than from what `storyFn()` returns, which keeps it independent of
  * decorators and of which render mode produced the HTML.
  *
- * On Storybook 11 with the Docgen Server and live snippets on, Storybook emits
- * the story docs provider's snippet, filled with the changed args (issue
- * #444), and an emit from here would replace it in the Code panel. The
- * provider reads only the stories file, so the decorator stays quiet only when
- * the story docs have a template for the story and the snippet it prints for
- * the story as written: the initial args and the merged `docs.source`
- * parameters. Any other story still gets this snippet, emitted again after
- * any snippet Storybook emits for it, so it's the one the Code panel shows:
- * one the provider gave no snippet or template (its args aren't literals,
- * say), one whose preview-level args or `objectProps` the provider can't see,
- * one with an argTypes `mapping`, which Storybook would fill with the
- * unmapped value, and one set to `docs.source.type: 'dynamic'` next to a
- * hand-written `code`. So does a story whose `slots` arg a control or
- * `updateArgs` unset: Storybook gives the template's `children` hole only the
- * args that are set, so its filled snippet would keep the old slot content.
+ * On Storybook 11 with the Docgen Server on, Storybook emits the story docs
+ * provider's snippet too, from a `beforeEach`, so this snippet is emitted again
+ * after any snippet Storybook emits for the story, and marked `previewOnly`,
+ * so the Code panel shows it over the live snippet it would otherwise prefer.
+ * With live snippets on as well, Storybook fills that snippet with the changed
+ * args (issue #444), so the decorator stays quiet when the story docs have a
+ * template for the story and the snippet it prints for the story as written:
+ * the initial args and the merged `docs.source` parameters. Any other story
+ * still gets this snippet: one the provider gave no snippet or template (its
+ * args aren't literals, say), one whose preview-level args or `objectProps`
+ * the provider can't see, and one with an argTypes `mapping`, which Storybook
+ * would fill with the unmapped value. So does a story whose `slots` arg a
+ * control or `updateArgs` unset: Storybook gives the template's `children`
+ * hole only the args that are set, so its filled snippet would keep the old
+ * slot content. A standalone `<Source>` block shows Storybook's snippet
+ * whenever the story docs have one, whatever the decorator emits, so for
+ * those stories only the Code panel and Show code under a story show this
+ * snippet.
  */
 export const sourceDecorator = (
   storyFn: PartialStoryFn<AstroRenderer>,
@@ -66,10 +69,14 @@ export const sourceDecorator = (
       return;
     }
 
-    if (!storybookFillsSnippets()) {
+    if (!storybookEmitsSnippets()) {
       emitTransformCode(code, context);
 
       return;
+    }
+
+    if (!storybookFillsSnippets()) {
+      return showAfterStorybooksSnippet(code, context);
     }
 
     let canceled = false;
@@ -106,12 +113,21 @@ function shouldSkipSourceRender(context: StoryContext<AstroRenderer>): boolean {
   );
 }
 
-// Storybook 10.6 names its flag `experimentalDocgenServer` and has no
-// templates, so this is Storybook 11 only.
-function storybookFillsSnippets(): boolean {
-  const features = (globalThis as { FEATURES?: Record<string, unknown> }).FEATURES;
+// Storybook 10.6 names its flag `experimentalDocgenServer` and emits no story
+// docs snippet of its own, so both of these are Storybook 11 only.
 
-  return Boolean(features?.docgenServer && features.experimentalLiveServerSnippets);
+/** Whether Storybook emits the story docs provider's snippet for each story render. */
+function storybookEmitsSnippets(): boolean {
+  return Boolean(features()?.docgenServer);
+}
+
+/** Whether that snippet is also filled with the args a control changed. */
+function storybookFillsSnippets(): boolean {
+  return storybookEmitsSnippets() && Boolean(features()?.experimentalLiveServerSnippets);
+}
+
+function features(): Record<string, unknown> | undefined {
+  return (globalThis as { FEATURES?: Record<string, unknown> }).FEATURES;
 }
 
 /**
@@ -160,13 +176,15 @@ async function storybookShowsThisSnippet(context: StoryContext<AstroRenderer>): 
  * story's previous emit, with any async `docs.source.transform`, has settled
  * (`storyDocsSourceBeforeEach` in Storybook's preview runtime). That can land
  * before or after this decorator's emit, so the decorator's snippet is emitted
- * again after any other snippet that arrives for the story, and is always the
- * one the Code panel ends on.
+ * again after any other snippet that arrives for the story's args, and is
+ * always the one the Code panel ends on.
  */
 const shownSnippets = new Map<string, { code: string; context: StoryContext<AstroRenderer> }>();
 /** How many of the decorator's own emits for each story haven't reached the channel yet. */
 const ownEmitsOnTheWay = new Map<string, number>();
 let listeningForSnippets = false;
+
+type SnippetRendered = { id: string; args?: Record<string, unknown> };
 
 /** Emits `code` and keeps it last for the story until the returned function is called. */
 function showAfterStorybooksSnippet(code: string, context: StoryContext<AstroRenderer>): () => void {
@@ -176,7 +194,7 @@ function showAfterStorybooksSnippet(code: string, context: StoryContext<AstroRen
 
   if (!listeningForSnippets) {
     listeningForSnippets = true;
-    addons.getChannel().on(SNIPPET_RENDERED, ({ id }: { id: string }) => {
+    addons.getChannel().on(SNIPPET_RENDERED, ({ id, args }: SnippetRendered) => {
       const onTheWay = ownEmitsOnTheWay.get(id) ?? 0;
 
       // Each of the decorator's own emits comes through here too. While one
@@ -189,7 +207,10 @@ function showAfterStorybooksSnippet(code: string, context: StoryContext<AstroRen
 
       const latest = shownSnippets.get(id);
 
-      if (latest) {
+      // Storybook emits for new args before the story's next render replaces
+      // the snippet kept here, so a snippet for other args is left alone:
+      // that render emits its own, or leaves Storybook's in place.
+      if (latest && (!args || sameArgs(args, latest.context.unmappedArgs))) {
         emitOwnSnippet(latest.code, latest.context);
       }
     });
@@ -204,13 +225,37 @@ function showAfterStorybooksSnippet(code: string, context: StoryContext<AstroRen
   };
 }
 
+/**
+ * Emits the snippet as `previewOnly`, which Storybook 11's Code panel reads as
+ * "show this, not the live snippet" (the flag a `docs.source.transform` sets).
+ * Storybook 10's `emitTransformCode` takes no fourth argument.
+ */
 function emitOwnSnippet(code: string, context: StoryContext<AstroRenderer>) {
+  const emit = emitTransformCode as EmitTransformCodeOnStorybook11;
+
   ownEmitsOnTheWay.set(context.id, (ownEmitsOnTheWay.get(context.id) ?? 0) + 1);
 
   // A `docs.source.transform` that fails stops the emit before the channel.
-  emitTransformCode(code, context).catch(() => {
+  emit(code, context, undefined, true).catch(() => {
     ownEmitsOnTheWay.set(context.id, Math.max(0, (ownEmitsOnTheWay.get(context.id) ?? 0) - 1));
   });
+}
+
+type EmitTransformCodeOnStorybook11 = (
+  code: string,
+  context: StoryContext<AstroRenderer>,
+  warning: string | undefined,
+  previewOnly: boolean
+) => Promise<void>;
+
+/**
+ * Whether two renders' args hold the same values. Each render's args are a new
+ * object, but an arg no control changed keeps its value.
+ */
+function sameArgs(a: Record<string, unknown>, b: Record<string, unknown> = {}): boolean {
+  const names = new Set([...Object.keys(a), ...Object.keys(b)]);
+
+  return [...names].every((name) => Object.is(a[name], b[name]));
 }
 
 /** Whether the story sets `slots` and its current args no longer do. */

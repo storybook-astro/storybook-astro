@@ -1,22 +1,31 @@
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest';
 
-type SnippetListener = (payload: { id: string }) => void;
+/** A `SNIPPET_RENDERED` event: the story, the args it was emitted for and the snippet. */
+type SnippetRendered = { id: string; args?: Record<string, unknown>; source?: string };
+type SnippetListener = (payload: SnippetRendered) => void;
 
 /** The preview's channel: an emit reaches every listener, as Storybook's does. */
 const channel = {
   listeners: [] as SnippetListener[],
+  /** Every snippet that reached the channel, in order. */
+  sources: [] as Array<string | undefined>,
   on(_event: string, listener: SnippetListener) {
     this.listeners.push(listener);
   },
-  emit(payload: { id: string }) {
+  emit(payload: SnippetRendered) {
+    this.sources.push(payload.source);
     this.listeners.forEach((listener) => listener(payload));
   }
 };
 
-// Like Storybook's, it reaches the channel a microtask after it's called.
-const emitTransformCode = vi.fn(async (_code: string, context: { id: string }) => {
-  channel.emit({ id: context.id });
-});
+// Like Storybook's, it reaches the channel a microtask after it's called, once
+// any `docs.source.transform` has run.
+const emitTransformCode = vi.fn(
+  async (code: string, context: { id: string; unmappedArgs?: Record<string, unknown> }) => {
+    await Promise.resolve();
+    channel.emit({ id: context.id, args: context.unmappedArgs, source: code });
+  }
+);
 const getService = vi.fn();
 const effectCleanups: Array<() => void> = [];
 
@@ -52,7 +61,7 @@ function astroStub(moduleId: string, displayName?: string) {
   return stub;
 }
 
-/** A story's context. Its `initialArgs` are its `args` unless the test sets them. */
+/** A story's context. Its `initialArgs` and `unmappedArgs` are its `args` unless the test sets them. */
 function context(overrides: Record<string, unknown> = {}) {
   const args = overrides.args ?? { title: 'Hello' };
 
@@ -62,6 +71,7 @@ function context(overrides: Record<string, unknown> = {}) {
     title: 'Astro/Card',
     args,
     initialArgs: args,
+    unmappedArgs: args,
     ...overrides,
     parameters: {
       __isArgsStory: true,
@@ -76,6 +86,7 @@ const storyFn = () => 'story-result';
 
 beforeEach(() => {
   emitTransformCode.mockClear();
+  channel.sources = [];
 });
 afterEach(() => {
   effectCleanups.splice(0).forEach((cleanup) => cleanup());
@@ -330,12 +341,44 @@ describe('on Storybook 11 with live snippets on (issue #444)', () => {
     await settle();
 
     // Storybook's story docs addon emitting late, for this story and another
-    channel.emit({ id: 'astro-card--default' });
-    channel.emit({ id: 'astro-card--other' });
+    channel.emit({ id: 'astro-card--default', args: { title: 'Hello' }, source: 'storybook' });
+    channel.emit({ id: 'astro-card--other', args: { title: 'Hello' }, source: 'storybook' });
     await settle();
 
     expect(emitTransformCode).toHaveBeenCalledTimes(2);
     expect(emitTransformCode.mock.calls[1][0]).toContain('<Card title="Hello" />');
+    expect(channel.sources.at(-1)).toBe(emitTransformCode.mock.calls[1][0]);
+  });
+
+  test('it marks its emits previewOnly, so the Code panel shows them over the live snippet', async () => {
+    storyDocsService({ 'astro-card--default': { snippet: undefined } });
+    sourceDecorator(storyFn, context());
+
+    await vi.waitFor(() => expect(emitTransformCode).toHaveBeenCalledTimes(1));
+    expect(emitTransformCode.mock.calls[0]).toEqual([expect.any(String), expect.anything(), undefined, true]);
+  });
+
+  test('a Storybook snippet for newer args is left alone until the next render', async () => {
+    // Clear the slots, then Reset controls: Storybook emits the story's own
+    // snippet for the reset args before the next render replaces the kept one.
+    const initialArgs = { title: 'Hi', slots: { default: '<p>Body</p>' } };
+    const cleared = { title: 'Hi' };
+
+    storyDocsService({ 'astro-card--default': providerStoryDoc(initialArgs) });
+    sourceDecorator(storyFn, context({ args: cleared, initialArgs }));
+    await vi.waitFor(() => expect(emitTransformCode).toHaveBeenCalledTimes(1));
+    await settle();
+
+    const storybooks = providerSnippet(initialArgs);
+
+    channel.emit({ id: 'astro-card--default', args: initialArgs, source: storybooks });
+    await settle();
+    effectCleanups.splice(0).forEach((cleanup) => cleanup());
+    sourceDecorator(storyFn, context({ args: initialArgs, initialArgs }));
+    await settle();
+
+    expect(emitTransformCode).toHaveBeenCalledTimes(1);
+    expect(channel.sources.at(-1)).toBe(storybooks);
   });
 
   test('a story rendered twice on a Docs page follows a Storybook snippet with one more of its own', async () => {
@@ -345,7 +388,7 @@ describe('on Storybook 11 with live snippets on (issue #444)', () => {
     await vi.waitFor(() => expect(emitTransformCode).toHaveBeenCalledTimes(2));
     await settle();
 
-    channel.emit({ id: 'astro-card--default' });
+    channel.emit({ id: 'astro-card--default', args: { title: 'Hello' } });
     await settle();
 
     // The two renders' own emits don't set each other off.
@@ -359,20 +402,10 @@ describe('on Storybook 11 with live snippets on (issue #444)', () => {
     await settle();
 
     effectCleanups.splice(0).forEach((cleanup) => cleanup());
-    channel.emit({ id: 'astro-card--default' });
+    channel.emit({ id: 'astro-card--default', args: { title: 'Hello' } });
     await settle();
 
     expect(emitTransformCode).toHaveBeenCalledTimes(1);
-  });
-
-  test("type 'dynamic' next to hand-written code keeps the generated snippet", async () => {
-    const code = '<Card title="Written by hand" />';
-
-    storyDocsService({ 'astro-card--default': { snippet: code } });
-    sourceDecorator(storyFn, context({ parameters: { docs: { source: { type: 'dynamic', code } } } }));
-
-    await vi.waitFor(() => expect(emitTransformCode).toHaveBeenCalledTimes(1));
-    expect(emitTransformCode.mock.calls[0][0]).toBe(providerSnippet({ title: 'Hello' }));
   });
 
   test('unsetting the slots arg emits the snippet without the old children, as a fresh one has none', async () => {
@@ -435,24 +468,52 @@ describe('on Storybook 10 with the Docgen Server on', () => {
     sourceDecorator(storyFn, context({ args: { title: 'Bye' }, initialArgs: { title: 'Hello' } }));
 
     expect(emitTransformCode).toHaveBeenCalledTimes(1);
+    expect(emitTransformCode.mock.calls[0]).toHaveLength(2);
     expect(emitTransformCode.mock.calls[0][0]).toContain('<Card title="Bye" />');
     expect(getService).not.toHaveBeenCalled();
   });
 });
 
-describe('with live snippets off', () => {
+describe('on Storybook 11 with live snippets off', () => {
+  beforeEach(() => {
+    vi.stubGlobal('FEATURES', { docgenServer: true, experimentalLiveServerSnippets: false });
+    getService.mockReset();
+  });
+
   afterEach(() => {
     vi.unstubAllGlobals();
   });
 
   test('the snippet is emitted without asking Storybook', () => {
-    vi.stubGlobal('FEATURES', { docgenServer: true, experimentalLiveServerSnippets: false });
-    getService.mockReset();
-
     sourceDecorator(storyFn, context());
 
     expect(emitTransformCode).toHaveBeenCalledTimes(1);
     expect(getService).not.toHaveBeenCalled();
+  });
+
+  test("Storybook's snippet for the story as written, landing last on a cold first render, is followed by this one", async () => {
+    sourceDecorator(storyFn, context({ args: { title: 'Bye' }, initialArgs: { title: 'Hello' } }));
+    await settle();
+
+    channel.emit({ id: 'astro-card--default', args: { title: 'Bye' }, source: providerSnippet({ title: 'Hello' }) });
+    await settle();
+
+    expect(emitTransformCode).toHaveBeenCalledTimes(2);
+    expect(channel.sources.at(-1)).toContain('<Card title="Bye" />');
+  });
+
+  test("a Storybook snippet that arrives while the decorator's own is on its way still ends with the decorator's", async () => {
+    sourceDecorator(storyFn, context());
+
+    // The decorator's emit hasn't reached the channel yet.
+    expect(emitTransformCode).toHaveBeenCalledTimes(1);
+    expect(channel.sources).toEqual([]);
+    channel.emit({ id: 'astro-card--default', args: { title: 'Hello' }, source: 'storybook' });
+    await settle();
+
+    expect(channel.sources[0]).toBe('storybook');
+    expect(channel.sources.at(-1)).toContain('<Card title="Hello" />');
+    expect(emitTransformCode).toHaveBeenCalledTimes(2);
   });
 });
 

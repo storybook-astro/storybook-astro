@@ -538,20 +538,25 @@ A value the snippet can't write, such as an object that refers back to itself
 or one whose `toJSON` throws, shows the snippet as written, with a warning that
 names the arg. A story with a
 hand-written `parameters.docs.source.code` and a story delegated to a framework
-integration keep their snippet as it is; once you change a control, Storybook
-shows the warning "The snippet does not follow the changed args." with it. A
-story whose snippet the stories file can't show, such as one whose args use an
-imported fixture (see [Components manifest and AI agents](#components-manifest-and-ai-agents)),
+integration keep their snippet as it is. Once you change a control, a
+standalone `<Source>` block shows the hand-written snippet with the warning
+"The snippet does not follow the changed args.".
+
+A story whose snippet the stories file can't show, such as one whose args use
+an imported fixture (see [Components manifest and AI agents](#components-manifest-and-ai-agents)),
 keeps the snippet generated in the browser from its current args, as on
 Storybook 10. So does a story the stories file's snippet doesn't match: one
-with args or `docs.source.objectProps` set in `.storybook/preview.js`, or
-`docs.source.type: 'dynamic'` next to a hand-written `code`. So does every
-story with an argTypes `mapping`, since Storybook fills in the option you
+with args or `docs.source.objectProps` set in `.storybook/preview.js`. So does
+every story with an argTypes `mapping`, since Storybook fills in the option you
 pick rather than the value it maps to, and a story Storybook has no template
 for, such as on a Storybook 11 prerelease before 11.0.0-rc.2. Clearing a
 story's whole `slots` arg switches to that snippet too, since Storybook can't
 fill that change in. Storybook emits its own snippet as well, so the Code
-panel may show it for a moment before this one replaces it.
+panel may show it for a moment before this one replaces it. The Code panel
+and Show code under a story show the browser snippet for all of these. A
+standalone `<Source>` block, such as one in an MDX page, shows it only for a
+story the stories file has no snippet for: for the others it shows the stories
+file's snippet, filled with the values you change where Storybook can.
 Stories rendered in a static build (`renderMode: 'static'`) have no Controls,
 so their snippet doesn't change.
 
