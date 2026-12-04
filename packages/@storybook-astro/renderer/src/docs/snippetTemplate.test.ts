@@ -139,6 +139,42 @@ describe('the snippet template (issue #444)', () => {
     );
   });
 
+  test.each([
+    ['the first of two', { author: undefined }, ['author']],
+    ['the second of two', { tags: 'none' }, []],
+    ['both', {}, ['author', 'tags']]
+  ])('clearing %s object props prints the frontmatter a fresh snippet prints', (_, changed, unset) => {
+    const storyArgs = { author: { name: 'Ada' }, tags: ['a', 'b'], title: 'Hi' };
+    const currentArgs = { ...storyArgs, ...changed };
+
+    for (const name of unset) {
+      delete currentArgs[name as keyof typeof currentArgs];
+    }
+
+    expect(snippetAfterEdit(storyArgs, changed, {}, unset)).toBe(
+      generateAstroSource('Card', currentArgs, { importPath: './Card.astro', initialArgs: storyArgs })
+    );
+  });
+
+  test('two object props each get their own const, a blank line apart', () => {
+    expect(generateAstroSource('Card', { author: { name: 'Ada' }, tags: ['a'] }, { importPath: './Card.astro' })).toBe(
+      [
+        '---',
+        "import Card from './Card.astro';",
+        '',
+        'const author = {',
+        '  name: "Ada"',
+        '};',
+        '',
+        'const tags = [',
+        '  "a"',
+        '];',
+        '---',
+        '<Card author={author} tags={tags} />'
+      ].join('\n')
+    );
+  });
+
   test('an object prop that becomes a string drops its const and prints the string', () => {
     expect(snippetAfterEdit({ author: { name: 'Ada' } }, { author: 'Ada' })).toBe(
       ['---', "import Card from './Card.astro';", '---', '<Card author="Ada" />'].join('\n')
@@ -277,8 +313,57 @@ describe('the snippet template (issue #444)', () => {
     );
   });
 
+  test.each([
+    [
+      'a toJSON that throws',
+      {
+        toJSON() {
+          throw new Error('toJSON failed');
+        }
+      }
+    ],
+    [
+      'a getter that throws',
+      {
+        get name() {
+          throw new Error('getter failed');
+        }
+      }
+    ]
+  ])('%s throws UnprintableArgError naming the arg, for every kind of hole', (_, value) => {
+    const message = (arg: string) => `The snippet cannot show the current value of the \`${arg}\` arg.`;
+
+    // `const` and `attr` holes
+    expect(() => snippetAfterEdit({ author: { name: 'Ada' } }, { author: value })).toThrow(message('author'));
+    // an `attr` hole of a prop the story leaves out
+    expect(() => snippetAfterEdit({ author: null, title: 'Hi' }, { author: value })).toThrow(message('author'));
+    // the `attrs` hole
+    expect(() => snippetAfterEdit({ title: 'Hi' }, { extra: value })).toThrow(message('extra'));
+  });
+
+  test('slots a control sets that throw while being read throw UnprintableArgError for slots', () => {
+    const slots = {
+      get default() {
+        throw new Error('getter failed');
+      }
+    };
+
+    expect(() => snippetAfterEdit({ title: 'Hi' }, { slots })).toThrow(
+      'The snippet cannot show the current value of the `slots` arg.'
+    );
+  });
+
   test('the error carries the name Storybook recognizes it by', () => {
     expect(new UnprintableArgError('title').name).toBe('UnprintableArgError');
+  });
+
+  test('a printer another renderer registers later leaves the Astro printer in place', async () => {
+    await import('./registerPrintHole.ts');
+    const slot = Symbol.for('storybook/docs-tools/print-hole');
+
+    (globalThis as Record<symbol, unknown>)[slot] = () => 'react';
+
+    expect((globalThis as Record<symbol, unknown>)[slot]).toBe(printAstroHole);
   });
 
   test("importing the registration module stores the printer where Storybook's registry keeps it", async () => {
@@ -319,6 +404,17 @@ describe.skipIf(!storybookSnippets)('with Storybook 11 filling the template', ()
     expect(storybookSnippets!.fillTemplate(template, changes, printAstroHole)).toBe(
       fill(template, changes.args, changes.unset)
     );
+  });
+
+  test("a printer registered through Storybook's registerPrintHole leaves the Astro printer in place", async () => {
+    await import('./registerPrintHole.ts');
+    const { registerPrintHole } = (await import(/* @vite-ignore */ snippetsEntry)) as {
+      registerPrintHole(printHole: unknown): void;
+    };
+
+    registerPrintHole(() => 'react');
+
+    expect(storybookSnippets!.getPrintHole()).toBe(printAstroHole);
   });
 
   test('importing the registration module registers the printer with Storybook', async () => {

@@ -448,7 +448,7 @@ so it stays the usage you would copy into a page.
 | `false` | `featured={false}` |
 | number / bigint | `count={42}` |
 | `Date` | `published={new Date("2026-06-11T10:00:00.000Z")}` |
-| object / array | `author={author}`, with `const author = …` hoisted into the frontmatter, or written out in the attribute with `objectProps: 'inline'` (see below) |
+| object / array | `author={author}`, with `const author = …` hoisted into the frontmatter, a blank line after the import or the `const` before it, or written out in the attribute with `objectProps: 'inline'` (see below) |
 | `''`, `null`, `undefined`, functions, Symbols | omitted |
 
 Inside an object or array, a `Date` stays `new Date(...)`, a BigInt keeps its
@@ -529,10 +529,14 @@ an edit, only what you changed moves:
   without children opens up when you give it some. A slot that holds a
   component keeps it, as on the canvas.
 - The tag keeps the layout the story's own args gave it: on one line, or one
-  attribute per line.
+  attribute per line. A tag laid out one attribute per line keeps its closing
+  `/>` or `>` on a line of its own, even once you clear every attribute
+  (`<Card` then `/>` on the next line), since Storybook fills each place in
+  the snippet without seeing the others.
 
-A value the snippet can't write, such as an object that refers back to itself,
-shows the snippet as written, with a warning that names the arg. A story with a
+A value the snippet can't write, such as an object that refers back to itself
+or one whose `toJSON` throws, shows the snippet as written, with a warning that
+names the arg. A story with a
 hand-written `parameters.docs.source.code` and a story delegated to a framework
 integration keep their snippet as it is; once you change a control, Storybook
 shows the warning "The snippet does not follow the changed args." with it. A
@@ -540,10 +544,14 @@ story whose snippet the stories file can't show, such as one whose args use an
 imported fixture (see [Components manifest and AI agents](#components-manifest-and-ai-agents)),
 keeps the snippet generated in the browser from its current args, as on
 Storybook 10. So does a story the stories file's snippet doesn't match: one
-with args or `docs.source.objectProps` set in `.storybook/preview.js`, an arg
-with an argTypes `mapping`, or `docs.source.type: 'dynamic'` next to a
-hand-written `code`. Clearing a story's whole `slots` arg switches to that
-snippet too, since Storybook can't fill that change in.
+with args or `docs.source.objectProps` set in `.storybook/preview.js`, or
+`docs.source.type: 'dynamic'` next to a hand-written `code`. So does every
+story with an argTypes `mapping`, since Storybook fills in the option you
+pick rather than the value it maps to, and a story Storybook has no template
+for, such as on a Storybook 11 prerelease before 11.0.0-rc.2. Clearing a
+story's whole `slots` arg switches to that snippet too, since Storybook can't
+fill that change in. Storybook emits its own snippet as well, so the Code
+panel may show it for a moment before this one replaces it.
 Stories rendered in a static build (`renderMode: 'static'`) have no Controls,
 so their snippet doesn't change.
 

@@ -1,18 +1,43 @@
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest';
 
-const emitTransformCode = vi.fn();
+type SnippetListener = (payload: { id: string }) => void;
+
+/** The preview's channel: an emit reaches every listener, as Storybook's does. */
+const channel = {
+  listeners: [] as SnippetListener[],
+  on(_event: string, listener: SnippetListener) {
+    this.listeners.push(listener);
+  },
+  emit(payload: { id: string }) {
+    this.listeners.forEach((listener) => listener(payload));
+  }
+};
+
+// Like Storybook's, it reaches the channel a microtask after it's called.
+const emitTransformCode = vi.fn(async (_code: string, context: { id: string }) => {
+  channel.emit({ id: context.id });
+});
 const getService = vi.fn();
+const effectCleanups: Array<() => void> = [];
 
 // `useEffect` runs the callback immediately here — the decorator's emission is
-// what we're asserting on, not Storybook's effect scheduling.
+// what we're asserting on, not Storybook's effect scheduling. Its cleanup runs
+// after each test, as the story's next render would run it.
 vi.mock('storybook/internal/preview-api', () => ({
-  emitTransformCode: (...args: unknown[]) => emitTransformCode(...args),
+  addons: { getChannel: () => channel },
+  emitTransformCode: (...args: [string, { id: string }]) => emitTransformCode(...args),
   getService: (...args: unknown[]) => getService(...args),
-  useEffect: (fn: () => void) => fn()
+  useEffect: (fn: () => (() => void) | void) => {
+    const cleanup = fn();
+
+    if (cleanup) {
+      effectCleanups.push(cleanup);
+    }
+  }
 }));
 
 const { sourceDecorator } = await import('./sourceDecorator.ts');
-const { generateAstroSource } = await import('./generateAstroSource.ts');
+const { generateAstroSource, generateAstroTemplate } = await import('./generateAstroSource.ts');
 
 /** A stand-in for the client stub `vitePluginAstroComponentMarker` produces. */
 function astroStub(moduleId: string, displayName?: string) {
@@ -49,7 +74,12 @@ function context(overrides: Record<string, unknown> = {}) {
 
 const storyFn = () => 'story-result';
 
-beforeEach(() => emitTransformCode.mockClear());
+beforeEach(() => {
+  emitTransformCode.mockClear();
+});
+afterEach(() => {
+  effectCleanups.splice(0).forEach((cleanup) => cleanup());
+});
 
 describe('emitting Astro source', () => {
   test('emits component usage for an Astro args story', () => {
@@ -176,8 +206,8 @@ describe('the renderer default does not suppress emission', () => {
   });
 });
 
-/** Storybook 11's story docs service, holding these snippets for the Card stories. */
-function storyDocsService(stories: Record<string, { snippet?: string }>) {
+/** Storybook 11's story docs service, holding these story docs for the Card stories. */
+function storyDocsService(stories: Record<string, { snippet?: string; template?: unknown }>) {
   const storyDocs = {
     get: vi.fn(() => undefined),
     loaded: vi.fn(async ({ id }: { id: string }) =>
@@ -195,7 +225,15 @@ function providerSnippet(args: Record<string, unknown>, objectProps?: 'inline') 
   return generateAstroSource('Card', args, { importPath: './Card.astro', initialArgs: args, objectProps });
 }
 
-/** Lets the decorator's wait for the story docs and its one task after them run out. */
+/** The story docs the provider writes for a Card story on Storybook 11: its snippet and template. */
+function providerStoryDoc(args: Record<string, unknown>) {
+  return {
+    snippet: providerSnippet(args),
+    template: generateAstroTemplate('Card', args, { importPath: './Card.astro', initialArgs: args })
+  };
+}
+
+/** Lets the decorator's wait for the story docs run out. */
 const settle = () => new Promise((resolve) => setTimeout(resolve, 10));
 
 describe('on Storybook 11 with live snippets on (issue #444)', () => {
@@ -209,7 +247,7 @@ describe('on Storybook 11 with live snippets on (issue #444)', () => {
   });
 
   test('a story whose provider snippet is the one it shows as written is left to Storybook', async () => {
-    storyDocsService({ 'astro-card--default': { snippet: providerSnippet({ title: 'Hello' }) } });
+    storyDocsService({ 'astro-card--default': providerStoryDoc({ title: 'Hello' }) });
 
     sourceDecorator(storyFn, context());
     await vi.waitFor(() => expect(getService).toHaveBeenCalled());
@@ -219,7 +257,7 @@ describe('on Storybook 11 with live snippets on (issue #444)', () => {
   });
 
   test('after a control changes an arg, Storybook fills that snippet in, so nothing is emitted', async () => {
-    storyDocsService({ 'astro-card--default': { snippet: providerSnippet({ title: 'Hello' }) } });
+    storyDocsService({ 'astro-card--default': providerStoryDoc({ title: 'Hello' }) });
 
     sourceDecorator(storyFn, context({ args: { title: 'Bye' }, initialArgs: { title: 'Hello' } }));
     await settle();
@@ -240,7 +278,7 @@ describe('on Storybook 11 with live snippets on (issue #444)', () => {
   test('objectProps inline set in preview.js, which the provider never reads, keeps this snippet', async () => {
     const args = { media: { src: '/a.png' } };
 
-    storyDocsService({ 'astro-card--default': { snippet: providerSnippet(args) } });
+    storyDocsService({ 'astro-card--default': providerStoryDoc(args) });
     sourceDecorator(storyFn, context({ args, parameters: { docs: { source: { objectProps: 'inline' } } } }));
 
     await vi.waitFor(() => expect(emitTransformCode).toHaveBeenCalledTimes(1));
@@ -250,26 +288,81 @@ describe('on Storybook 11 with live snippets on (issue #444)', () => {
   test('args set in preview.js, which the provider never reads, keep this snippet', async () => {
     const args = { title: 'Hello', variant: 'outline' };
 
-    storyDocsService({ 'astro-card--default': { snippet: providerSnippet({ title: 'Hello' }) } });
+    storyDocsService({ 'astro-card--default': providerStoryDoc({ title: 'Hello' }) });
     sourceDecorator(storyFn, context({ args }));
 
     await vi.waitFor(() => expect(emitTransformCode).toHaveBeenCalledTimes(1));
     expect(emitTransformCode.mock.calls[0][0]).toContain('<Card title="Hello" variant="outline" />');
   });
 
-  test('an arg argTypes map keeps this snippet, which prints the value the canvas renders', async () => {
-    storyDocsService({ 'astro-card--default': { snippet: providerSnippet({ size: 'small' }) } });
-    sourceDecorator(
-      storyFn,
-      context({
-        args: { size: 'sm' },
-        initialArgs: { size: 'small' },
-        argTypes: { size: { mapping: { small: 'sm', large: 'lg' } } }
-      })
-    );
+  test.each([
+    ['the story sets the mapped arg to a key', { icon: 'Arrow' }, { icon: { name: 'arrow' } }],
+    ['the story leaves the mapped arg out', {}, { icon: { name: 'arrow' } }],
+    ['the story sets the mapped arg to a value that is no key', { icon: 'none' }, { icon: 'none' }]
+  ])(
+    'an argTypes mapping keeps this snippet, which prints the value the canvas renders: %s',
+    async (_, initialArgs, args) => {
+      storyDocsService({ 'astro-card--default': providerStoryDoc(initialArgs) });
+      sourceDecorator(
+        storyFn,
+        context({ args, initialArgs, argTypes: { icon: { mapping: { Arrow: { name: 'arrow' } } } } })
+      );
+
+      await vi.waitFor(() => expect(emitTransformCode).toHaveBeenCalledTimes(1));
+      expect(emitTransformCode.mock.calls[0][0]).toBe(
+        generateAstroSource('Card', args, { importPath: './Card.astro', initialArgs })
+      );
+    }
+  );
+
+  test('a story whose story docs have its snippet but no template keeps this snippet', async () => {
+    storyDocsService({ 'astro-card--default': { snippet: providerSnippet({ title: 'Hello' }) } });
+    sourceDecorator(storyFn, context({ args: { title: 'Bye' }, initialArgs: { title: 'Hello' } }));
 
     await vi.waitFor(() => expect(emitTransformCode).toHaveBeenCalledTimes(1));
-    expect(emitTransformCode.mock.calls[0][0]).toContain('<Card size="sm" />');
+    expect(emitTransformCode.mock.calls[0][0]).toContain('<Card title="Bye" />');
+  });
+
+  test("a snippet Storybook emits for the story after this one's is followed by this one again", async () => {
+    storyDocsService({ 'astro-card--default': { snippet: undefined } });
+    sourceDecorator(storyFn, context());
+    await vi.waitFor(() => expect(emitTransformCode).toHaveBeenCalledTimes(1));
+    await settle();
+
+    // Storybook's story docs addon emitting late, for this story and another
+    channel.emit({ id: 'astro-card--default' });
+    channel.emit({ id: 'astro-card--other' });
+    await settle();
+
+    expect(emitTransformCode).toHaveBeenCalledTimes(2);
+    expect(emitTransformCode.mock.calls[1][0]).toContain('<Card title="Hello" />');
+  });
+
+  test('a story rendered twice on a Docs page follows a Storybook snippet with one more of its own', async () => {
+    storyDocsService({ 'astro-card--default': { snippet: undefined } });
+    sourceDecorator(storyFn, context());
+    sourceDecorator(storyFn, context());
+    await vi.waitFor(() => expect(emitTransformCode).toHaveBeenCalledTimes(2));
+    await settle();
+
+    channel.emit({ id: 'astro-card--default' });
+    await settle();
+
+    // The two renders' own emits don't set each other off.
+    expect(emitTransformCode).toHaveBeenCalledTimes(3);
+  });
+
+  test("after the story's next render, its old snippet isn't emitted again", async () => {
+    storyDocsService({ 'astro-card--default': { snippet: undefined } });
+    sourceDecorator(storyFn, context());
+    await vi.waitFor(() => expect(emitTransformCode).toHaveBeenCalledTimes(1));
+    await settle();
+
+    effectCleanups.splice(0).forEach((cleanup) => cleanup());
+    channel.emit({ id: 'astro-card--default' });
+    await settle();
+
+    expect(emitTransformCode).toHaveBeenCalledTimes(1);
   });
 
   test("type 'dynamic' next to hand-written code keeps the generated snippet", async () => {
@@ -286,7 +379,7 @@ describe('on Storybook 11 with live snippets on (issue #444)', () => {
     const initialArgs = { title: 'Hi', slots: { default: '<p>Body</p>' } };
     const args = { title: 'Hi' };
 
-    storyDocsService({ 'astro-card--default': { snippet: providerSnippet(initialArgs) } });
+    storyDocsService({ 'astro-card--default': providerStoryDoc(initialArgs) });
     sourceDecorator(storyFn, context({ args, initialArgs }));
 
     await vi.waitFor(() => expect(emitTransformCode).toHaveBeenCalledTimes(1));
@@ -301,7 +394,7 @@ describe('on Storybook 11 with live snippets on (issue #444)', () => {
 
     storyDocs.get.mockReturnValue({
       id: 'astro-card',
-      stories: { 'astro-card--default': { snippet: providerSnippet({ title: 'Hello' }) } }
+      stories: { 'astro-card--default': providerStoryDoc({ title: 'Hello' }) }
     } as never);
 
     sourceDecorator(storyFn, context());

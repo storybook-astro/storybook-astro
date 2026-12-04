@@ -84,7 +84,7 @@ export function generateAstroSource(
   args: Record<string, ArgValue> = {},
   options: AstroSourceOptions = {}
 ): string {
-  return generateAstroTemplate(componentName, args, options)
+  return snippetTemplate(componentName, args, options)
     .map((segment) => (typeof segment === 'string' ? segment : segment.text))
     .join('');
 }
@@ -137,11 +137,24 @@ export type AstroSnippetTemplate = Array<string | AstroTemplateHole>;
  * hole wherever an arg prints. The tag's layout (one line or one attribute
  * per line) is decided here, from the story's args, and a changed value
  * prints into it.
+ *
+ * A template always imports its component. Each frontmatter `const` prints
+ * its own blank line after the import, so clearing one leaves the others as a
+ * fresh snippet prints them; without the import, clearing every `const` would
+ * leave an empty frontmatter a fresh snippet doesn't have.
  */
 export function generateAstroTemplate(
   componentName: string,
-  args: Record<string, ArgValue> = {},
-  options: AstroSourceOptions = {}
+  args: Record<string, ArgValue>,
+  options: AstroSourceOptions & { importPath: string }
+): AstroSnippetTemplate {
+  return snippetTemplate(componentName, args, options);
+}
+
+function snippetTemplate(
+  componentName: string,
+  args: Record<string, ArgValue>,
+  options: AstroSourceOptions
 ): AstroSnippetTemplate {
   const printWidth = options.printWidth ?? DEFAULT_PRINT_WIDTH;
   const objectProps = options.objectProps === 'inline' ? 'inline' : undefined;
@@ -198,8 +211,9 @@ export function generateAstroTemplate(
       options.importPath ? `---\nimport ${componentName} from '${options.importPath}';` : '---\n'
     );
     consts.forEach(({ arg, constName, line }, index) => {
-      // A blank line separates the consts from the import.
-      const space = index > 0 ? '\n' : options.importPath ? '\n\n' : '';
+      // A blank line separates each const from the import or the const before
+      // it, so the consts a control clears take their blank lines with them.
+      const space = index > 0 || options.importPath ? '\n\n' : '';
 
       template.push({ kind: 'const', arg, constName, text: space + line, ...(space && { space }) });
     });
@@ -266,7 +280,8 @@ export function printAstroHole(hole: AstroHole, value: unknown): string {
     case 'const':
       return printableAs(hole.arg, () => printConst(hole.constName, applyToJSON(value, '')));
     case 'attrs': {
-      const { props } = splitStoryArgs(value as Record<string, ArgValue>);
+      // Splitting copies `slots`, whose content can throw too.
+      const { props } = printableAs('slots', () => splitStoryArgs(value as Record<string, ArgValue>));
 
       return Object.keys(props)
         .filter((name) => !hole.except.includes(name))
@@ -283,23 +298,24 @@ export function printAstroHole(hole: AstroHole, value: unknown): string {
         })
         .join('');
     }
-    case 'children': {
-      const changed = value as Record<string, ArgValue>;
-      // Every slot arg passed here was edited, so each one wins over `slots`,
-      // except one for a slot that holds a component: its control is locked,
-      // so the value is a stray one (an old URL, say), which the canvas
-      // ignores too (#267).
-      const lockedSlotArgs = hole.nonTextSlots.map(slotArgName);
-      const edits = Object.fromEntries(
-        Object.entries(changed).filter(([name]) => !lockedSlotArgs.includes(name))
-      );
-      const { slots } = splitStoryArgs({
-        ...edits,
-        slots: Object.hasOwn(changed, 'slots') ? changed.slots : hole.slots
-      });
+    case 'children':
+      return printableAs('slots', () => {
+        const changed = value as Record<string, ArgValue>;
+        // Every slot arg passed here was edited, so each one wins over
+        // `slots`, except one for a slot that holds a component: its control
+        // is locked, so the value is a stray one (an old URL, say), which the
+        // canvas ignores too (#267).
+        const lockedSlotArgs = hole.nonTextSlots.map(slotArgName);
+        const edits = Object.fromEntries(
+          Object.entries(changed).filter(([name]) => !lockedSlotArgs.includes(name))
+        );
+        const { slots } = splitStoryArgs({
+          ...edits,
+          slots: Object.hasOwn(changed, 'slots') ? changed.slots : hole.slots
+        });
 
-      return printTagEnd(hole.component, childrenOf(printSlots(slots)), hole.breakTag);
-    }
+        return printTagEnd(hole.component, childrenOf(printSlots(slots)), hole.breakTag);
+      });
     default:
       throw new Error(`Unknown hole kind \`${String((hole as { kind?: unknown }).kind)}\``);
   }
@@ -317,11 +333,17 @@ export class UnprintableArgError extends Error {
   }
 }
 
+/**
+ * Runs `print`, turning any error into an `UnprintableArgError` for `argName`:
+ * a cycle, or a `toJSON` or getter that throws. Storybook then shows the
+ * snippet as written with a warning naming the arg, instead of failing the
+ * fill (issue #273 guards the browser snippet the same way).
+ */
 function printableAs<T>(argName: string, print: () => T): T {
   try {
     return print();
-  } catch (error) {
-    throw error instanceof UnserializableValue ? new UnprintableArgError(argName) : error;
+  } catch {
+    throw new UnprintableArgError(argName);
   }
 }
 

@@ -1,6 +1,6 @@
-import { SourceType } from 'storybook/internal/docs-tools';
+import { SNIPPET_RENDERED, SourceType } from 'storybook/internal/docs-tools';
 import * as previewApi from 'storybook/internal/preview-api';
-import { emitTransformCode, useEffect } from 'storybook/internal/preview-api';
+import { addons, emitTransformCode, useEffect } from 'storybook/internal/preview-api';
 import type { PartialStoryFn, StoryContext } from 'storybook/internal/types';
 import type { AstroRenderer } from '../types.ts';
 import {
@@ -23,16 +23,17 @@ import {
  * the story docs provider's snippet, filled with the changed args (issue
  * #444), and an emit from here would replace it in the Code panel. The
  * provider reads only the stories file, so the decorator stays quiet only when
- * the provider's snippet is the one it prints for the story as written: the
- * initial args, with argTypes `mapping` applied as the canvas applies it, and
- * the merged `docs.source` parameters. Any other story still gets this
- * snippet, emitted after Storybook's: one the provider gave no snippet (its
- * args aren't literals, say), one whose preview-level args, `objectProps` or
- * `mapping` the provider can't see, and one set to `docs.source.type:
- * 'dynamic'` next to a hand-written `code`. So does a story whose `slots` arg
- * a control or `updateArgs` unset: Storybook gives the template's `children`
- * hole only the args that are set, so its filled snippet would keep the old
- * slot content.
+ * the story docs have a template for the story and the snippet it prints for
+ * the story as written: the initial args and the merged `docs.source`
+ * parameters. Any other story still gets this snippet, emitted again after
+ * any snippet Storybook emits for it, so it's the one the Code panel shows:
+ * one the provider gave no snippet or template (its args aren't literals,
+ * say), one whose preview-level args or `objectProps` the provider can't see,
+ * one with an argTypes `mapping`, which Storybook would fill with the
+ * unmapped value, and one set to `docs.source.type: 'dynamic'` next to a
+ * hand-written `code`. So does a story whose `slots` arg a control or
+ * `updateArgs` unset: Storybook gives the template's `children` hole only the
+ * args that are set, so its filled snippet would keep the old slot content.
  */
 export const sourceDecorator = (
   storyFn: PartialStoryFn<AstroRenderer>,
@@ -71,17 +72,19 @@ export const sourceDecorator = (
       return;
     }
 
-    let cancelled = false;
+    let canceled = false;
+    let stopShowing = () => {};
     const emitUnlessStorybookShowsIt = async () => {
-      if (!(await storybookShowsThisSnippet(context)) && !cancelled) {
-        emitTransformCode(code, context);
+      if (!(await storybookShowsThisSnippet(context)) && !canceled) {
+        stopShowing = showAfterStorybooksSnippet(code, context);
       }
     };
 
     void emitUnlessStorybookShowsIt();
 
     return () => {
-      cancelled = true;
+      canceled = true;
+      stopShowing();
     };
   });
 
@@ -113,14 +116,22 @@ function storybookFillsSnippets(): boolean {
 
 /**
  * Whether the snippet Storybook emits for this story is the one this decorator
- * would: the story docs service's snippet is the one printed for the story as
- * written, and the args a control changed are ones Storybook can fill in.
- * Waits for the component's story docs to load, as Storybook's own emit does,
- * and then for one more task, so an emit that follows lands after Storybook's.
- * Without the service, or when the load fails, the decorator emits as before.
+ * would: the story docs service has a template for it, so Storybook can fill
+ * in the args a control changed, and its snippet is the one printed for the
+ * story as written. Waits for the component's story docs to load, as
+ * Storybook's own emit does. Without the service, or when the load fails, the
+ * decorator emits as before.
+ *
+ * A story with an argTypes `mapping` always gets this decorator's snippet:
+ * Storybook fills the template with the args before mapping, so it would
+ * print the option's key where the canvas renders the value it maps to.
  */
 async function storybookShowsThisSnippet(context: StoryContext<AstroRenderer>): Promise<boolean> {
   const input = { id: context.id.split('--')[0], scope: 'all' } as const;
+
+  if (Object.values(context.argTypes ?? {}).some((argType) => argType?.mapping)) {
+    return false;
+  }
 
   try {
     // A namespace import: `getService` isn't in Storybook before 10.5, and a
@@ -129,39 +140,77 @@ async function storybookShowsThisSnippet(context: StoryContext<AstroRenderer>): 
     const storyDocs = getService('core/story-docs', { internal: true }).queries.storyDocs;
     // A loaded component is read as is; `loaded` would extract it again.
     const payload = storyDocs.get(input) ?? (await storyDocs.loaded(input));
-    const snippet = payload?.stories?.[context.id]?.snippet;
+    const story = payload?.stories?.[context.id];
 
-    if (
-      snippet !== undefined &&
-      snippet === astroSourceFor(context, argsAsWritten(context)) &&
+    return (
+      story?.template !== undefined &&
+      story.snippet !== undefined &&
+      story.snippet === astroSourceFor(context, context.initialArgs) &&
       !slotsWereUnset(context)
-    ) {
-      return true;
-    }
+    );
   } catch {
     return false;
   }
-
-  await new Promise((resolve) => setTimeout(resolve, 0));
-
-  return false;
 }
 
-/** The story's initial args as the canvas first renders them, with argTypes `mapping` applied. */
-function argsAsWritten(context: StoryContext<AstroRenderer>): Record<string, unknown> {
-  const args: Record<string, unknown> = { ...context.initialArgs };
+/**
+ * The snippet each story's decorator emitted on Storybook 11, until the
+ * story's next render. Storybook's story docs addon emits its own snippet for
+ * the story from a `beforeEach`, once the story docs have loaded and the
+ * story's previous emit, with any async `docs.source.transform`, has settled
+ * (`storyDocsSourceBeforeEach` in Storybook's preview runtime). That can land
+ * before or after this decorator's emit, so the decorator's snippet is emitted
+ * again after any other snippet that arrives for the story, and is always the
+ * one the Code panel ends on.
+ */
+const shownSnippets = new Map<string, { code: string; context: StoryContext<AstroRenderer> }>();
+/** How many of the decorator's own emits for each story haven't reached the channel yet. */
+const ownEmitsOnTheWay = new Map<string, number>();
+let listeningForSnippets = false;
 
-  for (const [name, value] of Object.entries(args)) {
-    const mapping = context.argTypes?.[name]?.mapping as Record<string, unknown> | undefined;
+/** Emits `code` and keeps it last for the story until the returned function is called. */
+function showAfterStorybooksSnippet(code: string, context: StoryContext<AstroRenderer>): () => void {
+  const shown = { code, context };
 
-    if (mapping) {
-      const mapValue = (item: unknown) => (String(item) in mapping ? mapping[String(item)] : item);
+  shownSnippets.set(context.id, shown);
 
-      args[name] = Array.isArray(value) ? value.map(mapValue) : mapValue(value);
-    }
+  if (!listeningForSnippets) {
+    listeningForSnippets = true;
+    addons.getChannel().on(SNIPPET_RENDERED, ({ id }: { id: string }) => {
+      const onTheWay = ownEmitsOnTheWay.get(id) ?? 0;
+
+      // Each of the decorator's own emits comes through here too. While one
+      // is still on the way, it will land after this snippet anyway.
+      if (onTheWay > 0) {
+        ownEmitsOnTheWay.set(id, onTheWay - 1);
+
+        return;
+      }
+
+      const latest = shownSnippets.get(id);
+
+      if (latest) {
+        emitOwnSnippet(latest.code, latest.context);
+      }
+    });
   }
 
-  return args;
+  emitOwnSnippet(code, context);
+
+  return () => {
+    if (shownSnippets.get(context.id) === shown) {
+      shownSnippets.delete(context.id);
+    }
+  };
+}
+
+function emitOwnSnippet(code: string, context: StoryContext<AstroRenderer>) {
+  ownEmitsOnTheWay.set(context.id, (ownEmitsOnTheWay.get(context.id) ?? 0) + 1);
+
+  // A `docs.source.transform` that fails stops the emit before the channel.
+  emitTransformCode(code, context).catch(() => {
+    ownEmitsOnTheWay.set(context.id, Math.max(0, (ownEmitsOnTheWay.get(context.id) ?? 0) - 1));
+  });
 }
 
 /** Whether the story sets `slots` and its current args no longer do. */
@@ -170,7 +219,7 @@ function slotsWereUnset(context: StoryContext<AstroRenderer>): boolean {
 }
 
 type StoryDocsInput = { id: string; scope: 'all' };
-type StoryDocsPayload = { stories?: Record<string, { snippet?: string }> };
+type StoryDocsPayload = { stories?: Record<string, { snippet?: string; template?: unknown }> };
 type GetStoryDocsService = (
   id: 'core/story-docs',
   options: { internal: true }
