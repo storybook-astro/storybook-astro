@@ -554,10 +554,18 @@ prerelease before 11.0.0-rc.2. Clearing a
 story's whole `slots` arg switches to that snippet too, since Storybook can't
 fill that change in. Storybook emits its own snippet as well, so the Code
 panel may show it for a moment before this one replaces it. The Code panel
-and Show code under a story show the browser snippet for all of these. A
-standalone `<Source>` block, such as one in an MDX page, shows it only for a
-story the stories file has no snippet for: for the others it shows the stories
-file's snippet, filled with the values you change where Storybook can.
+and Show code under a story show the browser snippet for all of these, with a
+`.storybook/preview.js` and with a CSF-factory `definePreview`. A standalone
+`<Source>` block, such as one in an MDX page, shows it only for a story the
+stories file has no snippet for: for the others it shows the stories file's
+snippet, filled with the values you change where Storybook can. Where it
+can't, the block shows the snippet as written, with a warning naming the arg:
+when you change an arg whose argTypes in the stories file have a `mapping` or
+an `if` (or the arg an `if` depends on), and when you clear a story's `slots`
+arg. A story whose `argTypes` are held in a variable shows the snippet as
+written, with "The snippet does not follow the changed args.", once you change
+a control. Argtypes set in `.storybook/preview.js` aren't read, so a `mapping`
+there fills in the option's key.
 Stories rendered in a static build (`renderMode: 'static'`) have no Controls,
 so their snippet doesn't change.
 

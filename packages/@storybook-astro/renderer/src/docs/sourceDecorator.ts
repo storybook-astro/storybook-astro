@@ -116,7 +116,8 @@ function shouldSkipSourceRender(context: StoryContext<AstroRenderer>): boolean {
 
   return (
     !context?.parameters?.__isArgsStory ||
-    Boolean(source?.code) ||
+    // An empty `code` hides the snippet too, as Storybook reads it.
+    source?.code !== undefined ||
     source?.type === SourceType.CODE
   );
 }

@@ -214,6 +214,12 @@ describe('skipping', () => {
     expect(emitTransformCode).not.toHaveBeenCalled();
   });
 
+  test('an empty docs.source.code hides the snippet too, as Storybook reads it', () => {
+    sourceDecorator(storyFn, context({ parameters: { docs: { source: { code: '' } } } }));
+
+    expect(emitTransformCode).not.toHaveBeenCalled();
+  });
+
   test('but DYNAMIC forces emission even for a non-args story', () => {
     sourceDecorator(
       storyFn,

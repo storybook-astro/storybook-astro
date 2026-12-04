@@ -23,7 +23,7 @@ The decorator is delivered as a **docs-only preview annotation**: `@storybook/vu
 
 - calls `storyFn()` first and returns it untouched — snippet generation is a side effect inside `useEffect`;
 - generates code from `ctx.args` + `ctx.component` (never from the render result);
-- skips emission when the story isn't an args story (`!ctx.parameters.__isArgsStory`), when `parameters.docs.source.code` is set, or when `parameters.docs.source.type === SourceType.CODE` — so user-supplied snippets always win, and `SourceType.DYNAMIC` can force emission.
+- skips emission when the story isn't an args story (`!ctx.parameters.__isArgsStory`), when `parameters.docs.source.code` is set (an empty string included, as Storybook reads it), when the story is a portable story (`__isPortableStory`), or when `parameters.docs.source.type === SourceType.CODE` — so user-supplied snippets always win, and `SourceType.DYNAMIC` can force emission.
 
 > The roadmap entry says "registered via `entry-preview.ts`" — that's not quite the right wiring. It must be a separate `entry-preview-docs` annotation loaded conditionally, so projects without addon-docs don't pay for it. This plan corrects that.
 
@@ -33,7 +33,7 @@ The decorator is delivered as a **docs-only preview annotation**: `@storybook/vu
 - For Astro stories, `ctx.component` is the client stub produced by `vitePluginAstroComponentMarker` — a function carrying `moduleId` (the absolute path of the `.astro` file). Since the docgen work landed, the stub also carries `__docgenInfo` with the component's extracted description and props (`docs/specs/docgen.md`).
 - Story args follow one convention worth preserving in snippets: `args.slots` is a map of slot name → HTML string (`default` plus named slots), and everything else is a prop.
 - Storybook sets `parameters.fileName` to the story file's path, which lets us compute a realistic relative import path for the frontmatter.
-- CSF1–3 and CSF4 (`definePreview`) both load preview annotations the same way, so one annotation file covers both.
+- CSF1–3 previews load the renderer's preview annotations. A CSF4 preview (`definePreview`) doesn't, so the framework's `definePreview` adds `sourceDecorator` (the renderer's `./sourceDecorator` export) ahead of the preview's own decorators.
 - The documented workaround (`parameters.docs.source.code`) must keep working — the skip logic above preserves it.
 
 ### Framework component stories (React, Vue, etc.)

@@ -365,6 +365,40 @@ describe('the snippet template (issue #444)', () => {
     );
   });
 
+  test("unsetting a story's slots arg throws UnprintableArgError for slots, as the canvas drops the content", () => {
+    const story = { title: 'Hi', slots: { default: '<p>Body</p>' } };
+
+    expect(() => snippetAfterEdit(story, {}, {}, ['slots'])).toThrow(new UnprintableArgError('slots'));
+  });
+
+  test('a slots arg a control sets still prints through the children', () => {
+    const story = { title: 'Hi', slots: { default: '<p>Body</p>' } };
+
+    expect(snippetAfterEdit(story, { slots: { default: '<p>New</p>' } })).toContain('<p>New</p>');
+  });
+
+  test('a story without slots gets no slots guard, so its snippet is unchanged', () => {
+    const template = generateAstroTemplate('Card', { title: 'Hi' }, { importPath: './Card.astro', initialArgs: { title: 'Hi' } });
+
+    expect(template.some((segment) => typeof segment !== 'string' && segment.kind === 'slotsArg')).toBe(false);
+  });
+
+  test('a change to an arg the template cannot follow throws UnprintableArgError naming it', () => {
+    const story = { icon: 'Check', title: 'Hi' };
+    const options = { unfollowableArgs: ['icon'] };
+
+    expect(() => snippetAfterEdit(story, { icon: 'Arrow' }, options)).toThrow(new UnprintableArgError('icon'));
+    expect(() => snippetAfterEdit(story, {}, options, ['icon'])).toThrow(new UnprintableArgError('icon'));
+    expect(snippetAfterEdit(story, { title: 'Bye' }, options)).toContain('<Card icon="Check" title="Bye" />');
+  });
+
+  test('guard holes leave the snippet as written unchanged', () => {
+    const story = { icon: 'Check', slots: { default: '<p>Body</p>' } };
+    const options = { importPath: './Card.astro', initialArgs: story, unfollowableArgs: ['icon'] };
+
+    expect(fill(generateAstroTemplate('Card', story, options), {})).toBe(generateAstroSource('Card', story, options));
+  });
+
   test('the error carries the name Storybook recognizes it by', () => {
     expect(new UnprintableArgError('title').name).toBe('UnprintableArgError');
   });

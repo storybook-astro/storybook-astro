@@ -408,15 +408,23 @@ export const experimental_docgenProvider = async (
  * registers one printer for the whole chain, so this provider sets its own
  * over the next provider's, and drops the templates the next provider wrote
  * for stories files this provider passes on: the Astro printer can't fill
- * them, and those stories keep their snippets as written.
+ * them, and those stories keep their snippets as written. A renderer too old
+ * to have that module (one a `resolutions` entry pins, say) costs only the
+ * templates: the provider then writes none and leaves the chain's printer as
+ * it is.
  */
 // eslint-disable-next-line camelcase -- the preset key Storybook core reads.
 export const experimental_storyDocsProvider = async (
   next: StoryDocsProviderOnAnyVersion
 ): Promise<StoryDocsProviderOnAnyVersion> => {
-  const fillsTemplates = typeof next !== 'function';
+  const printHole = typeof next === 'function' ? undefined : resolveAstroPrintHole();
+  const fillsTemplates = printHole !== undefined;
   const extractNext: ExtractStoryDocs =
-    typeof next === 'function' ? next : async (input) => withoutTemplates(await next.extract(input));
+    typeof next === 'function'
+      ? next
+      : fillsTemplates
+        ? async (input) => withoutTemplates(await next.extract(input))
+        : next.extract;
 
   const extract: ExtractStoryDocs = async (input) => {
     let ours: StoryDocsPayload | undefined;
@@ -439,16 +447,25 @@ export const experimental_storyDocsProvider = async (
     return ours ? { ...(await extractNext(input)), ...ours, import: undefined } : extractNext(input);
   };
 
-  if (!fillsTemplates) {
+  if (typeof next === 'function') {
     return extract;
   }
 
-  return {
-    ...next,
-    extract,
-    printHole: fileURLToPath(import.meta.resolve('@storybook-astro/renderer/register-print-hole'))
-  };
+  return printHole ? { ...next, extract, printHole } : { ...next, extract };
 };
+
+/** The renderer module that registers the Astro printer, or `undefined` when the renderer has none. */
+function resolveAstroPrintHole(): string | undefined {
+  try {
+    return fileURLToPath(import.meta.resolve('@storybook-astro/renderer/register-print-hole'));
+  } catch {
+    logger.warn(
+      "@storybook-astro/renderer doesn't match @storybook-astro/framework's version, so Astro snippets won't follow Controls. Install the same version of both."
+    );
+
+    return undefined;
+  }
+}
 
 type ExtractStoryDocs = (input: StoryDocsProviderInput) => Promise<StoryDocsPayload | undefined>;
 

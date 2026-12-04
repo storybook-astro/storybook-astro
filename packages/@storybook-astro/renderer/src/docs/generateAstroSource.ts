@@ -36,6 +36,14 @@ export type AstroSourceOptions = {
   objectProps?: 'frontmatter' | 'inline';
   /** The story's initial args, so an unedited `slot-<name>` arg defers to `args.slots`. */
   initialArgs?: Record<string, ArgValue>;
+  /**
+   * Args whose control value isn't what the component gets, such as one with
+   * an argTypes `mapping`, or that decide whether another arg reaches it (an
+   * argTypes `if`). Storybook fills a template with the control values, so a
+   * template can't follow a change to these. Only `generateAstroTemplate`
+   * reads it.
+   */
+  unfollowableArgs?: string[];
 };
 
 const DEFAULT_PRINT_WIDTH = 80;
@@ -101,9 +109,19 @@ export function generateAstroSource(
  * travels in the story docs as JSON, so it holds only plain data.
  *
  * `attr` and `const` read one arg. `attrs` and `children` are spread holes:
- * Storybook passes them every arg a control set.
+ * Storybook passes them every arg a control set. `unfollowable` and `slotsArg`
+ * print nothing: they stop the fill, so Storybook shows the snippet as written
+ * with a warning, where a filled snippet would show what the canvas doesn't.
  */
 export type AstroHole =
+  /** An arg the template can't follow (`unfollowableArgs`): any change to it stops the fill. */
+  | { kind: 'unfollowable'; arg: string }
+  /**
+   * The `slots` arg of a story that sets it. Unsetting it stops the fill: the
+   * `children` hole only gets the args that are set, so it would keep the
+   * story's slot content, which the canvas no longer shows.
+   */
+  | { kind: 'slotsArg'; arg: 'slots' }
   /**
    * A prop's attribute, with the `const` an object value refers to in the
    * frontmatter. `breakTag` says whether the tag puts each attribute on its
@@ -225,6 +243,14 @@ function snippetTemplate(
     template.push('\n---\n');
   }
 
+  for (const arg of options.unfollowableArgs ?? []) {
+    template.push({ kind: 'unfollowable', arg, text: '' });
+  }
+
+  if (options.initialArgs?.slots !== undefined) {
+    template.push({ kind: 'slotsArg', arg: 'slots', text: '' });
+  }
+
   template.push(`<${componentName}`);
 
   // Every prop gets a hole, also one the snippet leaves out, so a value a
@@ -284,9 +310,20 @@ export function printAstroHole(hole: AstroHole, value: unknown): string {
       );
     case 'const':
       return printableAs(hole.arg, () => printConst(hole.constName, applyToJSON(value, '')));
+    case 'unfollowable':
+      throw new UnprintableArgError(hole.arg);
+    case 'slotsArg':
+      if (value === undefined) {
+        throw new UnprintableArgError('slots');
+      }
+
+      // A `slots` a control set prints through the `children` hole.
+      return '';
     case 'attrs': {
       // Splitting copies `slots`, whose content can throw too.
-      const { props } = printableAs('slots', () => splitStoryArgs(value as Record<string, ArgValue>));
+      const { props } = printableAs('slots', () =>
+        readArg(() => splitStoryArgs(value as Record<string, ArgValue>))
+      );
 
       return Object.keys(props)
         .filter((name) => !hole.except.includes(name))
@@ -314,12 +351,15 @@ export function printAstroHole(hole: AstroHole, value: unknown): string {
         const edits = Object.fromEntries(
           Object.entries(changed).filter(([name]) => !lockedSlotArgs.includes(name))
         );
-        const { slots } = splitStoryArgs({
-          ...edits,
-          slots: Object.hasOwn(changed, 'slots') ? changed.slots : hole.slots
-        });
+        const slots = readArg(
+          () =>
+            splitStoryArgs({
+              ...edits,
+              slots: Object.hasOwn(changed, 'slots') ? changed.slots : hole.slots
+            }).slots
+        );
 
-        return printTagEnd(hole.component, childrenOf(printSlots(slots)), hole.breakTag);
+        return printTagEnd(hole.component, childrenOf(readArg(() => printSlots(slots))), hole.breakTag);
       });
     default:
       throw new Error(`Unknown hole kind \`${String((hole as { kind?: unknown }).kind)}\``);
@@ -339,16 +379,33 @@ export class UnprintableArgError extends Error {
 }
 
 /**
- * Runs `print`, turning any error into an `UnprintableArgError` for `argName`:
- * a cycle, or a `toJSON` or getter that throws. Storybook then shows the
- * snippet as written with a warning naming the arg, instead of failing the
- * fill (issue #273 guards the browser snippet the same way).
+ * Runs `print`, turning a value it can't print into an `UnprintableArgError`
+ * for `argName`: a cycle, or a `toJSON` or getter that throws. Storybook then
+ * shows the snippet as written with a warning naming the arg, instead of
+ * failing the fill (issue #273 guards the browser snippet the same way). Any
+ * other error is a bug here, and is thrown as it is.
  */
 function printableAs<T>(argName: string, print: () => T): T {
   try {
     return print();
-  } catch {
-    throw new UnprintableArgError(argName);
+  } catch (error) {
+    if (error instanceof UnserializableValue || error instanceof ArgReadError) {
+      throw new UnprintableArgError(argName);
+    }
+
+    throw error;
+  }
+}
+
+/** An error thrown by the arg's value itself while it was read: a getter, `toJSON` or `toISOString`. */
+class ArgReadError extends Error {}
+
+/** Runs `read`, which reads an arg's value, and marks what it throws as the value's error. */
+function readArg<T>(read: () => T): T {
+  try {
+    return read();
+  } catch (error) {
+    throw error instanceof UnserializableValue ? error : new ArgReadError(undefined, { cause: error });
   }
 }
 
@@ -463,13 +520,15 @@ function printLiteral(value: ArgValue, indent: string, ancestors: object[]): str
   // A Number, String or Boolean wrapper prints as the value it wraps, as JSON
   // unwraps it.
   if (value instanceof Number || value instanceof String || value instanceof Boolean) {
-    return printLiteral(value.valueOf(), indent, ancestors);
+    return printLiteral(readArg(() => value.valueOf()), indent, ancestors);
   }
 
   if (value instanceof Date) {
     const time = value.getTime();
 
-    return Number.isNaN(time) ? 'new Date(NaN)' : `new Date(${JSON.stringify(value.toISOString())})`;
+    return Number.isNaN(time)
+      ? 'new Date(NaN)'
+      : `new Date(${JSON.stringify(readArg(() => value.toISOString()))})`;
   }
 
   if (ancestors.includes(value)) {
@@ -484,7 +543,7 @@ function printLiteral(value: ArgValue, indent: string, ancestors: object[]): str
     // and entries keep their positions. A function or Symbol entry has no
     // literal, so it's written as undefined for the same reason.
     const entries = Array.from({ length: value.length }, (_, index) => {
-      const entry = applyToJSON(value[index], String(index));
+      const entry = applyToJSON(readArg(() => value[index]), String(index));
 
       return typeof entry === 'function' || typeof entry === 'symbol'
         ? 'undefined'
@@ -496,7 +555,7 @@ function printLiteral(value: ArgValue, indent: string, ancestors: object[]): str
       : `[\n${entries.map((entry) => innerIndent + entry).join(',\n')}\n${indent}]`;
   }
 
-  const members = Object.entries(value)
+  const members = readArg(() => Object.entries(value))
     .map(([key, member]): [string, ArgValue] => [key, applyToJSON(member, key)])
     .filter(
       ([, member]) =>
@@ -518,9 +577,11 @@ function applyToJSON(value: ArgValue, key: string): ArgValue {
     return value;
   }
 
-  const toJSON = (value as { toJSON?: unknown }).toJSON;
+  return readArg(() => {
+    const toJSON = (value as { toJSON?: unknown }).toJSON;
 
-  return typeof toJSON === 'function' ? toJSON.call(value, key) : value;
+    return typeof toJSON === 'function' ? toJSON.call(value, key) : value;
+  });
 }
 
 /**

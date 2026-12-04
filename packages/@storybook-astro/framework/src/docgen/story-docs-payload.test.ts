@@ -42,6 +42,30 @@ beforeAll(() => {
     '};'
   ]);
 
+  write('ArgTypes.stories.jsx', [
+    "import Button from './Button.astro';",
+    "import { sharedArgTypes } from './argTypes.js';",
+    '',
+    'export default {',
+    "  title: 'Astro/ArgTypes',",
+    '  component: Button,',
+    "  argTypes: { icon: { options: ['Check'], mapping: { Check: 'check-icon' } } }",
+    '};',
+    '',
+    "export const Mapped = { args: { icon: 'Check', variant: 'solid' } };",
+    '',
+    'export const Conditional = {',
+    "  argTypes: { label: { if: { arg: 'showLabel' } } },",
+    "  args: { label: 'Hi', showLabel: true }",
+    '};',
+    '',
+    "export const OnAGlobal = { argTypes: { label: { if: { global: 'theme' } } }, args: { label: 'Hi' } };",
+    '',
+    "export const Shared = { argTypes: sharedArgTypes, args: { label: 'Hi' } };",
+    '',
+    "export const SharedArgType = { argTypes: { label: sharedArgTypes.label }, args: { label: 'Hi' } };"
+  ]);
+
   write('Unreadable.stories.jsx', [
     "import Button from './Button.astro';",
     "import { theme } from './theme.js';",
@@ -320,12 +344,41 @@ describe('snippet templates for Storybook 11 (issue #444)', () => {
     expect(joined(outline.template!)).toBe(outline.snippet);
     expect(outline.template!.flatMap((segment) => (typeof segment === 'string' ? [] : [`${segment.kind} ${segment.arg ?? '*'}`]))).toEqual([
       'const items',
+      'slotsArg slots',
       'attr items',
       'attr size',
       'attr variant',
       'attrs *',
       'children *'
     ]);
+  });
+
+  const guarded = (story: { template?: Array<string | { kind: string; arg?: string }> }) =>
+    story.template?.flatMap((segment) =>
+      typeof segment !== 'string' && segment.kind === 'unfollowable' ? [segment.arg] : []
+    );
+
+  test('an arg with an argTypes mapping gets a guard, so a change to it shows the snippet as written', async () => {
+    const payload = await buildWithTemplates('ArgTypes.stories.jsx', 'Astro/ArgTypes');
+
+    expect(guarded(payload!.stories['astro-argtypes--mapped'])).toEqual(['icon']);
+  });
+
+  test('an arg with an argTypes if, and the arg it depends on, get guards', async () => {
+    const payload = await buildWithTemplates('ArgTypes.stories.jsx', 'Astro/ArgTypes');
+
+    expect(guarded(payload!.stories['astro-argtypes--conditional'])).toEqual(['icon', 'label', 'showLabel']);
+  });
+
+  test.each([
+    ['an if on a global', 'astro-argtypes--on-a-global'],
+    ['argTypes held in a variable', 'astro-argtypes--shared'],
+    ['an argType held in a variable', 'astro-argtypes--shared-arg-type']
+  ])('a story with %s gets its snippet but no template', async (_, id) => {
+    const payload = await buildWithTemplates('ArgTypes.stories.jsx', 'Astro/ArgTypes');
+
+    expect(payload!.stories[id].snippet).toBeDefined();
+    expect(payload!.stories[id]).not.toHaveProperty('template');
   });
 
   test('a hand-written docs.source.code gets no template, so it stays as written', async () => {

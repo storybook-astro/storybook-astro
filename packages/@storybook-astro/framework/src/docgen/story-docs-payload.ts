@@ -183,8 +183,12 @@ export async function buildStoryDocsPayload(
 
           // Only a generated snippet has holes: a hand-written one, or none,
           // stays as it is when Controls change.
-          if (context.templates) {
-            doc.template = generateAstroTemplate(componentName, values, sourceOptions);
+          const unfollowableArgs = context.templates
+            ? readUnfollowableArgs(storyMembers.properties, metaMembers.properties)
+            : undefined;
+
+          if (unfollowableArgs) {
+            doc.template = generateAstroTemplate(componentName, values, { ...sourceOptions, unfollowableArgs });
           }
         }
       }
@@ -233,6 +237,68 @@ function readStoryDescription(
   ) => { description?: string; summary?: string };
 
   return extract(csf._storyStatements[exportName], (csf as { editor?: unknown }).editor);
+}
+
+/**
+ * The args a template can't follow, from the story's and meta's `argTypes`:
+ * each with a `mapping`, whose control value (an option's key) isn't the
+ * value the component gets, and each in an `if`, with the arg it depends on,
+ * since Storybook fills a template with every arg, also one the `if` keeps
+ * from the component. Returns `undefined` when the story gets no template:
+ * `argTypes` this can't see into (a variable, a spread, an argType that isn't
+ * written inline) may hide either, and an `if` on a global can change what
+ * the component gets without any arg changing. ArgTypes set in
+ * `.storybook/preview.js` aren't read.
+ */
+function readUnfollowableArgs(
+  storyProperties: Record<string, unknown>,
+  metaProperties: Record<string, unknown>
+): string[] | undefined {
+  const args = new Set<string>();
+
+  for (const properties of [metaProperties, storyProperties]) {
+    const argTypes = properties.argTypes as AstNode | undefined;
+
+    if (!argTypes) {
+      continue;
+    }
+
+    const argTypesNode = unwrap(argTypes);
+
+    if (argTypesNode.type !== 'ObjectExpression') {
+      return undefined;
+    }
+
+    for (const member of argTypesNode.properties as AstNode[]) {
+      const name = staticKey(member);
+      const argType = name === undefined ? undefined : objectMember(argTypesNode, name);
+      const argTypeNode = argType && unwrap(argType);
+
+      if (name === undefined || argTypeNode?.type !== 'ObjectExpression') {
+        return undefined;
+      }
+      if ((argTypeNode.properties as AstNode[]).some((property) => staticKey(property) === undefined)) {
+        return undefined;
+      }
+      if (objectMember(argTypeNode, 'mapping')) {
+        args.add(name);
+      }
+
+      const condition = objectMember(argTypeNode, 'if');
+
+      if (condition) {
+        const unresolved: string[] = [];
+        const { arg } = (readValue(condition, unresolved) ?? {}) as { arg?: unknown };
+
+        if (unresolved.length > 0 || typeof arg !== 'string') {
+          return undefined;
+        }
+        args.add(name).add(arg);
+      }
+    }
+  }
+
+  return [...args].sort();
 }
 
 /** The node written at `path` under `parameters`, or `undefined` when there's none. */
