@@ -283,10 +283,12 @@ export async function buildStoryApp(options: {
     // adds its own store: `@astrojs/cloudflare` binds a KV namespace named
     // `SESSION`, which a deploy then has to provision. Set after the merge, so
     // none of the project's session settings (a Redis driver and its
-    // credentials, cookie, ttl) reach the render app. `session: false` would
-    // also leave the session runtime out of the bundle, but Astro 6's config
-    // schema rejects it; a memory driver works on Astro 6 and 7.
-    ...(overrides.output === 'server' && { session: { driver: astro.sessionDrivers.memory() } }),
+    // credentials, cookie, ttl) reach the render app. A project's
+    // `session: false` (Astro 7 only) stays, as it also leaves the session
+    // runtime out of the bundle; Astro 6's config schema rejects it, so only
+    // the memory driver is set for everyone else.
+    ...(overrides.output === 'server' &&
+      userConfig.session !== false && { session: { driver: astro.sessionDrivers.memory() } }),
     integrations: [
       ...(await withFrameworkIntegrations(userConfig.integrations ?? [], frameworkOptions, projectDir)).map(
         forStoryBuild

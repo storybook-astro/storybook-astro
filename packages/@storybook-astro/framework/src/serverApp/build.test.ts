@@ -305,7 +305,9 @@ test("the adapter's build:done hook finds the stylesheets already relative, as @
 });
 
 
-describe('buildStoryApp session', () => {
+type BuiltConfig = { session?: unknown };
+
+describe('buildStoryApp', () => {
   let projectDir: string;
 
   /** A project with a stand-in `astro` that records the config it is asked to build. */
@@ -347,14 +349,16 @@ export function mergeConfig(base, overrides) {
       overrides: { output }
     });
 
-    return (globalThis as { builtConfig?: { session?: unknown } }).builtConfig;
+    return (globalThis as { builtConfig?: BuiltConfig }).builtConfig;
   }
 
   beforeEach(async () => {
+    delete (globalThis as { builtConfig?: BuiltConfig }).builtConfig;
     projectDir = await realpath(await mkdtemp(join(tmpdir(), 'storybook-astro-session-')));
   });
 
   afterEach(async () => {
+    delete (globalThis as { builtConfig?: BuiltConfig }).builtConfig;
     await rm(projectDir, { recursive: true, force: true });
   });
 
@@ -366,10 +370,10 @@ export function mergeConfig(base, overrides) {
     expect((await builtConfig('server'))?.session).toEqual({ driver: { entrypoint: 'memory-driver' } });
   });
 
-  test("a server build keeps a project's `session: false` from switching sessions back off", async () => {
+  test("a server build keeps a project's `session: false`", async () => {
     await writeProject('export default { session: false };');
 
-    expect((await builtConfig('server'))?.session).toEqual({ driver: { entrypoint: 'memory-driver' } });
+    expect((await builtConfig('server'))?.session).toBe(false);
   });
 
   test("a static build leaves the project's session setting alone", async () => {
