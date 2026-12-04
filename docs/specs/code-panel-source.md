@@ -108,7 +108,7 @@ const author = {
 
 - `packages/@storybook-astro/renderer/src/docs/sourceDecorator.ts`: calls `storyFn()` and returns it; inside `useEffect`, skips per the standard logic (`__isArgsStory`, `docs.source.code`, `SourceType.CODE` / forced `DYNAMIC` — import `SourceType` from `storybook/internal/docs-tools`), additionally skips **framework-delegated** stories and components that aren't Astro stubs (no `moduleId`); otherwise emits via `emitTransformCode`.
   > A framework story is one whose `parameters.renderer` is set to something **other than `'astro'`** — not merely "set". `entry-preview.ts` gives every story `renderer: 'astro'`, so skipping on presence alone would emit nothing at all. See the note on `applyDecorators` in `renderer/src/decorators.ts`.
-- `packages/@storybook-astro/renderer/src/entry-preview-docs.ts`: `export const decorators = [sourceDecorator];`
+- `packages/@storybook-astro/renderer/src/entry-preview-docs.ts`: `export const decorators = [sourceDecorator];` (empty on Storybook 11 with the Docgen Server and live snippets on, where Storybook fills the snippet; see `docs/specs/docgen.md`)
 - `renderer/package.json`: add `./entry-preview-docs` export; `tsup.config.ts`: add the entry (runtime-only, no DTS — same treatment as `entry-preview`).
 - `renderer/src/preset.ts`: append the docs entry to `previewAnnotations` when the docs preset is enabled.
 

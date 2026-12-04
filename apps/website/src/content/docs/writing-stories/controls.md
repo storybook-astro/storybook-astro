@@ -538,11 +538,13 @@ and a story delegated to a framework integration keep their snippet as it is;
 once you change a control, Storybook shows the warning "The snippet does not
 follow the changed args." with it.
 Stories rendered in a static build (`renderMode: 'static'`) have no Controls,
-so their snippet doesn't change. To always show the snippet as written, set
-`features.experimentalLiveServerSnippets: false` in `.storybook/main.js`.
+so their snippet doesn't change.
 
-Storybook 10, and Storybook 11 with the Docgen Server off, generate the snippet
-in the browser from the story's current args instead, as described above.
+With `features.experimentalLiveServerSnippets: false` in `.storybook/main.js`,
+Storybook doesn't fill in snippets: a standalone `<Source>` block shows the
+snippet as written, and Show code and the Code panel generate it in the browser
+from the story's current args, as described above. Storybook 10, and
+Storybook 11 with the Docgen Server off, do the same.
 
 ### Turning the Code panel on everywhere
 
