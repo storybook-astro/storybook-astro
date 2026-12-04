@@ -14,7 +14,7 @@
  * same functions, so a filled snippet reads like one generated from scratch.
  */
 
-import { splitStoryArgs } from '../slotArgs.ts';
+import { holdsNonText, isPlainObject, slotArgName, splitStoryArgs } from '../slotArgs.ts';
 
 /** Values Storybook can put in `args`. Narrowed as we serialize. */
 type ArgValue = unknown;
@@ -114,13 +114,15 @@ export type AstroHole =
   /**
    * The end of the tag and its children. `slots` holds the story's slot
    * content as the snippet prints it, so a slot a control didn't change keeps
-   * it.
+   * it. `nonTextSlots` names the slots whose story content isn't text, such as
+   * a component, which a `slot-<name>` arg doesn't replace (#267).
    */
   | {
       kind: 'children';
       spread: true;
       component: string;
       slots: Record<string, string>;
+      nonTextSlots: string[];
       breakTag: boolean;
     };
 
@@ -234,6 +236,7 @@ export function generateAstroTemplate(
       spread: true,
       component: componentName,
       slots: slotText,
+      nonTextSlots: nonTextSlotsOf(options.initialArgs),
       breakTag,
       text: printTagEnd(componentName, children, breakTag)
     }
@@ -282,9 +285,16 @@ export function printAstroHole(hole: AstroHole, value: unknown): string {
     }
     case 'children': {
       const changed = value as Record<string, ArgValue>;
-      // Every slot arg passed here was edited, so each one wins over `slots`.
+      // Every slot arg passed here was edited, so each one wins over `slots`,
+      // except one for a slot that holds a component: its control is locked,
+      // so the value is a stray one (an old URL, say), which the canvas
+      // ignores too (#267).
+      const lockedSlotArgs = hole.nonTextSlots.map(slotArgName);
+      const edits = Object.fromEntries(
+        Object.entries(changed).filter(([name]) => !lockedSlotArgs.includes(name))
+      );
       const { slots } = splitStoryArgs({
-        ...changed,
+        ...edits,
         slots: Object.hasOwn(changed, 'slots') ? changed.slots : hole.slots
       });
 
@@ -516,6 +526,13 @@ function quoteString(value: string): string {
   }
 
   return hasDouble ? `'${value}'` : `"${value}"`;
+}
+
+/** The slots whose content in the story's args isn't text, such as a component. */
+function nonTextSlotsOf(initialArgs: Record<string, ArgValue> | undefined): string[] {
+  const slots = isPlainObject(initialArgs?.slots) ? initialArgs.slots : {};
+
+  return Object.keys(slots).filter((slot) => holdsNonText(slots, slot));
 }
 
 /** Each slot's content as the snippet prints it, leaving out empty slots. */

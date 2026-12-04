@@ -236,6 +236,28 @@ describe('the snippet template (issue #444)', () => {
     );
   });
 
+  test.each([
+    ['a stray slot arg for a slot that holds a component', { 'slot-icon': 'stray' }],
+    ['that and an edited text slot', { 'slot-icon': 'stray', 'slot-default': 'New body' }],
+    ['the slots emptied in the JSON editor', { slots: {} }]
+  ])('slots print as a fresh snippet prints them: %s (#267)', (_, changed) => {
+    const storyArgs = { title: 'Hi', slots: { default: '<p>Body</p>', icon: { component: 'Icon' } } };
+    const fresh = generateAstroSource('Card', { ...storyArgs, ...changed }, {
+      importPath: './Card.astro',
+      initialArgs: storyArgs
+    });
+
+    expect(snippetAfterEdit(storyArgs, changed)).toBe(fresh);
+  });
+
+  test('a stray slot arg leaves a slot that holds a component as it is (#267)', () => {
+    const storyArgs = { title: 'Hi', slots: { icon: { component: 'Icon' } } };
+
+    expect(snippetAfterEdit(storyArgs, { 'slot-icon': 'stray' })).toContain(
+      '<Fragment slot="icon"><!-- component slot content --></Fragment>'
+    );
+  });
+
   test('slot args are never printed as attributes', () => {
     expect(snippetAfterEdit({ title: 'Hi' }, { 'slot-default': 'Body' })).not.toContain('slot-default=');
   });
