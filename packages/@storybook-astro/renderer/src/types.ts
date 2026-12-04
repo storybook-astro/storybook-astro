@@ -108,12 +108,6 @@ export type RenderRequestMessage = {
 
 export type Message = RenderRequestMessage | RenderResponseMessage;
 
-export type RenderPromise = {
-  resolve: (value: RenderResponseMessage['data']) => void;
-  reject: (reason?: unknown) => void;
-  timeoutId: ReturnType<typeof setTimeout>;
-};
-
 // Global type extensions
 declare global {
   interface Window {

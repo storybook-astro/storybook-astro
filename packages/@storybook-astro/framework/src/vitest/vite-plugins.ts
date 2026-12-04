@@ -1,9 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import type { AstroIntegration } from 'astro';
 import type { Plugin } from 'vite';
-
-type ResolveConfig = { resolve?: { alias?: Record<string, string> | Array<{ find: string | RegExp; replacement: string }> } };
 
 function findPackageDir(pkgName: string): string | null {
   let dir = process.cwd();
@@ -25,68 +22,6 @@ function findPackageDir(pkgName: string): string | null {
   }
 
   return null;
-}
-
-/**
- * @deprecated No longer needed: Astro components with Solid children
- * server-render under Vitest on Astro 6 and 7 without it, and `defineConfig`
- * no longer adds it (issue #209). Kept only so existing imports keep working;
- * it will be removed in the next major version.
- */
-export function vitestPatchForSolidJs(): AstroIntegration {
-  return {
-    name: 'fix-solid',
-    hooks: {
-      'astro:config:done': ({ config }) => {
-        const solidPlugin = config.vite.plugins?.find(
-          (plugin) => plugin && 'name' in plugin && plugin.name === 'solid'
-        ) as Plugin | undefined;
-
-        if (!solidPlugin) {
-          return;
-        }
-
-        const originalConfigEnvironment = solidPlugin.configEnvironment;
-
-        if (typeof originalConfigEnvironment !== 'function') {
-          return;
-        }
-
-        // Use bracket notation to avoid type assignment issues
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        (solidPlugin as any).configEnvironment = async (name: unknown, resolvedConfig: unknown, opts: unknown): Promise<void> => {
-          await (originalConfigEnvironment as (name: unknown, config: unknown, opts: unknown) => Promise<void>)(name, resolvedConfig, opts);
-
-          const config = resolvedConfig as ResolveConfig;
-
-          config.resolve ??= {};
-          const alias = config.resolve.alias;
-          const replacement = 'solid-js/web/dist/web.js';
-
-          if (Array.isArray(alias)) {
-            const hasAlias = alias.some((entry) => {
-              if (!entry || typeof entry !== 'object' || !('find' in entry)) {
-                return false;
-              }
-
-              return entry.find === 'solid-js/web' || String(entry.find) === '/^solid-js\\/web$/';
-            });
-
-            if (!hasAlias) {
-              alias.unshift({ find: /^solid-js\/web$/, replacement });
-            }
-
-            return;
-          }
-
-          config.resolve!.alias = {
-            ...(alias ?? {}),
-            'solid-js/web': replacement
-          };
-        };
-      }
-    }
-  };
 }
 
 export function cjsInteropPlugin(): Plugin {

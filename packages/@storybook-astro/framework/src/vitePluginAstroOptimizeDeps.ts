@@ -6,7 +6,6 @@ import { astroDepScanEsbuildPlugin, astroDepScanRolldownPlugin } from './vitePlu
 // esbuild fails without this. Rolldown left them external on its own when
 // tested, but they're listed for it too, as they were before #378.
 const integrationVirtualModules = [
-  'virtual:@astrojs/vue/app',
   'virtual:astro:vue-app',
   'astro:react:opts',
   'astro:preact:opts',

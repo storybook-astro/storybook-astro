@@ -50,6 +50,12 @@ describe('dependency optimizer options follow the Vite that runs the config (#37
     expect(optimizeDeps.esbuildOptions.plugins.map((plugin) => plugin.name)).toEqual(['storybook-astro:dep-scan']);
   });
 
+  // @astrojs/vue 6 and 7.0–7.1.2 import it, and the dep scan can't resolve it (#320).
+  test("@astrojs/vue's app module stays external", () => {
+    expect(optimizeDepsFor(vite7).esbuildOptions.external).toContain('virtual:astro:vue-app');
+    expect(optimizeDepsFor(vite8).rolldownOptions.external).toContain('virtual:astro:vue-app');
+  });
+
   test("a later plugin adding externals to one server's config doesn't change another's", () => {
     optimizeDepsFor(vite8).rolldownOptions.external.push('some-other-module');
 
