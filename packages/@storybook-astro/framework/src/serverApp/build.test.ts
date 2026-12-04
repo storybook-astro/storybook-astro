@@ -306,6 +306,21 @@ test("the adapter's build:done hook finds the stylesheets already relative, as @
 
 
 type BuiltConfig = { session?: unknown };
+type SessionSeen = Record<string, unknown>;
+
+/** An integration that records the session driver it finds when its setup hook runs. */
+function sessionSpy(name: string): AstroIntegration {
+  return {
+    name,
+    hooks: {
+      'astro:config:setup': ({ config }) => {
+        const seen = ((globalThis as { sessionSeen?: SessionSeen }).sessionSeen ??= {});
+
+        seen[name] = (config.session as { driver?: unknown } | undefined)?.driver;
+      }
+    }
+  };
+}
 
 describe('buildStoryApp', () => {
   let projectDir: string;
@@ -321,7 +336,19 @@ describe('buildStoryApp', () => {
     );
     await writeFile(
       join(astroDir, 'index.js'),
-      'export async function build(config) { globalThis.builtConfig = config; }\n'
+      `// Runs the adapter's and integrations' setup hooks as Astro does, adapter first.
+export async function build(config) {
+  const working = { ...config };
+  for (const integration of [config.adapter, ...(config.integrations ?? [])].filter(Boolean)) {
+    await integration.hooks['astro:config:setup']?.({
+      config: working,
+      updateConfig: (update) => Object.assign(working, update),
+      injectRoute() {}, addMiddleware() {}, injectScript() {}
+    });
+  }
+  globalThis.builtConfig = working;
+}
+`
     );
     await writeFile(
       join(astroDir, 'config.js'),
@@ -341,12 +368,12 @@ export function mergeConfig(base, overrides) {
     await mkdir(join(projectDir, 'generated-src'));
   }
 
-  async function builtConfig(output: 'server' | 'static') {
+  async function builtConfig(output: 'server' | 'static', adapter?: AstroIntegration) {
     await buildStoryApp({
       projectDir,
       srcDir: join(projectDir, 'generated-src'),
       frameworkOptions: { renderMode: output } as never,
-      overrides: { output }
+      overrides: { output, ...(adapter && { adapter }) }
     });
 
     return (globalThis as { builtConfig?: BuiltConfig }).builtConfig;
@@ -354,11 +381,13 @@ export function mergeConfig(base, overrides) {
 
   beforeEach(async () => {
     delete (globalThis as { builtConfig?: BuiltConfig }).builtConfig;
+    delete (globalThis as { sessionSeen?: SessionSeen }).sessionSeen;
     projectDir = await realpath(await mkdtemp(join(tmpdir(), 'storybook-astro-session-')));
   });
 
   afterEach(async () => {
     delete (globalThis as { builtConfig?: BuiltConfig }).builtConfig;
+    delete (globalThis as { sessionSeen?: SessionSeen }).sessionSeen;
     await rm(projectDir, { recursive: true, force: true });
   });
 
@@ -380,5 +409,30 @@ export function mergeConfig(base, overrides) {
     await writeProject("export default { session: { ttl: 60 } };");
 
     expect((await builtConfig('static'))?.session).toEqual({ ttl: 60 });
+  });
+
+  test('the adapter and integrations find the memory driver already set, and an integration cannot change it', async () => {
+    const spy = (name: string, changeSession: boolean) => `{
+      name: '${name}',
+      hooks: { 'astro:config:setup': ({ config, updateConfig }) => {
+        (globalThis.sessionSeen ??= {})['${name}'] = config.session?.driver;
+        if (${changeSession}) updateConfig({ session: { driver: { entrypoint: 'integration-driver' } } });
+      } }
+    }`;
+
+    await writeProject(`export default {
+      session: { driver: { entrypoint: 'redis-driver' } },
+      integrations: [${spy('reader', false)}, ${spy('changer', true)}, ${spy('later-reader', false)}]
+    };`);
+    const memory = { entrypoint: 'memory-driver' };
+    const config = await builtConfig('server', sessionSpy('adapter'));
+
+    expect((globalThis as { sessionSeen?: SessionSeen }).sessionSeen).toEqual({
+      adapter: memory,
+      reader: memory,
+      changer: memory,
+      'later-reader': memory
+    });
+    expect(config?.session).toEqual({ driver: memory });
   });
 });

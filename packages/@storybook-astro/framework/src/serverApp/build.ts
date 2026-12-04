@@ -384,7 +384,8 @@ export async function withFrameworkIntegrations(
  * config changes apply, but it adds no pages (Starlight's docs, a sitemap's
  * routes) and doesn't post-process the build output (sitemap files, Pagefind),
  * since the output is Storybook's. Integrations it adds through `updateConfig`
- * get the same treatment.
+ * get the same treatment, and its `session` change is dropped, since the render
+ * app has its own session driver.
  *
  * Its `page` and `head-inline` scripts are left out too, as dev and static
  * renders leave them out: the renderer re-runs a render's scripts on every
@@ -413,12 +414,16 @@ export function forStoryBuild(integration: unknown): AstroIntegration {
                 params.injectScript(stage, content);
               }
             },
-            updateConfig: (update) =>
-              params.updateConfig(
-                update.integrations
-                  ? { ...update, integrations: update.integrations.flat().filter(Boolean).map(forStoryBuild) }
-                  : update
-              )
+            updateConfig: (update) => {
+              // The render app's session driver is set in the inline config.
+              const { session: _session, ...rest } = update;
+
+              return params.updateConfig(
+                rest.integrations
+                  ? { ...rest, integrations: rest.integrations.flat().filter(Boolean).map(forStoryBuild) }
+                  : rest
+              );
+            }
           })
       })
     }
