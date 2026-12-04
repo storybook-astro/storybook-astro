@@ -155,6 +155,41 @@ describe('the snippet template (issue #444)', () => {
     );
   });
 
+  test('an array a control gives a prop the story left empty prints in its attribute on a one-line tag', () => {
+    expect(snippetAfterEdit({ items: null, title: 'Hi' }, { items: ['a', 'b'] })).toBe(
+      ['---', "import Card from './Card.astro';", '---', '<Card items={[', '  "a",', '  "b"', ']} title="Hi" />'].join(
+        '\n'
+      )
+    );
+  });
+
+  test('an object a control gives a prop the story has no arg for prints in its attribute on a one-line tag', () => {
+    expect(snippetAfterEdit({ title: 'Hi' }, { author: { name: 'Ada' } })).toBe(
+      ['---', "import Card from './Card.astro';", '---', '<Card title="Hi" author={{', '  name: "Ada"', '}} />'].join(
+        '\n'
+      )
+    );
+  });
+
+  test('an object a control gives a prop on a tag laid out one attribute per line is indented past its attribute', () => {
+    const args = { subtitle: 'past eighty characters', title: 'A long title that pushes the tag' };
+
+    expect(snippetAfterEdit(args, { author: { name: 'Ada' } })).toBe(
+      [
+        '---',
+        "import Card from './Card.astro';",
+        '---',
+        '<Card',
+        '  subtitle="past eighty characters"',
+        '  title="A long title that pushes the tag"',
+        '  author={{',
+        '    name: "Ada"',
+        '  }}',
+        '/>'
+      ].join('\n')
+    );
+  });
+
   test('a tag laid out one attribute per line keeps that layout', () => {
     const args = { subtitle: 'past eighty characters', title: 'A long title that pushes the tag' };
 

@@ -100,8 +100,13 @@ export function generateAstroSource(
  * Storybook passes them every arg a control set.
  */
 export type AstroHole =
-  /** A prop's attribute, with the `const` an object value refers to in the frontmatter. */
-  | { kind: 'attr'; arg: string; constName?: string; objectProps?: 'inline' }
+  /**
+   * A prop's attribute, with the `const` an object value refers to in the
+   * frontmatter. `breakTag` says whether the tag puts each attribute on its
+   * own line, which decides how an object written out in the attribute is
+   * indented.
+   */
+  | { kind: 'attr'; arg: string; constName?: string; objectProps?: 'inline'; breakTag: boolean }
   /** The frontmatter `const` an object prop's attribute refers to. */
   | { kind: 'const'; arg: string; constName: string }
   /** Props a control set that the story's args don't have, after the tag's other attributes. */
@@ -155,7 +160,9 @@ export function generateAstroTemplate(
         : undefined;
 
     try {
-      const text = printAttribute(name, value, { constName, objectProps });
+      // An attribute that spans lines always breaks the tag (below), so it
+      // sits on its own line.
+      const text = printAttribute(name, value, { constName, objectProps, onOwnLine: true });
 
       if (constName) {
         consts.push({ arg: name, constName, line: printConst(constName, value) });
@@ -207,6 +214,7 @@ export function generateAstroTemplate(
       arg,
       ...(constName && { constName }),
       ...(objectProps && { objectProps }),
+      breakTag,
       text: text === null ? '' : separator + text,
       space: separator
     });
@@ -249,7 +257,7 @@ export function printAstroHole(hole: AstroHole, value: unknown): string {
     case 'attr':
       return (
         printableAs(hole.arg, () =>
-          printAttribute(hole.arg, applyToJSON(value, ''), hole)
+          printAttribute(hole.arg, applyToJSON(value, ''), { ...hole, onOwnLine: hole.breakTag })
         ) ?? ''
       );
     case 'const':
@@ -262,7 +270,10 @@ export function printAstroHole(hole: AstroHole, value: unknown): string {
         .sort()
         .map((name) => {
           const attribute = printableAs(name, () =>
-            printAttribute(name, applyToJSON(props[name], ''), { objectProps: hole.objectProps })
+            printAttribute(name, applyToJSON(props[name], ''), {
+              objectProps: hole.objectProps,
+              onOwnLine: hole.separator.includes('\n')
+            })
           );
 
           return attribute === null ? '' : hole.separator + attribute;
@@ -308,12 +319,18 @@ function printableAs<T>(argName: string, print: () => T): T {
  * The attribute for a prop's value, after `applyToJSON`, or `null` when the
  * snippet leaves it out. An object refers to `constName` when it has one,
  * unless `objectProps` is `'inline'`; otherwise it's written out in the
- * attribute. Throws `UnserializableValue` for a value no literal can stand for.
+ * attribute, indented one level past the attribute when `onOwnLine` says the
+ * attribute starts its own line. Throws `UnserializableValue` for a value no
+ * literal can stand for.
  */
 function printAttribute(
   name: string,
   value: ArgValue,
-  { constName, objectProps }: { constName?: string; objectProps?: 'inline' }
+  {
+    constName,
+    objectProps,
+    onOwnLine
+  }: { constName?: string; objectProps?: 'inline'; onOwnLine: boolean }
 ): string | null {
   // An absent or empty value is what the component would get by default, so
   // showing it is noise. Functions and Symbols have no Astro template
@@ -346,8 +363,10 @@ function printAttribute(
     return `${name}={${constName}}`;
   }
 
-  // Indented one level past the attribute, which sits on its own line.
-  return `${name}={${literal.replaceAll('\n', '\n  ')}}`;
+  // A control can give an object to a prop on a one-line tag, which a fresh
+  // snippet would have broken. There the literal stays at column 0, so it
+  // closes at the start of a line, as the tag opened.
+  return `${name}={${onOwnLine ? literal.replaceAll('\n', '\n  ') : literal}}`;
 }
 
 /** The frontmatter `const` for an object prop, or nothing once the value isn't an object. */

@@ -519,7 +519,9 @@ an edit, only what you changed moves:
   tag, without leaving a gap.
 - An object or array prop updates its `const` in the frontmatter, or its
   attribute with `objectProps: 'inline'`. A `const` whose prop is cleared or
-  is no longer an object leaves the frontmatter.
+  is no longer an object leaves the frontmatter. An object or array you give a
+  prop the story didn't set as one, such as a prop it leaves out or sets to
+  `null`, prints in its attribute, not as a frontmatter `const`.
 - A prop the story's args leave out, such as an empty string, prints in its
   alphabetical place once you give it a value. A prop the story has no arg for
   prints after the others.
@@ -532,7 +534,9 @@ A value the snippet can't write, such as an object that refers back to itself,
 shows the snippet as written, with a warning that names the arg. A story with a
 hand-written `parameters.docs.source.code`, a story whose snippet the stories
 file can't show (see [Components manifest and AI agents](#components-manifest-and-ai-agents)),
-and a story delegated to a framework integration keep their snippet as it is.
+and a story delegated to a framework integration keep their snippet as it is;
+once you change a control, Storybook shows the warning "The snippet does not
+follow the changed args." with it.
 Stories rendered in a static build (`renderMode: 'static'`) have no Controls,
 so their snippet doesn't change. To always show the snippet as written, set
 `features.experimentalLiveServerSnippets: false` in `.storybook/main.js`.
