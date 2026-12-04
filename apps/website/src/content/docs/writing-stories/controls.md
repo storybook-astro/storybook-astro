@@ -526,7 +526,8 @@ an edit, only what you changed moves:
   alphabetical place once you give it a value. A prop the story has no arg for
   prints after the others.
 - An edited slot replaces that slot's content and keeps the others. A tag
-  without children opens up when you give it some.
+  without children opens up when you give it some. A slot that holds a
+  component keeps it, as on the canvas.
 - The tag keeps the layout the story's own args gave it: on one line, or one
   attribute per line.
 
@@ -538,7 +539,11 @@ shows the warning "The snippet does not follow the changed args." with it. A
 story whose snippet the stories file can't show, such as one whose args use an
 imported fixture (see [Components manifest and AI agents](#components-manifest-and-ai-agents)),
 keeps the snippet generated in the browser from its current args, as on
-Storybook 10.
+Storybook 10. So does a story the stories file's snippet doesn't match: one
+with args or `docs.source.objectProps` set in `.storybook/preview.js`, an arg
+with an argTypes `mapping`, or `docs.source.type: 'dynamic'` next to a
+hand-written `code`. Clearing a story's whole `slots` arg switches to that
+snippet too, since Storybook can't fill that change in.
 Stories rendered in a static build (`renderMode: 'static'`) have no Controls,
 so their snippet doesn't change.
 

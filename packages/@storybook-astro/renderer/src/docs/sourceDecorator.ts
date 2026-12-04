@@ -21,10 +21,18 @@ import {
  *
  * On Storybook 11 with the Docgen Server and live snippets on, Storybook emits
  * the story docs provider's snippet, filled with the changed args (issue
- * #444), so the decorator leaves a story with one alone: its emit would
- * replace Storybook's in the Code panel. A story the provider gave no snippet
- * (its args aren't literals, say) still gets this one, in place of the raw
- * story source Storybook falls back to.
+ * #444), and an emit from here would replace it in the Code panel. The
+ * provider reads only the stories file, so the decorator stays quiet only when
+ * the provider's snippet is the one it prints for the story as written: the
+ * initial args, with argTypes `mapping` applied as the canvas applies it, and
+ * the merged `docs.source` parameters. Any other story still gets this
+ * snippet, emitted after Storybook's: one the provider gave no snippet (its
+ * args aren't literals, say), one whose preview-level args, `objectProps` or
+ * `mapping` the provider can't see, and one set to `docs.source.type:
+ * 'dynamic'` next to a hand-written `code`. So does a story whose `slots` arg
+ * a control or `updateArgs` unset: Storybook gives the template's `children`
+ * hole only the args that are set, so its filled snippet would keep the old
+ * slot content.
  */
 export const sourceDecorator = (
   storyFn: PartialStoryFn<AstroRenderer>,
@@ -46,7 +54,7 @@ export const sourceDecorator = (
     // The snippet is skipped instead, and the error is logged so the skip is
     // visible.
     try {
-      code = astroSourceFor(context);
+      code = astroSourceFor(context, context.args);
     } catch (error) {
       console.warn('[storybook-astro] Show code skipped: generating the Astro snippet failed', error);
 
@@ -64,13 +72,13 @@ export const sourceDecorator = (
     }
 
     let cancelled = false;
-    const emitUnlessStorybookHasSnippet = async () => {
-      if (!(await storybookHasSnippetFor(context)) && !cancelled) {
+    const emitUnlessStorybookShowsIt = async () => {
+      if (!(await storybookShowsThisSnippet(context)) && !cancelled) {
         emitTransformCode(code, context);
       }
     };
 
-    void emitUnlessStorybookHasSnippet();
+    void emitUnlessStorybookShowsIt();
 
     return () => {
       cancelled = true;
@@ -104,13 +112,14 @@ function storybookFillsSnippets(): boolean {
 }
 
 /**
- * Whether Storybook's story docs service has a snippet for this story, which
- * it emits itself. Waits for the component's story docs to load, as
- * Storybook's own emit does, and then for one more task, so an emit that
- * follows lands after Storybook's raw-source fallback. Without the service,
- * or when the load fails, the decorator emits as before.
+ * Whether the snippet Storybook emits for this story is the one this decorator
+ * would: the story docs service's snippet is the one printed for the story as
+ * written, and the args a control changed are ones Storybook can fill in.
+ * Waits for the component's story docs to load, as Storybook's own emit does,
+ * and then for one more task, so an emit that follows lands after Storybook's.
+ * Without the service, or when the load fails, the decorator emits as before.
  */
-async function storybookHasSnippetFor(context: StoryContext<AstroRenderer>): Promise<boolean> {
+async function storybookShowsThisSnippet(context: StoryContext<AstroRenderer>): Promise<boolean> {
   const input = { id: context.id.split('--')[0], scope: 'all' } as const;
 
   try {
@@ -120,8 +129,13 @@ async function storybookHasSnippetFor(context: StoryContext<AstroRenderer>): Pro
     const storyDocs = getService('core/story-docs', { internal: true }).queries.storyDocs;
     // A loaded component is read as is; `loaded` would extract it again.
     const payload = storyDocs.get(input) ?? (await storyDocs.loaded(input));
+    const snippet = payload?.stories?.[context.id]?.snippet;
 
-    if (payload?.stories?.[context.id]?.snippet !== undefined) {
+    if (
+      snippet !== undefined &&
+      snippet === astroSourceFor(context, argsAsWritten(context)) &&
+      !slotsWereUnset(context)
+    ) {
       return true;
     }
   } catch {
@@ -131,6 +145,28 @@ async function storybookHasSnippetFor(context: StoryContext<AstroRenderer>): Pro
   await new Promise((resolve) => setTimeout(resolve, 0));
 
   return false;
+}
+
+/** The story's initial args as the canvas first renders them, with argTypes `mapping` applied. */
+function argsAsWritten(context: StoryContext<AstroRenderer>): Record<string, unknown> {
+  const args: Record<string, unknown> = { ...context.initialArgs };
+
+  for (const [name, value] of Object.entries(args)) {
+    const mapping = context.argTypes?.[name]?.mapping as Record<string, unknown> | undefined;
+
+    if (mapping) {
+      const mapValue = (item: unknown) => (String(item) in mapping ? mapping[String(item)] : item);
+
+      args[name] = Array.isArray(value) ? value.map(mapValue) : mapValue(value);
+    }
+  }
+
+  return args;
+}
+
+/** Whether the story sets `slots` and its current args no longer do. */
+function slotsWereUnset(context: StoryContext<AstroRenderer>): boolean {
+  return context.initialArgs?.slots !== undefined && context.args?.slots === undefined;
 }
 
 type StoryDocsInput = { id: string; scope: 'all' };
@@ -148,10 +184,13 @@ type GetStoryDocsService = (
 };
 
 /**
- * Returns the snippet, or `null` when this story isn't one we can describe in
- * Astro template syntax.
+ * Returns the snippet for the story with `args`, or `null` when this story
+ * isn't one we can describe in Astro template syntax.
  */
-function astroSourceFor(context: StoryContext<AstroRenderer>): string | null {
+function astroSourceFor(
+  context: StoryContext<AstroRenderer>,
+  args: Record<string, unknown>
+): string | null {
   // `parameters.renderer` is `'astro'` for every story and is never unset, so a
   // *delegated* framework story is one set to something else (see the note on
   // `applyDecorators` in ../decorators.ts). Those render through the
@@ -180,7 +219,7 @@ function astroSourceFor(context: StoryContext<AstroRenderer>): string | null {
   // applies globally, per component or per story.
   const objectProps = context.parameters?.docs?.source?.objectProps;
 
-  return generateAstroSource(name, context.args ?? {}, {
+  return generateAstroSource(name, args ?? {}, {
     importPath: resolveImportPath(component.moduleId, name),
     objectProps: objectProps === 'inline' ? 'inline' : 'frontmatter',
     initialArgs: context.initialArgs
