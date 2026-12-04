@@ -366,6 +366,13 @@ describe('hoisting complex values into frontmatter', () => {
     expect(source).toContain('const dataconfig = {');
     expect(source).toContain('data-config={dataconfig}');
   });
+
+  test('a prop named after a reserved word gets a const name that parses', () => {
+    const source = generateAstroSource('Card', { class: ['a', 'b'] });
+
+    expect(source).toContain('const _class = [');
+    expect(source).toContain('<Card class={_class} />');
+  });
 });
 
 describe('slots', () => {

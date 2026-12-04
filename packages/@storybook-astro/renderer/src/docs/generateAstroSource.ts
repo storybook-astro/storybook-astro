@@ -11,7 +11,11 @@
  * On Storybook 11 the story docs provider also sends the snippet as a template
  * (`generateAstroTemplate`), which Storybook fills with the args a control
  * changed through `printAstroHole` (issue #444). Both print values with the
- * same functions, so a filled snippet reads like one generated from scratch.
+ * same functions, but the template keeps the layout the story's own args
+ * chose: an object a control gives to a prop on a one-line tag stays on that
+ * line, a prop the story didn't set prints after the others, and a prop whose
+ * first value can't be printed gets no frontmatter `const`. So a filled
+ * snippet can differ in layout from one generated from scratch for those args.
  */
 
 import { holdsNonText, isPlainObject, slotArgName, splitStoryArgs } from '../slotArgs.ts';
@@ -632,13 +636,24 @@ function mergeAdjacentCode(template: AstroSnippetTemplate): AstroSnippetTemplate
   return merged;
 }
 
+/** Words a module can't declare a `const` with (frontmatter is module code, so strict mode). */
+const RESERVED_WORDS = new Set([
+  'arguments', 'await', 'break', 'case', 'catch', 'class', 'const', 'continue',
+  'debugger', 'default', 'delete', 'do', 'else', 'enum', 'eval', 'export',
+  'extends', 'false', 'finally', 'for', 'function', 'if', 'implements', 'import',
+  'in', 'instanceof', 'interface', 'let', 'new', 'null', 'package', 'private',
+  'protected', 'public', 'return', 'static', 'super', 'switch', 'this', 'throw',
+  'true', 'try', 'typeof', 'var', 'void', 'while', 'with', 'yield'
+]);
+
 function uniqueConstName(
   propName: string,
   componentName: string,
   consts: Array<{ constName: string }>
 ): string {
   const base = propName.replace(/[^A-Za-z0-9_$]/g, '') || 'value';
-  const safe = /^[A-Za-z_$]/.test(base) ? base : `_${base}`;
+  // `const class = …` doesn't parse, so a reserved word gets a prefix too.
+  const safe = /^[A-Za-z_$]/.test(base) && !RESERVED_WORDS.has(base) ? base : `_${base}`;
   const taken = (candidate: string) =>
     candidate === componentName || consts.some(({ constName }) => constName === candidate);
 

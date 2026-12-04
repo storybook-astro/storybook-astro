@@ -98,9 +98,17 @@ export const sourceDecorator = (
   return story;
 };
 
-/** The standard skip logic every renderer implements, so user overrides win. */
+/**
+ * The standard skip logic every renderer implements, so user overrides win.
+ * Portable stories (addon-vitest, `composeStories`) have no Code panel, and
+ * Storybook skips them too.
+ */
 function shouldSkipSourceRender(context: StoryContext<AstroRenderer>): boolean {
   const source = context?.parameters?.docs?.source;
+
+  if (context?.parameters?.__isPortableStory) {
+    return true;
+  }
 
   if (source?.type === SourceType.DYNAMIC) {
     return false;
@@ -157,8 +165,7 @@ async function storybookShowsThisSnippet(context: StoryContext<AstroRenderer>): 
     // named import of it would fail to load the module there.
     const { getService } = previewApi as unknown as { getService: GetStoryDocsService };
     const storyDocs = getService('core/story-docs', { internal: true }).queries.storyDocs;
-    // A loaded component is read as is; `loaded` would extract it again.
-    const payload = storyDocs.get(input) ?? (await storyDocs.loaded(input));
+    const payload = storyDocs.get(input) ?? (await loadStoryDocs(storyDocs, input, context));
     const story = payload?.stories?.[context.id];
 
     return (
@@ -170,6 +177,33 @@ async function storybookShowsThisSnippet(context: StoryContext<AstroRenderer>): 
   } catch {
     return false;
   }
+}
+
+/**
+ * Each story's story docs load, kept for as long as its parameters are, as
+ * Storybook's own emit keeps it. `loaded` extracts the story docs again
+ * whenever no load is running, so without this a story no provider gave story
+ * docs would re-parse its stories file (or, in a built Storybook, request the
+ * missing JSON again) on every Controls change. A load that finished without
+ * story docs is final until the parameters change (an edit to the stories
+ * file); one that failed is tried again on the next render.
+ */
+const storyDocsLoads = new WeakMap<object, Promise<StoryDocsPayload | undefined>>();
+
+function loadStoryDocs(
+  storyDocs: StoryDocsQuery,
+  input: StoryDocsInput,
+  context: StoryContext<AstroRenderer>
+): Promise<StoryDocsPayload | undefined> {
+  let load = storyDocsLoads.get(context.parameters);
+
+  if (!load) {
+    load = storyDocs.loaded(input);
+    storyDocsLoads.set(context.parameters, load);
+    load.catch(() => storyDocsLoads.delete(context.parameters));
+  }
+
+  return load;
 }
 
 /**
@@ -214,12 +248,12 @@ function showAfterStorybooksSnippet(code: string, context: StoryContext<AstroRen
       // the snippet kept here, so a snippet for other args is left alone:
       // that render emits its own, or leaves Storybook's in place.
       if (latest && (!args || sameArgs(args, latest.context.unmappedArgs))) {
-        emitOwnSnippet(latest.code, latest.context);
+        void emitOwnSnippet(latest.code, latest.context);
       }
     });
   }
 
-  emitOwnSnippet(code, context);
+  void emitOwnSnippet(code, context);
 
   return () => {
     if (shownSnippets.get(context.id) === shown) {
@@ -231,25 +265,39 @@ function showAfterStorybooksSnippet(code: string, context: StoryContext<AstroRen
 /**
  * Emits the snippet as `previewOnly`, which Storybook 11's Code panel reads as
  * "show this, not the live snippet" (the flag a `docs.source.transform` sets).
- * Storybook 10's `emitTransformCode` takes no fourth argument.
+ *
+ * This is Storybook 11's `emitTransformCode`, with one check between the
+ * `docs.source.transform` and the channel: an async transform (a formatter,
+ * say) can settle after the story rendered again and Storybook emitted the
+ * snippet for the new args, so a snippet whose render the story has moved on
+ * from is dropped instead of replacing that one.
  */
-function emitOwnSnippet(code: string, context: StoryContext<AstroRenderer>) {
-  const emit = emitTransformCode as EmitTransformCodeOnStorybook11;
+async function emitOwnSnippet(code: string, context: StoryContext<AstroRenderer>) {
+  const transform = context.parameters?.docs?.source?.transform as
+    | ((code: string, context: StoryContext<AstroRenderer>) => string | Promise<string>)
+    | undefined;
+  let source: string | undefined;
+
+  try {
+    source = transform ? await transform(code, context) : code;
+  } catch (error) {
+    console.warn('[storybook-astro] Show code skipped: docs.source.transform failed', error);
+
+    return;
+  }
+
+  if (shownSnippets.get(context.id)?.context !== context) {
+    return;
+  }
 
   ownEmitsOnTheWay.set(context.id, (ownEmitsOnTheWay.get(context.id) ?? 0) + 1);
-
-  // A `docs.source.transform` that fails stops the emit before the channel.
-  emit(code, context, undefined, true).catch(() => {
-    ownEmitsOnTheWay.set(context.id, Math.max(0, (ownEmitsOnTheWay.get(context.id) ?? 0) - 1));
+  addons.getChannel().emit(SNIPPET_RENDERED, {
+    id: context.id,
+    source,
+    args: context.unmappedArgs,
+    previewOnly: true
   });
 }
-
-type EmitTransformCodeOnStorybook11 = (
-  code: string,
-  context: StoryContext<AstroRenderer>,
-  warning: string | undefined,
-  previewOnly: boolean
-) => Promise<void>;
 
 /**
  * Whether two renders' args hold the same values. Each render's args are a new
@@ -268,17 +316,14 @@ function slotsWereUnset(context: StoryContext<AstroRenderer>): boolean {
 
 type StoryDocsInput = { id: string; scope: 'all' };
 type StoryDocsPayload = { stories?: Record<string, { snippet?: string; template?: unknown }> };
+type StoryDocsQuery = {
+  get(input: StoryDocsInput): StoryDocsPayload | undefined;
+  loaded(input: StoryDocsInput): Promise<StoryDocsPayload | undefined>;
+};
 type GetStoryDocsService = (
   id: 'core/story-docs',
   options: { internal: true }
-) => {
-  queries: {
-    storyDocs: {
-      get(input: StoryDocsInput): StoryDocsPayload | undefined;
-      loaded(input: StoryDocsInput): Promise<StoryDocsPayload | undefined>;
-    };
-  };
-};
+) => { queries: { storyDocs: StoryDocsQuery } };
 
 /**
  * Returns the snippet for the story with `args`, or `null` when this story
