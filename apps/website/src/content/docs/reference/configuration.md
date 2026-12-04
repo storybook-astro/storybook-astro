@@ -210,6 +210,7 @@ After the Storybook build, `storybook build` generates an Astro app with one ren
 - doesn't build your site's `src/pages`, and integrations add no routes or post-build output to it (Starlight's pages, a sitemap);
 - leaves out integrations' page scripts (`injectScript('page', …)`), as dev and static renders do, since the preview sets up Alpine and the other UI frameworks itself;
 - leaves out your site's routing settings: it's served from `/` with `trailingSlash: 'ignore'`, whatever `base` and `trailingSlash` say, serves its own files whatever `build.assetsPrefix` says and sets Vite's `experimental.renderBuiltUrl` itself (in static builds too), without your `redirects`, and with only your `i18n` locales and default locale, so `astro:i18n` works but adds no locale routes or redirects;
+- replaces your `session` setting with a memory driver, since stories don't use sessions and an adapter such as `@astrojs/cloudflare` would otherwise add a `SESSION` KV binding to provision. A component that calls `Astro.session` gets memory that lasts as long as the server process, not your session store;
 - reads your `content.config`, `live.config` and actions files, so components that call `getCollection()`, `getLiveCollection()` or an action find them;
 - doesn't run your `src/middleware` or middleware an integration adds, as dev and static renders don't, so `Astro.locals` starts empty;
 - serves the Storybook UI as its public directory, and the render API at `api/render` next to it.

@@ -6,8 +6,8 @@ import type { AstroIntegration } from 'astro';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import {
   browserBuiltUrl,
+  buildStoryApp,
   forStoryBuild,
-  memorySession,
   groupStoriesByFile,
   relativeStylesheetUrls,
   storyAstroImportsFile,
@@ -305,14 +305,76 @@ test("the adapter's build:done hook finds the stylesheets already relative, as @
 });
 
 
-describe('memorySession', () => {
-  test("gives the render app a memory session driver, so an adapter doesn't add its own store", () => {
-    const driver = { entrypoint: 'unstorage/drivers/memory' };
+describe('buildStoryApp session', () => {
+  let projectDir: string;
 
-    expect(memorySession({ memory: () => driver })).toEqual({ session: { driver } });
+  /** A project with a stand-in `astro` that records the config it is asked to build. */
+  async function writeProject(astroConfig: string) {
+    const astroDir = join(projectDir, 'node_modules', 'astro');
+
+    await mkdir(astroDir, { recursive: true });
+    await writeFile(
+      join(astroDir, 'package.json'),
+      JSON.stringify({ name: 'astro', type: 'module', exports: { '.': './index.js', './config': './config.js' } })
+    );
+    await writeFile(
+      join(astroDir, 'index.js'),
+      'export async function build(config) { globalThis.builtConfig = config; }\n'
+    );
+    await writeFile(
+      join(astroDir, 'config.js'),
+      `export const sessionDrivers = { memory: () => ({ entrypoint: 'memory-driver' }) };
+const isObject = (value) => value && typeof value === 'object' && !Array.isArray(value);
+export function mergeConfig(base, overrides) {
+  const merged = { ...base };
+  for (const [key, value] of Object.entries(overrides)) {
+    merged[key] = isObject(merged[key]) && isObject(value) ? mergeConfig(merged[key], value) : value;
+  }
+  return merged;
+}
+`
+    );
+    await writeFile(join(projectDir, 'package.json'), '{ "name": "project", "type": "module" }');
+    await writeFile(join(projectDir, 'astro.config.mjs'), astroConfig);
+    await mkdir(join(projectDir, 'generated-src'));
+  }
+
+  async function builtConfig(output: 'server' | 'static') {
+    await buildStoryApp({
+      projectDir,
+      srcDir: join(projectDir, 'generated-src'),
+      frameworkOptions: { renderMode: output } as never,
+      overrides: { output }
+    });
+
+    return (globalThis as { builtConfig?: { session?: unknown } }).builtConfig;
+  }
+
+  beforeEach(async () => {
+    projectDir = await realpath(await mkdtemp(join(tmpdir(), 'storybook-astro-session-')));
   });
 
-  test('leaves the session alone on an Astro without session drivers', () => {
-    expect(memorySession(undefined)).toEqual({});
+  afterEach(async () => {
+    await rm(projectDir, { recursive: true, force: true });
+  });
+
+  test("a server build gets a memory session driver, whatever session the project's astro.config sets", async () => {
+    await writeProject(
+      "export default { session: { driver: { entrypoint: 'redis-driver', config: { url: 'redis://secret' } }, ttl: 60 } };"
+    );
+
+    expect((await builtConfig('server'))?.session).toEqual({ driver: { entrypoint: 'memory-driver' } });
+  });
+
+  test("a server build keeps a project's `session: false` from switching sessions back off", async () => {
+    await writeProject('export default { session: false };');
+
+    expect((await builtConfig('server'))?.session).toEqual({ driver: { entrypoint: 'memory-driver' } });
+  });
+
+  test("a static build leaves the project's session setting alone", async () => {
+    await writeProject("export default { session: { ttl: 60 } };");
+
+    expect((await builtConfig('static'))?.session).toEqual({ ttl: 60 });
   });
 });

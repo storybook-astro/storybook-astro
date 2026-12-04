@@ -241,7 +241,6 @@ export async function buildStoryApp(options: {
     // them as they are, like dev builds do, instead of through an `/_image`
     // endpoint that would look for them in the app's sources.
     image: { service: { entrypoint: '@storybook-astro/framework/image-service' } },
-    ...(options.overrides.output === 'server' ? memorySession(astro.sessionDrivers) : {}),
     ...options.overrides,
     // The story HTML and the renderer expect Astro's files in `_astro/`; a
     // site's own folder name could also collide with Storybook's `assets/`.
@@ -280,6 +279,14 @@ export async function buildStoryApp(options: {
     ...astro.mergeConfig(userConfig as Record<string, unknown>, overrides as Record<string, unknown>),
     // The user's adapter targets their site; the app has its own, or none.
     adapter: overrides.adapter,
+    // Stories never use sessions, but an adapter that finds no session driver
+    // adds its own store: `@astrojs/cloudflare` binds a KV namespace named
+    // `SESSION`, which a deploy then has to provision. Set after the merge, so
+    // none of the project's session settings (a Redis driver and its
+    // credentials, cookie, ttl) reach the render app. `session: false` would
+    // also leave the session runtime out of the bundle, but Astro 6's config
+    // schema rejects it; a memory driver works on Astro 6 and 7.
+    ...(overrides.output === 'server' && { session: { driver: astro.sessionDrivers.memory() } }),
     integrations: [
       ...(await withFrameworkIntegrations(userConfig.integrations ?? [], frameworkOptions, projectDir)).map(
         forStoryBuild
@@ -485,16 +492,6 @@ function escapeRegExp(text: string) {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-/**
- * Stories never use sessions, but an adapter that finds no session driver adds
- * its own store: `@astrojs/cloudflare` binds a KV namespace named `SESSION`,
- * which a deploy then has to provision. A memory driver keeps that out of
- * every render app. Astro versions without `sessionDrivers` get no override.
- */
-export function memorySession(sessionDrivers?: { memory?: () => unknown }) {
-  return sessionDrivers?.memory ? { session: { driver: sessionDrivers.memory() } } : {};
-}
-
 export function importSpecifier(fromFile: string, toFile: string) {
   const specifier = relative(dirname(fromFile), toFile).replace(/\\/g, '/');
 
@@ -504,7 +501,7 @@ export function importSpecifier(fromFile: string, toFile: string) {
 /** The project's own `astro`, so the render app is built by the Astro version it uses. */
 async function importProjectAstro(projectDir: string): Promise<{
   build: typeof astroBuild;
-  sessionDrivers?: { memory?: () => unknown };
+  sessionDrivers: { memory: () => unknown };
   mergeConfig: (base: Record<string, unknown>, overrides: Record<string, unknown>) => Record<string, unknown>;
 }> {
   const require = createRequire(resolve(projectDir, 'package.json'));
