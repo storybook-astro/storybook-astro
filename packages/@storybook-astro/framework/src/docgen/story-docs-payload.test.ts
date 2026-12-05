@@ -82,7 +82,13 @@ beforeAll(() => {
     '',
     "export const DateOnly = { args: { when: new Date('2024-01-15') } };",
     '',
-    "export const LocalTime = { args: { when: new Date('2024-01-15T10:00') } };"
+    "export const LocalTime = { args: { when: new Date('2024-01-15T10:00') } };",
+    '',
+    "export const MonthFirst = { args: { when: new Date('01-15-2024') } };",
+    '',
+    "export const MonthName = { args: { when: new Date('15-Jan-2024') } };",
+    '',
+    "export const WithOffset = { args: { when: new Date('2024-01-15T10:00:00+05:30') } };"
   ]);
 
   write('Unreadable.stories.jsx', [
@@ -432,12 +438,24 @@ describe('dates', () => {
     expect(payload!.stories['astro-dates--date-only'].snippet).toContain('2024-01-15T00:00:00.000Z');
   });
 
-  test("a date-time without a time zone isn't read in the build machine's zone", async () => {
+  test('a date-time with an offset prints as that instant', async () => {
     const payload = await build('Dates.stories.jsx', 'Astro/Dates');
-    const story = payload!.stories['astro-dates--local-time'];
 
-    expect(story.snippet).toBeUndefined();
-    expect(story.warning).toContain('2024-01-15T10:00');
+    expect(payload!.stories['astro-dates--with-offset'].snippet).toContain('2024-01-15T04:30:00.000Z');
+  });
+
+  // Each is read in the local time zone, so the build machine's time could
+  // differ from the canvas's. '-2024' at the end isn't an offset.
+  test.each([
+    ['local-time', '2024-01-15T10:00'],
+    ['month-first', '01-15-2024'],
+    ['month-name', '15-Jan-2024']
+  ])("a date string without a time zone (%s) isn't read in the build machine's zone", async (story, text) => {
+    const payload = await build('Dates.stories.jsx', 'Astro/Dates');
+    const docs = payload!.stories[`astro-dates--${story}`];
+
+    expect(docs.snippet).toBeUndefined();
+    expect(docs.warning).toContain(text);
   });
 
   test('a date built from parts is not read as a timestamp from its first part', async () => {

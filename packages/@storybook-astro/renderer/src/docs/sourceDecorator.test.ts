@@ -1,4 +1,6 @@
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest';
+import { STORY_RENDER_PHASE_CHANGED } from 'storybook/internal/core-events';
+import { SNIPPET_RENDERED } from 'storybook/internal/docs-tools';
 
 /** A `SNIPPET_RENDERED` event: the story, the args it was emitted for and the snippet. */
 type SnippetRendered = {
@@ -7,30 +9,40 @@ type SnippetRendered = {
   source?: string;
   previewOnly?: boolean;
 };
-type SnippetListener = (payload: SnippetRendered) => void;
+type Listener = (payload: never) => void;
 
 /**
- * The preview's channel: an emit reaches every listener, as Storybook's does.
- * The decorator emits `(event, payload)`; tests emit Storybook's snippets as
- * just the payload.
+ * The preview's channel: an emit reaches the event's listeners in the order
+ * they were added, as Storybook's does. The decorator emits
+ * `(event, payload)`; tests emit Storybook's snippets as just the payload.
  */
 const channel = {
-  listeners: [] as SnippetListener[],
+  listeners: [] as Array<{ event: string; listener: Listener }>,
   /** Every snippet that reached the channel, in order. */
   payloads: [] as SnippetRendered[],
   get sources() {
     return this.payloads.map((payload) => payload.source);
   },
-  on(_event: string, listener: SnippetListener) {
-    this.listeners.push(listener);
+  on(event: string, listener: Listener) {
+    this.listeners.push({ event, listener });
   },
-  emit(...args: [SnippetRendered] | [string, SnippetRendered]) {
-    const payload = args.length === 2 ? args[1] : args[0];
+  emit(...args: [SnippetRendered] | [string, object]) {
+    const [event, payload] = args.length === 2 ? args : [SNIPPET_RENDERED, args[0]];
 
-    this.payloads.push(payload);
-    this.listeners.forEach((listener) => listener(payload));
+    if (event === SNIPPET_RENDERED) {
+      this.payloads.push(payload as SnippetRendered);
+    }
+
+    this.listeners
+      .filter((entry) => entry.event === event)
+      .forEach(({ listener }) => listener(payload as never));
   }
 };
+
+/** The story's next render starting, as Storybook announces it before its beforeEach. */
+function startRender(storyId = 'astro-card--default') {
+  channel.emit(STORY_RENDER_PHASE_CHANGED, { storyId, newPhase: 'loading' });
+}
 
 /**
  * A Docs block (`SourceContainer`) listening on the channel from now on, so
@@ -40,7 +52,7 @@ const channel = {
 function docsBlock(): SnippetRendered[] {
   const received: SnippetRendered[] = [];
 
-  channel.on('snippet-rendered', (payload) => received.push(payload));
+  channel.on(SNIPPET_RENDERED, (payload: SnippetRendered) => received.push(payload));
 
   return received;
 }
@@ -228,7 +240,7 @@ describe('skipping', () => {
     expect(emitTransformCode).not.toHaveBeenCalled();
   });
 
-  test('an empty docs.source.code hides the snippet too, as Storybook reads it', () => {
+  test('an empty docs.source.code is left to Storybook too, as any other code is', () => {
     sourceDecorator(storyFn, context({ parameters: { docs: { source: { code: '' } } } }));
 
     expect(emitTransformCode).not.toHaveBeenCalled();
@@ -576,6 +588,24 @@ describe('on Storybook 11 with live snippets on (issue #444)', () => {
     await settle();
 
     expect(ownEmits()).toHaveLength(1);
+  });
+
+  test("a rerender with the same args that emits nothing leaves Storybook's snippet last", async () => {
+    // A global that hides an arg through `if: { global }` rerenders the story
+    // with the same args, and Storybook emits for that render before its
+    // decorator runs and stays quiet.
+    storyDocsService({ 'astro-card--default': { snippet: undefined } });
+    sourceDecorator(storyFn, context());
+    await vi.waitFor(() => expect(ownEmits()).toHaveLength(1));
+    await settle();
+
+    startRender();
+    channel.emit({ id: 'astro-card--default', args: { title: 'Hello' }, source: 'storybook' });
+    await settle();
+    effectCleanups.splice(0).forEach((cleanup) => cleanup());
+
+    expect(ownEmits()).toHaveLength(1);
+    expect(channel.sources.at(-1)).toBe('storybook');
   });
 
   test('unsetting the slots arg emits the snippet without the old children, as a fresh one has none', async () => {

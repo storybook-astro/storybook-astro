@@ -1,3 +1,4 @@
+import { STORY_RENDER_PHASE_CHANGED } from 'storybook/internal/core-events';
 import { SNIPPET_RENDERED, SourceType } from 'storybook/internal/docs-tools';
 import * as previewApi from 'storybook/internal/preview-api';
 import { addons, emitTransformCode, useEffect } from 'storybook/internal/preview-api';
@@ -121,7 +122,7 @@ function shouldSkipSourceRender(context: StoryContext<AstroRenderer>): boolean {
 
   return (
     !context?.parameters?.__isArgsStory ||
-    // An empty `code` hides the snippet too, as Storybook reads it.
+    // An empty `code` is left to Storybook too: its Docs blocks show it.
     source?.code !== undefined ||
     source?.type === SourceType.CODE
   );
@@ -235,9 +236,11 @@ type ShownSnippet = {
   code: string;
   context: StoryContext<AstroRenderer>;
   /**
-   * Whether Storybook's last snippet for the story was for other args.
-   * Storybook emits for the story's next render before that render's
-   * decorator replaces this entry, so until then the entry is outdated.
+   * Whether the story has moved on from this render: a newer render of it
+   * started, or Storybook emitted a snippet for other args. Storybook emits
+   * for the story's next render before that render's decorator replaces this
+   * entry, and that render may emit nothing of its own (a global hid an arg,
+   * say), so from then on this snippet is never emitted again.
    */
   storybookMovedOn?: boolean;
 };
@@ -246,6 +249,7 @@ const ownEmitsOnTheWay = new Map<string, number>();
 let listeningForSnippets = false;
 
 type SnippetRendered = { id: string; args?: Record<string, unknown> };
+type RenderPhaseChanged = { storyId: string; newPhase: string };
 
 /** Emits `code` and keeps it last for the story until the returned function is called. */
 function showAfterStorybooksSnippet(code: string, context: StoryContext<AstroRenderer>): () => void {
@@ -275,15 +279,27 @@ function showAfterStorybooksSnippet(code: string, context: StoryContext<AstroRen
       // Storybook emits for new args before the story's next render replaces
       // the snippet kept here, so a snippet for other args is left alone, and
       // an emit of this one still on its way is dropped: that render emits its
-      // own, or leaves Storybook's in place. Should the story come back to
-      // these args, Storybook's snippet for them brings this one back.
-      latest.storybookMovedOn = args !== undefined && !sameArgs(args, latest.context.unmappedArgs);
+      // own, or leaves Storybook's in place.
+      if (args !== undefined && !sameArgs(args, latest.context.unmappedArgs)) {
+        latest.storybookMovedOn = true;
+      }
 
       // After Storybook's snippet has reached every listener: the channel
       // calls them in the order they were added, and a Docs block added after
       // this one would otherwise get this snippet before Storybook's.
       if (!latest.storybookMovedOn) {
         queueMicrotask(() => void emitOwnSnippet(latest.code, latest.context));
+      }
+    });
+
+    // Every render of a story starts loading before its beforeEach, where
+    // Storybook emits its snippet, so this marks the kept snippet outdated
+    // even when the new render keeps the same args.
+    addons.getChannel().on(STORY_RENDER_PHASE_CHANGED, ({ storyId, newPhase }: RenderPhaseChanged) => {
+      const latest = shownSnippets.get(storyId);
+
+      if (newPhase === 'loading' && latest) {
+        latest.storybookMovedOn = true;
       }
     });
   }

@@ -409,8 +409,12 @@ function methodArgSources(argsNode: unknown): string[] {
  */
 type AstNode = { type: string; [key: string]: unknown };
 
-/** A date-only ISO string (read as UTC) or a date string that ends in `Z` or an offset. */
-const ZONED_DATE = /^\d{4}-\d{2}-\d{2}$|(?:Z|[+-]\d{2}:?\d{2})$/i;
+/**
+ * A date-only ISO string, which JavaScript reads as UTC, or an ISO date-time
+ * that ends in `Z` or an offset. Any other format (`'01-15-2024'`,
+ * `'15-Jan-2024'`) is read in the local time zone, however it ends.
+ */
+const ZONED_DATE = /^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2}))?$/;
 
 /**
  * Source text for the warning that names what couldn't be read. Storybook 11
