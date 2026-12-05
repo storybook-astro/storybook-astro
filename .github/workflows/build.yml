@@ -101,9 +101,10 @@ jobs:
         env:
           STORYBOOK_DISABLE_TELEMETRY: 1
 
-  # Runs astro6 and astro7 against Storybook 10.6 (#442), since both packages
-  # support 10 and 11 and build-and-test runs on 11; the framework and renderer
-  # unit suites run in the astro7 leg. The versions are pinned in
+  # Runs astro6 and astro7, and their server-mode apps, against Storybook 10.6
+  # (#442), since both packages support 10 and 11 and build-and-test runs on
+  # 11; the framework and renderer unit suites run in the astro7 leg. The
+  # server apps only run their browser tests. The versions are pinned in
   # scripts/storybook-10-versions.json so a new 10.x patch can't turn
   # unrelated PRs red. Every suite runs even after one fails, so one run shows
   # everything that breaks on Storybook 10.
@@ -115,7 +116,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        app: [astro7, astro6]
+        app: [astro7, astro6, astro7-server, astro6-server]
 
     env:
       APP: '@storybook-astro/integration-${{ matrix.app }}'
@@ -151,7 +152,7 @@ jobs:
           yarn workspace @storybook-astro/renderer test
 
       - name: Component tests
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && !endsWith(matrix.app, '-server') }}
         run: yarn workspace "$APP" test --run
 
       - name: Install Playwright browsers
@@ -167,10 +168,10 @@ jobs:
           done
           npx playwright install chromium
 
-      - name: Browser tests (static build)
+      - name: Browser tests
         if: ${{ !cancelled() }}
         run: yarn workspace "$APP" test:browser
 
       - name: Storybook Test addon
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && !endsWith(matrix.app, '-server') }}
         run: yarn workspace "$APP" test:storybook

@@ -9,7 +9,7 @@
 // `yarn install` afterwards.
 //
 // Usage:
-//   node scripts/use-storybook.mjs next  # newest `next` of each package
+//   node scripts/use-storybook.mjs next  # newest `next` or `latest` of each package
 //   node scripts/use-storybook.mjs 10    # the versions in storybook-10-versions.json
 //
 // The Storybook 10 versions are pinned so the PR job can't turn red when
@@ -20,6 +20,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { higherVersion } from './higher-version.mjs';
 
 // storybook-solidjs-vite is community-maintained but publishes its prereleases
 // under `next` too (issue #208).
@@ -35,7 +36,8 @@ if (target !== 'next' && target !== '10') {
 const root = fileURLToPath(new URL('..', import.meta.url));
 const rootManifestPath = join(root, 'package.json');
 const rootManifest = JSON.parse(readFileSync(rootManifestPath, 'utf-8'));
-const pinned = target === '10' ? JSON.parse(readFileSync(join(root, PIN_FILE), 'utf-8')) : undefined;
+const pinned =
+  target === '10' ? JSON.parse(readFileSync(join(root, PIN_FILE), 'utf-8')) : undefined;
 
 // Workspace patterns here are plain directories or `dir/*`.
 const workspaceDirs = rootManifest.workspaces.flatMap((pattern) =>
@@ -72,8 +74,15 @@ for (const name of [...packageNames].sort()) {
 
 writeFileSync(rootManifestPath, `${JSON.stringify({ ...rootManifest, resolutions }, null, 2)}\n`);
 
+// The newer of `next` and `latest`: once a major is stable, `next` can lag
+// behind it (storybook-solidjs-vite's `next` stayed on an 11.0.0 prerelease
+// after 11.0.1 shipped), and the run would downgrade below the peer range.
 function newestNext(name) {
-  return execFileSync('npm', ['view', `${name}@next`, 'version'], { encoding: 'utf-8' })
+  return higherVersion(npmVersion(`${name}@next`), npmVersion(`${name}@latest`));
+}
+
+function npmVersion(spec) {
+  return execFileSync('npm', ['view', spec, 'version'], { encoding: 'utf-8' })
     .trim()
     .split('\n')
     .at(-1);
