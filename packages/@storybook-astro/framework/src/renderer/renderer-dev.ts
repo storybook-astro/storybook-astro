@@ -1,12 +1,15 @@
 /// <reference types="vite/client" />
 import type {
   RenderComponentInput,
-  RenderPromise,
   RenderRequestOptions,
   RenderResponseMessage
 } from '@storybook-astro/renderer/types';
 
-const pendingMessages = new Map<string, RenderPromise>();
+type RenderResponse = RenderResponseMessage['data'];
+
+// Each waiting render request's resolver, by request id. It settles the
+// request and drops its timer, abort listener and entry here.
+const pendingMessages = new Map<string, (response: RenderResponse) => void>();
 const ASTRO_SERVER_UNAVAILABLE_ERROR_NAME = 'AstroRenderServerUnavailableError';
 
 export const isStaticMode = false;
@@ -21,7 +24,7 @@ export async function render(
   // eslint-disable-next-line n/no-unsupported-features/node-builtins
   const id = crypto.randomUUID();
 
-  const promise = new Promise<RenderResponseMessage['data']>((resolve, reject) => {
+  const promise = new Promise<RenderResponse>((resolve, reject) => {
     const forget = () => {
       clearTimeout(timeoutId);
       pendingMessages.delete(id);
@@ -49,13 +52,9 @@ export async function render(
     }, timeoutMs);
 
     signal?.addEventListener('abort', abandon);
-    pendingMessages.set(id, {
-      resolve: (response) => {
-        forget();
-        resolve(response);
-      },
-      reject,
-      timeoutId
+    pendingMessages.set(id, (response) => {
+      forget();
+      resolve(response);
     });
   });
 
@@ -68,18 +67,8 @@ export async function render(
 }
 
 export function init() {
-  import.meta.hot?.on('astro:render:response', (data: RenderResponseMessage['data']) => {
-    if (!data.id || !pendingMessages.has(data.id)) {
-      return;
-    }
-
-    const pendingMessage = pendingMessages.get(data.id);
-
-    if (!pendingMessage) {
-      return;
-    }
-
-    pendingMessage.resolve(data);
+  import.meta.hot?.on('astro:render:response', (data: RenderResponse) => {
+    pendingMessages.get(data.id)?.(data);
   });
 }
 

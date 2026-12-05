@@ -42,6 +42,65 @@ beforeAll(() => {
     '};'
   ]);
 
+  write('ArgTypes.stories.jsx', [
+    "import Button from './Button.astro';",
+    "import { sharedArgTypes } from './argTypes.js';",
+    '',
+    'export default {',
+    "  title: 'Astro/ArgTypes',",
+    '  component: Button,',
+    "  argTypes: { icon: { options: ['Check'], mapping: { Check: 'check-icon' } } }",
+    '};',
+    '',
+    "export const Mapped = { args: { icon: 'Check', variant: 'solid' } };",
+    '',
+    'export const Conditional = {',
+    "  argTypes: { label: { if: { arg: 'showLabel' } } },",
+    "  args: { label: 'Hi', showLabel: true }",
+    '};',
+    '',
+    "export const OnAGlobal = { argTypes: { label: { if: { global: 'theme' } } }, args: { label: 'Hi' } };",
+    '',
+    "export const Shared = { argTypes: sharedArgTypes, args: { label: 'Hi' } };",
+    '',
+    "export const SharedArgType = { argTypes: { label: sharedArgTypes.label }, args: { label: 'Hi' } };",
+    '',
+    'export const Repeated = {',
+    "  argTypes: { label: {}, label: { if: { arg: 'showLabel' } } },",
+    "  args: { label: 'Hi', showLabel: true }",
+    '};'
+  ]);
+
+  write('Assigned.stories.jsx', [
+    "import Button from './Button.astro';",
+    '',
+    "export default { title: 'Astro/Assigned', component: Button };",
+    '',
+    'export const Mapped = {};',
+    "Mapped.args = { icon: 'Check', variant: 'solid' };",
+    "Mapped.argTypes = { icon: { options: ['Check'], mapping: { Check: 'check-icon' } } };"
+  ]);
+
+  write('Dates.stories.jsx', [
+    "import Button from './Button.astro';",
+    '',
+    "export default { title: 'Astro/Dates', component: Button };",
+    '',
+    "export const FromString = { args: { when: new Date('2024-01-15T00:00:00.000Z') } };",
+    '',
+    'export const FromParts = { args: { when: new Date(2024, 0, 15) } };',
+    '',
+    "export const DateOnly = { args: { when: new Date('2024-01-15') } };",
+    '',
+    "export const LocalTime = { args: { when: new Date('2024-01-15T10:00') } };",
+    '',
+    "export const MonthFirst = { args: { when: new Date('01-15-2024') } };",
+    '',
+    "export const MonthName = { args: { when: new Date('15-Jan-2024') } };",
+    '',
+    "export const WithOffset = { args: { when: new Date('2024-01-15T10:00:00+05:30') } };"
+  ]);
+
   write('Unreadable.stories.jsx', [
     "import Button from './Button.astro';",
     "import { theme } from './theme.js';",
@@ -304,6 +363,124 @@ describe('the options Show code reads', () => {
 
     expect(story.snippet).toBeUndefined();
     expect(story.warning).toBeUndefined();
+  });
+});
+
+describe('snippet templates for Storybook 11 (issue #444)', () => {
+  const buildWithTemplates = (importPath: string, title: string) =>
+    buildStoryDocsPayload({ entry: storyEntry(importPath, title) }, { workingDir, templates: true });
+  const joined = (template: Array<string | { text: string }>) =>
+    template.map((segment) => (typeof segment === 'string' ? segment : segment.text)).join('');
+
+  test('a generated snippet gets the template it was printed from, with a hole for each arg', async () => {
+    const payload = await buildWithTemplates('Button.stories.jsx', 'Astro/Button');
+    const outline = payload!.stories['astro-button--outline'] as { snippet?: string; template?: Array<string | { kind: string; arg?: string; text: string }> };
+
+    expect(joined(outline.template!)).toBe(outline.snippet);
+    expect(outline.template!.flatMap((segment) => (typeof segment === 'string' ? [] : [`${segment.kind} ${segment.arg ?? '*'}`]))).toEqual([
+      'const items',
+      'slotsArg slots',
+      'attr items',
+      'attr size',
+      'attr variant',
+      'attrs *',
+      'children *'
+    ]);
+  });
+
+  const guarded = (story: { template?: Array<string | { kind: string; arg?: string }> }) =>
+    story.template?.flatMap((segment) =>
+      typeof segment !== 'string' && segment.kind === 'unfollowable' ? [segment.arg] : []
+    );
+
+  test('an arg with an argTypes mapping gets a guard, so a change to it shows the snippet as written', async () => {
+    const payload = await buildWithTemplates('ArgTypes.stories.jsx', 'Astro/ArgTypes');
+
+    expect(guarded(payload!.stories['astro-argtypes--mapped'])).toEqual(['icon']);
+  });
+
+  test('an arg with an argTypes if, and the arg it depends on, get guards', async () => {
+    const payload = await buildWithTemplates('ArgTypes.stories.jsx', 'Astro/ArgTypes');
+
+    expect(guarded(payload!.stories['astro-argtypes--conditional'])).toEqual(['icon', 'label', 'showLabel']);
+  });
+
+  test('argTypes assigned after the story (CSF2 style) get guards too', async () => {
+    const payload = await buildWithTemplates('Assigned.stories.jsx', 'Astro/Assigned');
+    const story = payload!.stories['astro-assigned--mapped'];
+
+    expect(guarded(story)).toEqual(['icon']);
+  });
+
+  test('a repeated argType key is read as JavaScript reads it, from its last value', async () => {
+    const payload = await buildWithTemplates('ArgTypes.stories.jsx', 'Astro/ArgTypes');
+
+    expect(guarded(payload!.stories['astro-argtypes--repeated'])).toEqual(['icon', 'label', 'showLabel']);
+  });
+
+  test.each([
+    ['an if on a global', 'astro-argtypes--on-a-global'],
+    ['argTypes held in a variable', 'astro-argtypes--shared'],
+    ['an argType held in a variable', 'astro-argtypes--shared-arg-type']
+  ])('a story with %s gets its snippet but no template', async (_, id) => {
+    const payload = await buildWithTemplates('ArgTypes.stories.jsx', 'Astro/ArgTypes');
+
+    expect(payload!.stories[id].snippet).toBeDefined();
+    expect(payload!.stories[id]).not.toHaveProperty('template');
+  });
+
+  test('a hand-written docs.source.code gets no template, so it stays as written', async () => {
+    const payload = await buildWithTemplates('Options.stories.jsx', 'Astro/Options');
+
+    expect(payload!.stories['astro-options--hand-written']).not.toHaveProperty('template');
+  });
+
+  test('without templates asked for, as on Storybook 10, no story gets one', async () => {
+    const payload = await build('Button.stories.jsx', 'Astro/Button');
+
+    expect(payload!.stories['astro-button--outline']).not.toHaveProperty('template');
+  });
+});
+
+describe('dates', () => {
+  test('a date from a string or timestamp prints as that date', async () => {
+    const payload = await build('Dates.stories.jsx', 'Astro/Dates');
+
+    expect(payload!.stories['astro-dates--from-string'].snippet).toContain('2024-01-15T00:00:00.000Z');
+  });
+
+  test('a date-only string prints as that day, as the browser reads it (UTC)', async () => {
+    const payload = await build('Dates.stories.jsx', 'Astro/Dates');
+
+    expect(payload!.stories['astro-dates--date-only'].snippet).toContain('2024-01-15T00:00:00.000Z');
+  });
+
+  test('a date-time with an offset prints as that instant', async () => {
+    const payload = await build('Dates.stories.jsx', 'Astro/Dates');
+
+    expect(payload!.stories['astro-dates--with-offset'].snippet).toContain('2024-01-15T04:30:00.000Z');
+  });
+
+  // Each is read in the local time zone, so the build machine's time could
+  // differ from the canvas's. '-2024' at the end isn't an offset.
+  test.each([
+    ['local-time', '2024-01-15T10:00'],
+    ['month-first', '01-15-2024'],
+    ['month-name', '15-Jan-2024']
+  ])("a date string without a time zone (%s) isn't read in the build machine's zone", async (story, text) => {
+    const payload = await build('Dates.stories.jsx', 'Astro/Dates');
+    const docs = payload!.stories[`astro-dates--${story}`];
+
+    expect(docs.snippet).toBeUndefined();
+    expect(docs.warning).toContain(text);
+  });
+
+  test('a date built from parts is not read as a timestamp from its first part', async () => {
+    const payload = await build('Dates.stories.jsx', 'Astro/Dates');
+    const story = payload!.stories['astro-dates--from-parts'];
+
+    expect(story.snippet ?? '').not.toContain('1970');
+    expect(story.warning).toContain('new Date(2024, 0, 15)');
   });
 });
 

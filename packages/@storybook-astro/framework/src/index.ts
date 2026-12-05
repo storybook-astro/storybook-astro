@@ -20,6 +20,12 @@ import type {
 import { defaultPreviewParameters } from '@storybook-astro/renderer/preview-defaults';
 import { lockNonTextSlotControls, seedSlotArgs } from '@storybook-astro/renderer/slotArgs';
 import { applyDecorators } from '@storybook-astro/renderer/decorators';
+import { sourceDecorator } from '@storybook-astro/renderer/sourceDecorator';
+// Registers the printer Storybook 11 fills Astro snippet templates with, so
+// Show code and the `Source` block follow Controls (issue #444). CSF-factory
+// previews never load the renderer's `entry-preview-docs`, which registers it
+// for CSF3 previews. Importing it only sets a global, so it's safe in Node too.
+import '@storybook-astro/renderer/register-print-hole';
 import type { AstroRenderer } from './portable-stories.ts';
 
 // CSF4 consumers reach `definePreview` from the preview iframe; Node test setup
@@ -131,6 +137,11 @@ export function definePreview<Addons extends PreviewAddon<never>[] = []>(
     // (docs/specs/docgen.md#design-decisions).
     argTypesEnhancers: [enhanceArgTypes, lockNonTextSlotControls, ...(input.argTypesEnhancers ?? [])],
     argsEnhancers: [seedSlotArgs, ...(input.argsEnhancers ?? [])],
+    // The renderer's `entry-preview-docs` adds it for CSF3 previews: Show code
+    // and the Code panel get the snippet generated from the story's args
+    // wherever Storybook's own snippet can't follow them
+    // (docs/specs/code-panel-source.md). Without addon-docs, nothing reads it.
+    decorators: [sourceDecorator, ...[input.decorators ?? []].flat()],
     render: input.render ?? composedRender,
     renderToCanvas: input.renderToCanvas ?? composedRenderToCanvas,
     applyDecorators: input.applyDecorators ?? applyDecorators

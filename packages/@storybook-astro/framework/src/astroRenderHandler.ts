@@ -14,7 +14,10 @@ import {
   reconstructProps,
   reconstructSlots
 } from './lib/reconstruct-component-args.ts';
-import { runWithStoryRules, type ResolveRulesConfigModule } from './storyRulesRuntime.ts';
+import {
+  runWithStoryRules,
+  type ResolveRulesConfigModule
+} from './storyRulesRuntime.ts';
 import type { RenderStoryInput } from './types.ts';
 import type { ComponentStyles } from './lib/componentStyles.ts';
 
@@ -47,6 +50,7 @@ type CreateAstroRenderHandlerOptions = {
   rulesConfigFilePath?: string;
   resolveRulesConfigModule?: ResolveRulesConfigModule;
   loadModule: (id: string) => Promise<{ default: unknown }>;
+  /** Vite runtime: reload modules so a story's mocks resolve on the next import. */
   invalidateModuleGraph?: () => void;
   /**
    * Returns the compiled CSS for the components a render loaded, plus their
@@ -55,8 +59,6 @@ type CreateAstroRenderHandlerOptions = {
    * (issue #189).
    */
   loadComponentStyles?: (componentIds: string[]) => Promise<ComponentStyles>;
-  /** Fail the render when styles fail to load, instead of warning. Set for static builds. */
-  failOnStyleError?: boolean;
 };
 
 export function createAstroRenderHandler(options: CreateAstroRenderHandlerOptions) {
@@ -67,8 +69,7 @@ export function createAstroRenderHandler(options: CreateAstroRenderHandlerOption
 
   // The HTML is already rendered when styles load, so a style failure (a
   // broken stylesheet, a stale module) shows the story unstyled instead of
-  // replacing it with an error. A static build fails instead: nobody is
-  // watching its console, and it would publish the story unstyled.
+  // replacing it with an error.
   async function loadStylesOrWarn(componentIds: string[]) {
     let styles: ComponentStyles | undefined;
 
@@ -79,14 +80,6 @@ export function createAstroRenderHandler(options: CreateAstroRenderHandlerOption
     }
 
     const failures = styles?.failures ?? [];
-
-    if (options.failOnStyleError && failures.length > 0) {
-      const details = failures.map(({ moduleId, error }) => `- ${moduleId}: ${errorMessage(error)}`);
-
-      throw new Error(`[storybook-astro] Could not load component styles:\n${details.join('\n')}`, {
-        cause: failures[0].error
-      });
-    }
 
     // Each failure is logged once per handler: the same broken stylesheet
     // fails every render that uses it. Dev makes a new handler on each file
@@ -324,11 +317,9 @@ type ContainerRenderToString = Awaited<ReturnType<typeof AstroContainer.create>>
  *    those already-processed values instead of rendering it with nothing.
  *
  *    It can't do that by comparing the *loaded* component's own `.moduleId` to
- *    `ctx.storyComponentId`: in server mode, `loadComponent` loads from a
- *    deployed snapshot at a different path than the original project
- *    (`resolveSnapshotComponentPath` in `server/index.ts`), and Astro's compiler
- *    embeds `.moduleId` from wherever the file was actually compiled — the
- *    snapshot path, not the original id the client sent as `storyComponentId`.
+ *    `ctx.storyComponentId`: Astro's compiler embeds `.moduleId` from wherever
+ *    the file was actually compiled, which need not be the id the client sent
+ *    as `storyComponentId` (1.x's server mode compiled a snapshot copy).
  *    Comparing loaded-component identity instead (`storyComponentInstances`,
  *    populated by the `moduleId` the marker itself carried *before* loading)
  *    survives that remapping.
@@ -404,8 +395,8 @@ async function renderDecoratedRoot(
 
 /**
  * Marks each slot's HTML string as already-rendered so the Astro Container emits
- * it raw instead of escaping it. Astro 5 and 7 render string slots raw anyway,
- * but Astro 6 escapes an unmarked string slot — this normalizes all versions.
+ * it raw instead of escaping it. Astro 7 renders string slots raw anyway, but
+ * Astro 6 escapes an unmarked string slot — this normalizes both versions.
  * `markHTMLString` tags the string via a global symbol, so it's recognized even
  * across Astro module instances.
  */

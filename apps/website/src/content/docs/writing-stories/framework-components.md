@@ -39,7 +39,7 @@ export default {
 };
 ```
 
-This tells the Storybook Astro renderer to delegate rendering to the specified framework renderer instead of routing through the Astro Container API.
+This tells the Storybook Astro renderer to delegate rendering to the specified framework renderer instead of rendering the story on Astro's server.
 
 ## Configuring integrations
 
@@ -71,6 +71,6 @@ The `include` patterns use recursive globs (`**`) to match components in nested 
 
 ## How framework delegation works
 
-When a story specifies `parameters.renderer`, the Storybook Astro renderer delegates directly to the framework-specific `renderToCanvas` function — the Astro Container API is bypassed entirely. This means framework components behave exactly as they would in a native Storybook setup for that framework.
+When a story specifies `parameters.renderer`, the Storybook Astro renderer delegates directly to the framework-specific `renderToCanvas` function — Astro's server rendering is bypassed entirely. This means framework components behave exactly as they would in a native Storybook setup for that framework.
 
 See [Framework Integration](/how-it-works/framework-integration/) for the full technical details.

@@ -142,8 +142,7 @@ export function vitePluginAstroFonts(
     // returns. Builds don't go through that middleware, so they bake every
     // family's @font-face rules into the iframe head instead: the font CSS
     // variables are then defined on every story, not only where <Font>
-    // renders. Server builds don't pass the fonts to the render runtime yet,
-    // so a story that renders <Font> throws FontFamilyNotFound there.
+    // renders. <Font> itself renders through the build's Astro app.
     async transformIndexHtml() {
       if (!isBuild || families.length === 0) {return;}
 
@@ -258,7 +257,6 @@ function resolveFamilyFaces(family: StorybookFontFamily, root: URL): Promise<Fon
         // Astro 7.4+ providers request their APIs through `fetch` from this
         // context; older providers ignore it. Astro's own adds retries and
         // proxy support, which a one-off Storybook resolve can do without.
-        // eslint-disable-next-line n/no-unsupported-features/node-builtins
         await family.provider.init({ storage: providerStorage, root, fetch: globalThis.fetch });
       }
       const result = await family.provider.resolveFont({

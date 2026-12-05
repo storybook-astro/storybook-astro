@@ -4,10 +4,10 @@ Get up and running with Storybook Astro — the community-supported Storybook fr
 
 ## Requirements
 
-- **Node.js**: 20.16.0+, 22.19.0+, or 24.0.0+ (required for Storybook 10's ESM-only support)
+- **Node.js**: 22.19.0+ or 24+ (Storybook 10 needs 22.19.0+, and recent Astro 7 releases need 22.23.4+)
 - **Storybook**: 10.0.0+
-- **Astro**: 5.5.3+ or 6.0.0+ (see the [README](https://github.com/storybook-astro/storybook-astro#astro-6-compatibility) for Astro 6 compatibility details)
-- **Vite**: 6.4.1+ (required by Astro 5+), 7.x, or 8.x
+- **Astro**: 6.x or 7.x (Astro 5 projects: use Storybook Astro 1.x)
+- **Vite**: 7.x (Astro 6) or 8.x (Astro 7)
 
 ## Quick Start
 
@@ -18,8 +18,6 @@ Add Storybook to an existing Astro project:
 ```bash
 npm install -D storybook @storybook/builder-vite @storybook-astro/framework
 ```
-
-> **Installation issues?** If you encounter an `npm ERESOLVE` error, see the [Troubleshooting guide](./TROUBLESHOOTING.md#npm-eresolve-could-not-resolve-peer-dependencies-with-vite-5).
 
 To use non-Astro framework components (React, Vue, Svelte, etc.) in your stories, also install the corresponding Astro integrations and Storybook renderers. They are optional peer dependencies, so npm doesn't install them for you, and `storybook build` fails without them:
 
@@ -94,7 +92,7 @@ export default preview;
 npm run dev
 ```
 
-> **Note:** `npm create storybook@latest` does not yet recognize Astro as a framework. Use the manual setup above instead.
+> **Note:** On Storybook 11, `npm create storybook@latest` recognizes Astro and sets the project up (see [Installation](https://storybook-astro.org/getting-started/installation/)). On Storybook 10 it doesn't, so use the manual setup above.
 
 ## Writing Stories
 

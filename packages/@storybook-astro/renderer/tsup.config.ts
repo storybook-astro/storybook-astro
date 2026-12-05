@@ -15,6 +15,11 @@ export default defineConfig({
     'src/slotArgs.ts',
     // The framework's story docs provider builds AI agents' snippets with it.
     'src/docs/generateAstroSource.ts',
+    // Storybook 11 imports it on the server and in the manager to fill
+    // snippet templates (the story docs provider's `printHole`).
+    'src/docs/registerPrintHole.ts',
+    // The framework's `definePreview` adds it for CSF-factory previews.
+    'src/docs/sourceDecorator.ts',
     'src/index.ts',
   ],
   format: ['esm'],
@@ -35,6 +40,7 @@ export default defineConfig({
       'src/storyStyles.ts',
       'src/slotArgs.ts',
       'src/docs/generateAstroSource.ts',
+      'src/docs/sourceDecorator.ts',
       'src/index.ts',
     ],
   },

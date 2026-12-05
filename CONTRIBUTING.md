@@ -6,7 +6,7 @@ Thank you for your interest in contributing! This project is community-driven an
 
 ### Prerequisites
 
-- **Node.js**: 20.16.0+, 22.19.0+, or 24.0.0+
+- **Node.js**: 22.19.0+ or 24+
 - **Yarn**: 4+ (Berry)
 
 ### Setup
@@ -29,15 +29,15 @@ Thank you for your interest in contributing! This project is community-driven an
    ```bash
    yarn dev
    ```
-   This runs the Astro 6 demo on port **6006**, the Astro 5 demo on port **6007**, and the marketing website in parallel.
+   This runs the Astro 6 demo on port **6006**, the Astro 7 demo on port **6008**, and the marketing website in parallel.
 
    Or start a single Storybook instance:
    ```bash
    # Astro 6 (port 6006)
    yarn workspace @storybook-astro/integration-astro6 dev
 
-   # Astro 5 (port 6007)
-   yarn workspace @storybook-astro/integration-astro5 dev
+   # Astro 7 (port 6008)
+   yarn workspace @storybook-astro/integration-astro7 dev
    ```
 5. Run tests:
    ```bash
@@ -61,8 +61,9 @@ Thank you for your interest in contributing! This project is community-driven an
 | `main` | Stable, deployable branch. All releases are tagged from here. |
 | `develop` | Integration branch for in-progress work. PRs merge here first. |
 | `website` | What Cloudflare deploys to storybook-astro.org. Gets stable releases, published hotfixes and website-only changes |
+| `1.x` | The last 1.x release, for Astro 5 hotfixes now that 2.0 drops Astro 5 |
 | `feature/*` | Feature branches off `develop` (e.g. `feature/vue-slots`) |
-| `fix/*` | Bug fix branches off `develop` (hotfixes branch off `main`) |
+| `fix/*` | Bug fix branches off `develop` (hotfixes branch off `main`, 1.x hotfixes off `1.x`) |
 
 ### Workflow
 
@@ -81,14 +82,14 @@ Thank you for your interest in contributing! This project is community-driven an
    yarn lint:fix
    ```
    **PRs must pass linting** — CI will reject PRs with lint errors.
-4. Run `yarn test` to ensure all tests pass
+4. Run `yarn test` to ensure all tests pass. The integration apps run on Storybook 11. CI also runs astro6 and astro7 on Storybook 10 (the `storybook-10` job), with the versions pinned in `scripts/storybook-10-versions.json`, and the server apps' browser tests. To reproduce a failure there, run `node scripts/use-storybook.mjs 10 && yarn install && yarn build:packages` (the packages build against the Storybook that is installed), then run what that job runs instead of the root `yarn test`: `yarn workspace @storybook-astro/integration-astro6 test --run` (or `integration-astro7`, with `yarn workspace @storybook-astro/framework test`, `yarn workspace @storybook-astro/renderer test` and `yarn workspace @storybook-astro/components test --run`), `test:browser` and `test:storybook` in the same workspace (the browser tests need `npx playwright install chromium` once), and `test:browser` in `integration-astro6-server` or `integration-astro7-server`. Go back with `git checkout package.json yarn.lock && yarn install`
 5. If the change was written with an AI assistant, have a fresh AI session review it before you open the PR — see [Before Opening a PR](./AGENTS.md#before-opening-a-pr) in `AGENTS.md`. Changes written by hand skip this step and go straight to the normal PR review
 6. Open a PR targeting `develop`
 7. Once reviewed and merged, your changes will be included in the next release
 
 ### Releases and hotfixes
 
-Maintainers release by merging `develop` into `main` and `website` and tagging `main`, which publishes to npm. Hotfixes branch from `main`, go to `main` and `develop` by PR, and reach `website` after the patch is published. See [`docs/RELEASING.md`](./docs/RELEASING.md) for both.
+Maintainers release by merging `develop` into `main` and `website` and tagging `main`, which publishes to npm. Hotfixes branch from `main`, go to `main` and `develop` by PR, and reach `website` after the patch is published. Astro 5 fixes go to `1.x` by PR and are tagged there. See [`docs/RELEASING.md`](./docs/RELEASING.md) for all three.
 
 ## Code Conventions
 
@@ -109,7 +110,7 @@ This is a monorepo managed with Yarn 4 workspaces:
 **Apps and integration examples** (private, not published):
 - **`apps/website`** — Marketing website at storybook-astro.org
 - **`integration/astro6`** — Integration example using Astro 6 (also deployed as demo)
-- **`integration/astro5`** — Integration example using Astro 5.17.2 (stable)
+- **`integration/astro7`** — Integration example using Astro 7 (also deployed as demo)
 
 See `AGENTS.md` for detailed architecture documentation and AI-assisted development guidance.
 
@@ -129,8 +130,8 @@ All 17 test suites (36 tests) should pass, covering Astro, React, Vue, Svelte, P
 # Test with Astro 6
 yarn workspace @storybook-astro/integration-astro6 dev
 
-# Test with Astro 5
-yarn workspace @storybook-astro/integration-astro5 dev
+# Test with Astro 7
+yarn workspace @storybook-astro/integration-astro7 dev
 ```
 
 Check the browser console for errors and verify your changes work across different component types and Astro versions.

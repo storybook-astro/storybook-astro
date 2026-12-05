@@ -149,7 +149,8 @@ export function isDocgenServerOn(): boolean {
   return Boolean(features?.experimentalDocgenServer || features?.docgenServer);
 }
 
-function holdsNonText(slots: Args, slot: string): boolean {
+/** Whether a slot's content in `slots` is something other than text, such as a component. */
+export function holdsNonText(slots: Args, slot: string): boolean {
   return slots[slot] !== undefined && typeof slots[slot] !== 'string';
 }
 

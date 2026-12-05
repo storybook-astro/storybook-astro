@@ -18,9 +18,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - astro: '5'
-            workingDir: integration/astro5
-            token: CHROMATIC_PROJECT_TOKEN_ASTRO5
           - astro: '6'
             workingDir: integration/astro6
             token: CHROMATIC_PROJECT_TOKEN_ASTRO6

@@ -53,3 +53,12 @@ test('definePreview composes a CSF4 story through applyDecorators into a decorat
   expect((tree as { component: unknown }).component).toBe(Wrapper);
   expect((tree as { slots: { default: unknown } }).slots.default).toBe(Widget);
 });
+
+test("definePreview adds the renderer's source decorator ahead of the preview's own", async () => {
+  const { sourceDecorator } = await import('@storybook-astro/renderer/sourceDecorator');
+  const own = (Story: () => unknown) => Story();
+
+  expect(definePreview({ decorators: [own] }).input.decorators).toEqual([sourceDecorator, own]);
+  expect(definePreview({ decorators: own }).input.decorators).toEqual([sourceDecorator, own]);
+  expect(definePreview({}).input.decorators).toEqual([sourceDecorator]);
+});

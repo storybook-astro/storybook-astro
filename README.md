@@ -7,18 +7,18 @@ The community-supported Storybook framework for Astro. Build, test, and document
 ## Features
 
 - **Document and test Astro components** in Storybook's interactive environment
-- **Server-side render Astro components** directly in Storybook via the Container API
+- **Server-side render Astro components** in Storybook: with Astro's Container API in dev, and with `astro build` in builds
 - **Mix Astro and UI framework components** in one Storybook (React, Vue, Svelte, Preact, Solid, Alpine.js)
 - **Live preview** with hot module replacement during development
-- **Static builds** with build-time pre-rendering of Astro component stories
+- **Static or server builds**: pre-render stories for any static host, or deploy with an Astro adapter so Astro stories' Controls stay live
 - **Component hydration** and client-side interactivity
 
 ## Requirements
 
-- **Node.js**: 20.16.0+, 22.19.0+, or 24.0.0+ (required for Storybook 10's ESM-only support)
+- **Node.js**: 22.19.0+ or 24+ (Storybook 10 needs 22.19.0+, and recent Astro 7 releases need 22.23.4+)
 - **Storybook**: 10.0.0+
-- **Astro**: 5.5.3+, 6.x, or 7.x
-- **Vite**: 6.4.1+ (required by Astro 5), 7.x, or 8.x (Astro 7 uses Vite 8)
+- **Astro**: 6.x or 7.x (Astro 5 projects: use Storybook Astro 1.x)
+- **Vite**: 7.x (Astro 6) or 8.x (Astro 7)
 
 ---
 
@@ -116,7 +116,7 @@ export const Highlighted = {
 npm run dev
 ```
 
-> **Note:** `npm create storybook@latest` does not yet recognize Astro as a framework. Use the manual setup above instead.
+> **Note:** On Storybook 11, `npm create storybook@latest` recognizes Astro and sets the project up (see [Installation](https://storybook-astro.org/getting-started/installation/)). On Storybook 10 it doesn't, so use the manual setup above.
 
 ## Configuration
 
@@ -153,25 +153,26 @@ export default {
 `storybook build` supports two Astro render modes:
 
 - `static` (default): pre-renders Astro stories into `astro-prerendered-stories.json` and serves without a render server
-- `server`: builds `storybook-static` and a standalone Astro render server in `storybook-server`
+- `server`: renders Astro stories on request, so Controls work in production. `storybook build` also builds a render app with `astro build`, your `astro.config` and the Astro adapter you pass, and serves the Storybook UI from the same deployment
 
 ```javascript
+import node from '@astrojs/node';
+
 export default {
   framework: {
     name: '@storybook-astro/framework',
     options: {
       renderMode: 'server',
       server: {
-        serverUrl: 'https://storybook-render.example.com',
+        adapter: node({ mode: 'standalone' }),
         authToken: process.env.STORYBOOK_ASTRO_SERVER_TOKEN,
-        authHeader: 'authorization',
       },
     },
   },
 };
 ```
 
-For token-based auth in server mode, you can also use runtime env/global values: `STORYBOOK_ASTRO_SERVER_URL`, `STORYBOOK_ASTRO_SERVER_TOKEN`, and `STORYBOOK_ASTRO_SERVER_AUTH_HEADER`.
+With `@astrojs/node`, start the build with `node storybook-server/server/entry.mjs`. The render app takes its integrations from `astro.config`. See [`server`](https://storybook-astro.org/reference/configuration/#server) for the other adapters and options.
 
 ### Sanitization
 
@@ -299,7 +300,7 @@ This repository is a Yarn workspaces monorepo. To develop against it locally:
    cd storybook-astro
    ```
 
-2. Install dependencies (requires Node 20.16.0+, 22.19.0+, or 24.0.0+):
+2. Install dependencies (requires Node 22.19.0+ or 24+):
    ```bash
    yarn install
    ```
@@ -335,11 +336,11 @@ storybook-astro/
 │       │   │   ├── integrations/                         # Framework integrations
 │       │   │   ├── middleware.ts                         # SSR handler + createAstro compat
 │       │   │   ├── preset.ts                             # Storybook config
+│       │   │   ├── serverApp/                            # Astro apps storybook build builds (server and static)
 │       │   │   ├── portable-stories.ts                   # composeStories for testing
 │       │   │   ├── testing.ts                             # Testing runtime APIs (composeStories, renderStory)
 │       │   │   ├── vitest/                                # Vitest config helpers (defineConfig)
 │       │   │   ├── vitePluginAstroComponentMarker.ts     # Astro component detection (5–7)
-│       │   │   ├── vitePluginAstroBuildPrerender.ts      # Build-time pre-rendering
 │       │   │   ├── vitePluginAstroFonts.ts               # Astro Font Provider resolution
 │       │   │   ├── viteStorybookAstroMiddlewarePlugin.ts # Render request handling (dev)
 │       │   │   └── viteStorybookRendererFallbackPlugin.ts
@@ -368,13 +369,15 @@ Integrates Astro with Storybook's build system: configures Vite to handle `.astr
 
 ### `@storybook-astro/renderer` (client)
 
-Runs inside Storybook's preview iframe: detects component types, sends render requests to the framework middleware over Vite's HMR channel, injects the returned HTML into the canvas, applies scoped styles, and executes client scripts. For non-Astro framework components it delegates to the framework-specific renderer.
+Runs inside Storybook's preview iframe: detects component types, sends render requests (over Vite's HMR channel in dev, to the render API in server builds) or reads a static build's pre-rendered HTML, injects the returned HTML into the canvas, applies scoped styles, and executes client scripts. For non-Astro framework components it delegates to the framework-specific renderer.
 
 ### How it works
 
 **Dev mode (`storybook dev`):** the renderer detects Astro components via the `isAstroComponentFactory` flag, sends a render request to the dev-server middleware over HMR, and the middleware renders the component with the Container API. The returned HTML is injected into the canvas and client scripts run for hydration. Non-Astro framework components are delegated to their framework renderer before `storyFn()` is called, which avoids orphaned reactive effects.
 
-**Static build (`storybook build`):** because Astro components require server-side rendering, the build pre-renders each story at build time using an internal Vite SSR server with the Container API. The pre-rendered HTML is attached to each story export and the client runtime uses it directly. As a result, changing Astro story args via the Controls panel has no effect in static builds (framework component stories remain fully interactive).
+**Static build (`storybook build`, the default):** each Astro story is composed with its args and decorators, then rendered by a generated Astro app built with `astro build` and your `astro.config`. The client runtime injects each story's pre-rendered HTML, so changing Astro story args via the Controls panel has no effect in static builds (framework component stories remain fully interactive).
+
+**Server build (`renderMode: 'server'`):** `storybook build` also builds an Astro app with your Astro adapter that serves the Storybook UI and renders Astro stories on request through its render API, so their Controls stay live.
 
 For the detailed compatibility layers and implementation notes, see [`AGENTS.md`](./AGENTS.md).
 

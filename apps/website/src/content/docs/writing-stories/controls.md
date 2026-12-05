@@ -367,12 +367,16 @@ since it may render with another integration. A story's own
 `parameters.docs.source.code` is its snippet as written. When it isn't a plain
 string, such as one built with `dedent`, the story gets a warning instead of a
 snippet. A story set to `docs.source.type: 'code'` without one gets no snippet.
-`objectProps: 'inline'` applies when the story or its meta sets it. With the
-Docgen Server on, a standalone `<Source>` block, such as one in an MDX page,
-shows this snippet, built from the stories file's args, so it doesn't follow
-Controls, even for a story set to `docs.source.type: 'dynamic'`. Show code under
-a story on the Docs page doesn't use it and still follows Controls, and so does
-the Code panel after the first edit. Args and a
+`objectProps: 'inline'` applies when the story or its meta sets it. On
+Storybook 11 the Code panel, Show code and a standalone `<Source>` block show
+this snippet and fill in the args you change in Controls (see
+[Following Controls on Storybook 11](#following-controls-on-storybook-11)).
+On Storybook 10.6, with the Docgen Server on, a standalone `<Source>` block,
+such as one in an MDX page, shows this snippet, built from the stories file's
+args, so it doesn't follow Controls, even for a story set to
+`docs.source.type: 'dynamic'`. Show code under a story on the Docs page doesn't
+use it there and still follows Controls, and so does the Code panel after the
+first edit. Args and a
 `parameters.docs.source.objectProps` set in `.storybook/preview.js` aren't
 applied to the snippet. `storybook build` writes the story snippets to
 `services/core/story-docs/` in the output directory.
@@ -444,7 +448,7 @@ so it stays the usage you would copy into a page.
 | `false` | `featured={false}` |
 | number / bigint | `count={42}` |
 | `Date` | `published={new Date("2026-06-11T10:00:00.000Z")}` |
-| object / array | `author={author}`, with `const author = …` hoisted into the frontmatter, or written out in the attribute with `objectProps: 'inline'` (see below) |
+| object / array | `author={author}`, with `const author = …` hoisted into the frontmatter, a blank line after the import or the `const` before it, or written out in the attribute with `objectProps: 'inline'` (see below) |
 | `''`, `null`, `undefined`, functions, Symbols | omitted |
 
 Inside an object or array, a `Date` stays `new Date(...)`, a BigInt keeps its
@@ -501,6 +505,75 @@ story, on a component's meta as above, or on a single story. The snippet still
 follows Controls. Set it back to `'frontmatter'` to restore the default for a
 component or story.
 
+### Following Controls on Storybook 11
+
+On Storybook 11 with the Docgen Server on, which is its default, Storybook
+builds each Astro story's snippet from the stories file, as it does for AI
+agents (see [Components manifest and AI agents](#components-manifest-and-ai-agents)), and
+fills in the values you change in Controls. The Code panel, Show code and
+`<Source>` blocks show it, in `storybook dev` and in a built Storybook. While a
+story has the args it's written with, they show the snippet as written; after
+an edit, only what you changed moves:
+
+- A changed prop prints its new value where it was. A prop you clear leaves the
+  tag, without leaving a gap.
+- An object or array prop updates its `const` in the frontmatter, or its
+  attribute with `objectProps: 'inline'`. A `const` whose prop is cleared or
+  is no longer an object leaves the frontmatter. An object or array you give a
+  prop the story didn't set as one, such as a prop it leaves out or sets to
+  `null`, prints in its attribute, not as a frontmatter `const`.
+- A prop the story's args leave out, such as an empty string, prints in its
+  alphabetical place once you give it a value. A prop the story has no arg for
+  prints after the others.
+- An edited slot replaces that slot's content and keeps the others. A tag
+  without children opens up when you give it some. A slot that holds a
+  component keeps it, as on the canvas.
+- The tag keeps the layout the story's own args gave it: on one line, or one
+  attribute per line. A tag laid out one attribute per line keeps its closing
+  `/>` or `>` on a line of its own, even once you clear every attribute
+  (`<Card` then `/>` on the next line), since Storybook fills each place in
+  the snippet without seeing the others.
+
+A value the snippet can't write, such as an object that refers back to itself
+or one whose `toJSON` throws, shows the snippet as written, with a warning that
+names the arg. A story with a
+hand-written `parameters.docs.source.code` and a story delegated to a framework
+integration keep their snippet as it is. Once you change a control, a
+standalone `<Source>` block shows the hand-written snippet with the warning
+"The snippet does not follow the changed args.".
+
+A story whose snippet the stories file can't show, such as one whose args use
+an imported fixture (see [Components manifest and AI agents](#components-manifest-and-ai-agents)),
+keeps the snippet generated in the browser from its current args, as on
+Storybook 10. So does a story the stories file's snippet doesn't match: one
+with args or `docs.source.objectProps` set in `.storybook/preview.js`. So does
+a story whose current args an argTypes `mapping` turns into other values,
+since Storybook fills in the option you pick rather than the value it maps to,
+and a story Storybook has no template for. Clearing a
+story's whole `slots` arg switches to that snippet too, since Storybook can't
+fill that change in. Storybook emits its own snippet as well, so the Code
+panel may show it for a moment before this one replaces it. The Code panel
+and Show code under a story show the browser snippet for all of these, with a
+`.storybook/preview.js` and with a CSF-factory `definePreview`. A standalone
+`<Source>` block, such as one in an MDX page, shows it only for a story the
+stories file has no snippet for: for the others it shows the stories file's
+snippet, filled with the values you change where Storybook can. Where it
+can't, the block shows the snippet as written, with a warning naming the arg:
+when you change an arg whose argTypes in the stories file have a `mapping` or
+an `if` (or the arg an `if` depends on), and when you clear a story's `slots`
+arg. A story whose `argTypes` are held in a variable shows the snippet as
+written, with "The snippet does not follow the changed args.", once you change
+a control. Argtypes set in `.storybook/preview.js` aren't read, so a `mapping`
+there fills in the option's key.
+Stories rendered in a static build (`renderMode: 'static'`) have no Controls,
+so their snippet doesn't change.
+
+With `features.experimentalLiveServerSnippets: false` in `.storybook/main.js`,
+Storybook doesn't fill in snippets: a standalone `<Source>` block shows the
+snippet as written, and Show code and the Code panel generate it in the browser
+from the story's current args, as described above. Storybook 10, and
+Storybook 11 with the Docgen Server off, do the same.
+
 ### Turning the Code panel on everywhere
 
 `docs.codePanel` is an ordinary Storybook parameter, so setting it once in
@@ -543,16 +616,17 @@ is generated for them.
 
 ## Static build limitation
 
-In static builds (`storybook build`), Astro components are pre-rendered at build
-time with their default args. The Controls panel cannot re-render them with
-different values.
+In static builds (`renderMode: 'static'`, the default), Astro components are
+pre-rendered at build time with the args each story sets. The Controls panel
+cannot re-render them with different values.
 
 The package handles this automatically: in a static build, all control inputs for
 Astro component stories are disabled and an **ℹ️ Astro** info row appears in the
 Controls table explaining that the component is pre-rendered. The props table
 itself still shows everything extracted from the component.
 
-Controls work fully in dev mode (`storybook dev`) and for framework component
-stories (React, Vue, etc.) in all modes.
+Controls work fully in dev mode (`storybook dev`), in server builds
+([`renderMode: 'server'`](/reference/configuration/#rendermode)), and for
+framework component stories (React, Vue, etc.) in all modes.
 
 See [Static Builds](/how-it-works/static-builds/) for more details.

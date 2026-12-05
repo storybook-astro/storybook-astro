@@ -2,7 +2,7 @@ import { STORY_STYLE_ATTRIBUTE } from './types.ts';
 
 const STORY_STYLE = `style[${STORY_STYLE_ATTRIBUTE}]`;
 
-// One head element per CSS text, shared by every canvas that ships it (issue #234).
+// One head element per stylesheet, shared by every canvas that ships it (issue #234).
 // Where each render's CSS goes is described on moveStoryStylesToHead.
 type StoryStyle = { element: HTMLStyleElement; canvases: Set<Element> };
 
@@ -39,12 +39,12 @@ export function moveStoryStylesToHead(html: string, canvasElement: Element) {
   template.innerHTML = html;
 
   const parsedStyles = Array.from(template.content.querySelectorAll<HTMLStyleElement>(STORY_STYLE));
-  const parsedTexts = parsedStyles.map((style) => style.textContent ?? '');
+  const parsedTexts = parsedStyles.map(styleKey);
   // Identical CSS a render ships twice (two modules compiling to the same
   // text) goes in once, at its last place, so it still wins ties as the
   // render's last copy did.
   const styles = parsedStyles.filter((_style, index) => parsedTexts.lastIndexOf(parsedTexts[index]) === index);
-  const cssTexts = styles.map((style) => style.textContent ?? '');
+  const cssTexts = styles.map(styleKey);
   const previousStyles = stylesByCanvas.get(canvasElement) ?? [];
 
   parsedStyles.forEach((style) => style.remove());
@@ -56,7 +56,7 @@ export function moveStoryStylesToHead(html: string, canvasElement: Element) {
     cssTexts.every(
       (css, index) =>
         previousStyles[index].element.parentNode === document.head &&
-        css === previousStyles[index].element.textContent
+        css === styleKey(previousStyles[index].element)
     );
 
   if (unchanged) {
@@ -147,8 +147,8 @@ function releaseStyles(canvasElement: Element, styles: StoryStyle[]) {
     if (storyStyle.canvases.size === 0) {
       storyStyle.element.remove();
 
-      if (storyStyles.get(storyStyle.element.textContent ?? '') === storyStyle) {
-        storyStyles.delete(storyStyle.element.textContent ?? '');
+      if (storyStyles.get(styleKey(storyStyle.element)) === storyStyle) {
+        storyStyles.delete(styleKey(storyStyle.element));
       }
     }
   }
@@ -168,4 +168,16 @@ function storyStylesFor(document: Document) {
   }
 
   return storyStyles;
+}
+
+/**
+ * What makes two story stylesheets the same: their CSS and their attributes,
+ * so the same CSS for another `media` stays its own element.
+ */
+function styleKey(style: HTMLStyleElement) {
+  const attributes = Array.from(style.attributes)
+    .map((attribute) => `${attribute.name}=${attribute.value}`)
+    .sort();
+
+  return `${attributes.join(' ')}\n${style.textContent ?? ''}`;
 }

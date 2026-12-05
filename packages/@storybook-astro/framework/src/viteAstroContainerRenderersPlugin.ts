@@ -3,7 +3,6 @@ import { createVirtualModule } from './vite/virtualModulePlugin.ts';
 
 type PluginOptions = {
   mode?: 'development' | 'production';
-  staticModuleMap?: Record<string, string>;
 };
 
 export function viteAstroContainerRenderersPlugin(
@@ -12,7 +11,6 @@ export function viteAstroContainerRenderersPlugin(
 ) {
   const safeIntegrations = integrations ?? [];
   const mode = options.mode ?? 'development';
-  const staticModuleMap = options.staticModuleMap ?? {};
 
   return createVirtualModule({
     pluginName: 'storybook-astro:container-renderers',
@@ -41,7 +39,6 @@ export function viteAstroContainerRenderersPlugin(
           ${safeIntegrations.map((integration) => buildServerRenderer(integration) + '\n' + buildClientRenderer(integration)).join('\n')}
         }
 
-        const staticClientModules = ${JSON.stringify(staticModuleMap, null, 2)};
         const clientModuleEntrypoints = ${clientModuleEntrypoints};
 
         const clientModulesResolvers = [
@@ -49,15 +46,7 @@ export function viteAstroContainerRenderersPlugin(
         ];
 
         export function resolveClientModules(specifier) {
-          if (Object.hasOwn(staticClientModules, specifier)) {
-            return staticClientModules[specifier];
-          }
-
           const normalizedSpecifier = specifier.replace(/\\\\/g, '/').replace(/\\?.*$/, '');
-
-          if (Object.hasOwn(staticClientModules, normalizedSpecifier)) {
-            return staticClientModules[normalizedSpecifier];
-          }
 
           for (const entrypoint of clientModuleEntrypoints) {
             if (normalizedSpecifier === entrypoint || normalizedSpecifier.startsWith(entrypoint)) {

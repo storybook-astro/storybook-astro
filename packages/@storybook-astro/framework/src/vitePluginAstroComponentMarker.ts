@@ -15,14 +15,6 @@ import type { AstroDocgen } from './docgen/index.ts';
  */
 export function vitePluginAstroComponentMarker(options?: {
   /**
-   * Called with the module id of every client-imported `.astro` file this
-   * plugin marks. Server-mode builds use this to learn about `.astro`
-   * components that never appear in the story index — e.g. a decorator's
-   * `Wrapper.astro` imported only from `.storybook/preview.*` — so they can
-   * still be copied into the deployed snapshot (docs/specs/decorators.md#server-snapshot).
-   */
-  onClientAstroModuleId?: (moduleId: string) => void;
-  /**
    * Extracts the component's props and description so Storybook's autodocs can
    * render them. The result rides along on the stub as `__docgenInfo`, which is
    * where the renderer's `extractArgTypes` reads it from
@@ -67,15 +59,13 @@ export function vitePluginAstroComponentMarker(options?: {
 
       // Detect the Astro client-side stub pattern. Astro 6's Go compiler and
       // Astro 7's Rust compiler (now the default) both emit this same error
-      // string in the browser stub, so the single check covers Astro 5–7. If a
+      // string in the browser stub, so the single check covers Astro 6 and 7. If a
       // future compiler changes this text, components will silently miss the
       // `isAstroComponentFactory = true` marker and render blank — update the
       // string here if that happens.
       if (!code.includes('Astro components cannot be used in the browser')) {return null;}
 
       const moduleId = id;
-
-      options?.onClientAstroModuleId?.(moduleId);
 
       // In dev, re-import the component's child .astro files and frontmatter
       // stylesheets so they join the client module graph: editing one then
@@ -98,7 +88,12 @@ export function vitePluginAstroComponentMarker(options?: {
 
           const filePath = resolved.id.split('?')[0];
 
-          return existsSync(filePath) && isFileLoadingAllowed(resolvedConfig, filePath);
+          // Vite 8.4 types this parameter as an environment's config; it reads
+          // only `server.fs`, `fsDenyGlob` and `safeModulePaths`, which the
+          // resolved config has on every Vite we support.
+          const environmentConfig = resolvedConfig as Parameters<typeof isFileLoadingAllowed>[0];
+
+          return existsSync(filePath) && isFileLoadingAllowed(environmentConfig, filePath);
         };
 
         childImports = await generateChildImports(moduleId, canLoadInBrowser);

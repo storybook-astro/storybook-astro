@@ -1,0 +1,13 @@
+---
+// Component CSS that loads an asset with url(), which Astro's build emits
+// and rewrites (tests/astro-build-assets.spec.ts). bg.png is over Vite's 4 KB
+// inline limit, so it ships as a file rather than a data: URL.
+---
+<div class="url-asset" data-testid="url-asset">Background from url()</div>
+<style>
+  .url-asset {
+    background-image: url('./bg.png');
+    width: 200px;
+    height: 100px;
+  }
+</style>

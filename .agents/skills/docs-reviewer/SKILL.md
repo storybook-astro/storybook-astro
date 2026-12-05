@@ -19,7 +19,7 @@ This skill covers:
 
 ### `docs/`
 - **GETTING_STARTED.md**, **TROUBLESHOOTING.md**, **RELEASING.md**
-- **`docs/specs/`** - Design records for features that have shipped: behavior contracts and the rationale behind them. Source comments cite them by anchor (`docs/specs/decorators.md#server-snapshot`), so renaming a heading breaks those references
+- **`docs/specs/`** - Design records for features that have shipped: behavior contracts and the rationale behind them. Source comments cite them by anchor (`docs/specs/decorators.md#server-render-pages`), so renaming a heading breaks those references
 
 ### Website Docs
 - **`apps/website/src/content/docs/`** - User-facing docs: `getting-started/`, `writing-stories/`, `guides/`, `how-it-works/`, `reference/`
@@ -99,13 +99,13 @@ See `packages/components/src/Button/astro/Button.astro` for examples.
 
 ❌ **Bad**:
 ```markdown
-Use Astro 5 stable for testing.
+Use Astro 6 stable for testing.
 ```
-(Astro 5, 6, and 7 are all supported)
+(Astro 6 and 7 are both supported)
 
 ✅ **Good**:
 ```markdown
-Test with the integration apps: Astro 5 (`integration/astro5`), Astro 6 (`integration/astro6`), and Astro 7 (`integration/astro7`).
+Test with the integration apps: Astro 6 (`integration/astro6`) and Astro 7 (`integration/astro7`).
 ```
 
 ### Incomplete Examples
@@ -173,7 +173,7 @@ When documenting architecture:
 - Show layer separation (server/client)
 - Include file organization
 - Explain why design choices were made
-- Note compatibility layers (Astro 5, 6, and 7)
+- Note compatibility layers (Astro 6 and 7)
 - Document virtual module usage
 
 ## Review Output
@@ -191,7 +191,7 @@ When documenting architecture:
 
 **Issues**:
 1. Line 123: File path incorrect (`src/render.ts` doesn't exist, the file is `render.tsx`)
-2. Line 456: Astro 5 only example (should cover Astro 6 and 7 too)
+2. Line 456: Astro 6 only example (should cover Astro 7 too)
 3. Missing example for new feature
 
 **Suggestions**:

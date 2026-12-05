@@ -10,7 +10,9 @@ test.describe('Logo', () => {
 
       const img = page.getByTestId(testId);
 
-      await expect(img).toHaveAttribute('src', /^\/_astro\/.+\.png$/);
+      // A built file, or a data URL for an image under Vite's inline limit,
+      // as the site's own build would have it.
+      await expect(img).toHaveAttribute('src', /^(?:\.\/_astro\/.+\.png|data:image\/png;base64,)/);
       await expect
         .poll(() => img.evaluate((el: HTMLImageElement) => el.naturalWidth))
         .toBeGreaterThan(0);

@@ -18,8 +18,10 @@ import * as csfTools from 'storybook/internal/csf-tools';
 import type { StoryDoc, StoryDocsPayload, StoryDocsProviderInput } from 'storybook/internal/types';
 import {
   generateAstroSource,
+  generateAstroTemplate,
   resolveComponentName,
-  resolveImportPath
+  resolveImportPath,
+  type AstroSnippetTemplate
 } from '@storybook-astro/renderer/generateAstroSource';
 
 /** Both caches live for the dev server's lifetime, as they do in `@storybook/react`. */
@@ -29,17 +31,31 @@ const openStoryReferences = createStoryReferenceResolver();
 export interface StoryDocsPayloadContext {
   /** Directory the story index's import paths are relative to; tests pass a fixture directory. */
   workingDir?: string;
+  /**
+   * Whether each generated snippet also gets its `template`, which Storybook
+   * 11 fills with the args a control changed (issue #444). Storybook 10 has
+   * no templates.
+   */
+  templates?: boolean;
 }
+
+/** Storybook 10's `StoryDoc` type has no `template`. */
+type StoryDocWithTemplate = StoryDoc & { template?: AstroSnippetTemplate };
 
 /**
  * Builds the story docs AI agents read through `docs-show` and
  * `docs-show-story`: each story's name, description and an Astro snippet.
  *
  * The snippet comes from the same generator as Show code, built from the args
- * written in the stories file, read statically from the CSF file. With the
- * Docgen Server on, a standalone `<Source>` block prints this snippet, so it
- * doesn't follow Controls; Show code under a story (`<Canvas>`) never reads
- * it. A story whose args can't all be read gets a
+ * written in the stories file, read statically from the CSF file. On
+ * Storybook 11 a generated snippet also gets a `template`, the same snippet
+ * with a hole wherever an arg prints, and Storybook fills the holes of the
+ * args a control changed with the renderer's `printAstroHole`, so the Code
+ * panel, Show code and the `<Source>` block follow Controls (issue #444). On
+ * Storybook 10.6, with the Docgen Server on, a standalone `<Source>` block
+ * prints the snippet as written, so it doesn't follow Controls; Show code
+ * under a story (`<Canvas>`) never reads it there. A story whose args can't
+ * all be read gets a
  * `warning` and no snippet, since a snippet missing an arg would show the
  * wrong usage. A story's hand-written `parameters.docs.source.code` is used
  * as it is, or gets a warning when it can't be read statically, and
@@ -89,7 +105,7 @@ export async function buildStoryDocsPayload(
   const stories: Record<string, StoryDoc> = {};
 
   for (const [exportName, story] of Object.entries(csf._stories)) {
-    const doc: StoryDoc = {
+    const doc: StoryDocWithTemplate = {
       id: story.id,
       name: story.name ?? storyNameFromExport(exportName)
     };
@@ -155,13 +171,25 @@ export async function buildStoryDocsPayload(
         if (unreadable.length > 0) {
           doc.warning = noSnippetWarning(unreadable);
         } else {
-          doc.snippet = generateAstroSource(componentName, values, {
+          const sourceOptions = {
             importPath: resolveImportPath(resolved.component.path, componentName),
             objectProps: readSourceParameter('objectProps') === 'inline' ? 'inline' : 'frontmatter',
             // Nothing has been edited, so an unedited `slot-<name>` arg defers
             // to `args.slots`, as it does in Show code.
             initialArgs: values
-          });
+          } as const;
+
+          doc.snippet = generateAstroSource(componentName, values, sourceOptions);
+
+          // Only a generated snippet has holes: a hand-written one, or none,
+          // stays as it is when Controls change.
+          const unfollowableArgs = context.templates
+            ? readUnfollowableArgs(storyMembers.properties, metaMembers.properties)
+            : undefined;
+
+          if (unfollowableArgs) {
+            doc.template = generateAstroTemplate(componentName, values, { ...sourceOptions, unfollowableArgs });
+          }
         }
       }
     } catch (error) {
@@ -209,6 +237,68 @@ function readStoryDescription(
   ) => { description?: string; summary?: string };
 
   return extract(csf._storyStatements[exportName], (csf as { editor?: unknown }).editor);
+}
+
+/**
+ * The args a template can't follow, from the story's and meta's `argTypes`:
+ * each with a `mapping`, whose control value (an option's key) isn't the
+ * value the component gets, and each in an `if`, with the arg it depends on,
+ * since Storybook fills a template with every arg, also one the `if` keeps
+ * from the component. Returns `undefined` when the story gets no template:
+ * `argTypes` this can't see into (a variable, a spread, an argType that isn't
+ * written inline) may hide either, and an `if` on a global can change what
+ * the component gets without any arg changing. ArgTypes set in
+ * `.storybook/preview.js` aren't read.
+ */
+function readUnfollowableArgs(
+  storyProperties: Record<string, unknown>,
+  metaProperties: Record<string, unknown>
+): string[] | undefined {
+  const args = new Set<string>();
+
+  for (const properties of [metaProperties, storyProperties]) {
+    const argTypes = properties.argTypes as AstNode | undefined;
+
+    if (!argTypes) {
+      continue;
+    }
+
+    const argTypesNode = unwrap(argTypes);
+
+    if (argTypesNode.type !== 'ObjectExpression') {
+      return undefined;
+    }
+
+    for (const member of argTypesNode.properties as AstNode[]) {
+      const name = staticKey(member);
+      const argType = name === undefined ? undefined : objectMember(argTypesNode, name);
+      const argTypeNode = argType && unwrap(argType);
+
+      if (name === undefined || argTypeNode?.type !== 'ObjectExpression') {
+        return undefined;
+      }
+      if ((argTypeNode.properties as AstNode[]).some((property) => staticKey(property) === undefined)) {
+        return undefined;
+      }
+      if (objectMember(argTypeNode, 'mapping')) {
+        args.add(name);
+      }
+
+      const condition = objectMember(argTypeNode, 'if');
+
+      if (condition) {
+        const unresolved: string[] = [];
+        const { arg } = (readValue(condition, unresolved) ?? {}) as { arg?: unknown };
+
+        if (unresolved.length > 0 || typeof arg !== 'string') {
+          return undefined;
+        }
+        args.add(name).add(arg);
+      }
+    }
+  }
+
+  return [...args].sort();
 }
 
 /** The node written at `path` under `parameters`, or `undefined` when there's none. */
@@ -320,6 +410,13 @@ function methodArgSources(argsNode: unknown): string[] {
 type AstNode = { type: string; [key: string]: unknown };
 
 /**
+ * A date-only ISO string, which JavaScript reads as UTC, or an ISO date-time
+ * that ends in `Z` or an offset. Any other format (`'01-15-2024'`,
+ * `'15-Jan-2024'`) is read in the local time zone, however it ends.
+ */
+const ZONED_DATE = /^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2}))?$/;
+
+/**
  * Source text for the warning that names what couldn't be read. Storybook 11
  * renamed `sourceOf` to `oneLineTextOf`; a named import of the one a version
  * lacks would fail to load this module.
@@ -400,13 +497,16 @@ function readValue(rawNode: AstNode, unresolved: string[], spies: ReadonlySet<st
       break;
     }
     case 'NewExpression': {
-      const [argument] = node.arguments as AstNode[];
+      const [argument, ...rest] = node.arguments as AstNode[];
       const callee = node.callee as AstNode;
 
-      if (callee.type === 'Identifier' && callee.name === 'Date' && argument) {
+      // `new Date(2024, 0, 15)` builds a date from parts, which isn't read.
+      if (callee.type === 'Identifier' && callee.name === 'Date' && argument && rest.length === 0) {
         const value = readValue(argument, unresolved, spies);
 
-        if (typeof value === 'string' || typeof value === 'number') {
+        // A string without a time zone is read in the zone of whoever runs
+        // it, so the build machine's time could differ from the canvas's.
+        if (typeof value === 'number' || (typeof value === 'string' && ZONED_DATE.test(value))) {
           return new Date(value);
         }
       }
@@ -448,7 +548,8 @@ function objectMember(node: AstNode, name: string): AstNode | undefined {
     return undefined;
   }
 
-  const member = (node.properties as AstNode[]).find((property) => staticKey(property) === name);
+  // A repeated key keeps its last value, as in JavaScript.
+  const member = (node.properties as AstNode[]).findLast((property) => staticKey(property) === name);
 
   return member && !FUNCTION_TYPES.has(member.type) && member.method !== true
     ? (member.value as AstNode)

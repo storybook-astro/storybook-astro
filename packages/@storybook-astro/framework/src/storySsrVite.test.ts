@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, test, vi } from 'vitest';
+import { describe, expect, test } from 'vitest';
 import { createPathStoryModuleMock, withStoryModuleMocks } from './module-mocks.ts';
 import { createStorybookBrowserStubPlugin, createStorySsrViteServer } from './storySsrVite.ts';
 
@@ -33,7 +33,6 @@ describe('createStorySsrViteServer', () => {
 
       const viteServer = await createStorySsrViteServer({
         integrations: [],
-        trackedSpecifiers: new Set(),
         resolveFrom: fixtureDir
       });
 
@@ -74,7 +73,6 @@ describe('createStorySsrViteServer', () => {
 
       const viteServer = await createStorySsrViteServer({
         integrations: [],
-        trackedSpecifiers: new Set(),
         resolveFrom: fixtureDir
       });
 
@@ -131,7 +129,6 @@ describe('createStorySsrViteServer', () => {
 
       const viteServer = await createStorySsrViteServer({
         integrations: [],
-        trackedSpecifiers: new Set(),
         resolveFrom: fixtureDir
       });
 
@@ -177,7 +174,6 @@ describe('createStorySsrViteServer', () => {
 
       const viteServer = await createStorySsrViteServer({
         integrations: [],
-        trackedSpecifiers: new Set(),
         resolveFrom: fixtureDir
       });
 
@@ -187,102 +183,6 @@ describe('createStorySsrViteServer', () => {
         await viteServer.close();
       }
     } finally {
-      await rm(fixtureDir, { recursive: true, force: true });
-    }
-  }, 60_000);
-
-  test('in server mode, still starts without the project\'s integrations when one fails to set up', async () => {
-    const packageDir = fileURLToPath(new URL('..', import.meta.url));
-    const fixtureDir = await mkdtemp(join(packageDir, '.vitest-ssr-fixture-'));
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-
-    try {
-      await writeFile(
-        join(fixtureDir, 'package.json'),
-        JSON.stringify({ name: 'ssr-fixture', type: 'module', private: true })
-      );
-      // Like a deployed render server's snapshot, which lacks files a hook expects.
-      await writeFile(
-        join(fixtureDir, 'astro.config.mjs'),
-        `export default {
-          integrations: [{
-            name: 'needs-missing-file',
-            hooks: {
-              'astro:config:setup': () => {
-                throw new Error('ENOENT: content.config.ts');
-              }
-            }
-          }]
-        };`
-      );
-
-      const viteServer = await createStorySsrViteServer({
-        integrations: [],
-        trackedSpecifiers: new Set(),
-        resolveFrom: fixtureDir,
-        renderWithoutProjectIntegrationsOnFailure: true
-      });
-
-      await viteServer.close();
-      expect(warn).toHaveBeenCalledWith(
-        expect.stringContaining("failed to start with the project's astro.config integrations; retrying without them"),
-        expect.objectContaining({ message: 'ENOENT: content.config.ts' })
-      );
-    } finally {
-      warn.mockRestore();
-      await rm(fixtureDir, { recursive: true, force: true });
-    }
-  }, 60_000);
-
-  test('in server mode, still starts when a plugin an integration adds fails as the server starts', async () => {
-    const packageDir = fileURLToPath(new URL('..', import.meta.url));
-    const fixtureDir = await mkdtemp(join(packageDir, '.vitest-ssr-fixture-'));
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-
-    try {
-      await writeFile(
-        join(fixtureDir, 'package.json'),
-        JSON.stringify({ name: 'ssr-fixture', type: 'module', private: true })
-      );
-      await writeFile(
-        join(fixtureDir, 'astro.config.mjs'),
-        `export default {
-          integrations: [{
-            name: 'adds-a-failing-plugin',
-            hooks: {
-              'astro:config:setup': ({ updateConfig }) => {
-                updateConfig({ vite: { plugins: [{
-                  name: 'fails-on-config-resolved',
-                  configResolved() {
-                    throw new Error('read-only file system');
-                  }
-                }] } });
-              }
-            }
-          }]
-        };`
-      );
-
-      const viteServer = await createStorySsrViteServer({
-        integrations: [],
-        trackedSpecifiers: new Set(),
-        resolveFrom: fixtureDir,
-        renderWithoutProjectIntegrationsOnFailure: true
-      });
-
-      try {
-        expect(viteServer.config.plugins.map((plugin) => plugin.name)).not.toContain(
-          'fails-on-config-resolved'
-        );
-        expect(warn).toHaveBeenCalledWith(
-          expect.stringContaining("failed to start with the project's astro.config integrations; retrying without them"),
-          expect.objectContaining({ message: 'read-only file system' })
-        );
-      } finally {
-        await viteServer.close();
-      }
-    } finally {
-      warn.mockRestore();
       await rm(fixtureDir, { recursive: true, force: true });
     }
   }, 60_000);
@@ -313,7 +213,6 @@ describe('createStorySsrViteServer', () => {
       await expect(
         createStorySsrViteServer({
           integrations: [],
-          trackedSpecifiers: new Set(),
           resolveFrom: fixtureDir
         })
       ).rejects.toThrow('ENOENT: content.config.ts');
@@ -336,7 +235,6 @@ describe('createStorySsrViteServer', () => {
 
       const viteServer = await createStorySsrViteServer({
         integrations: [],
-        trackedSpecifiers: new Set(),
         resolveFrom: fixtureDir
       });
 
@@ -379,7 +277,6 @@ describe('createStorySsrViteServer', () => {
 
       const viteServer = await createStorySsrViteServer({
         integrations: [],
-        trackedSpecifiers: new Set(),
         resolveFrom: fixtureDir
       });
 
@@ -410,7 +307,6 @@ describe('createStorySsrViteServer', () => {
 
       const viteServer = await createStorySsrViteServer({
         integrations: [],
-        trackedSpecifiers: new Set(),
         resolveFrom: fixtureDir
       });
 

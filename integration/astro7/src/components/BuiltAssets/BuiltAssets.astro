@@ -1,0 +1,17 @@
+---
+/**
+ * Files a client script and an island's CSS load at runtime, which Astro's
+ * build gives URLs of its own: a fixture for asset URLs in static builds and
+ * under a subpath.
+ */
+import BackgroundCard from './react/BackgroundCard.jsx';
+---
+
+<img data-testid="script-image" alt="Set by a client script" width="80" />
+<BackgroundCard client:only="react" />
+
+<script>
+  import imageUrl from '../../assets/storybook-astro.png?url';
+
+  document.querySelector<HTMLImageElement>('[data-testid="script-image"]')!.src = imageUrl;
+</script>

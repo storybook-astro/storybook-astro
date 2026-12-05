@@ -13,7 +13,7 @@ import type { Plugin } from 'vite';
  *
  * This has to happen in `configResolved`: integrations add their
  * `optimizeDeps.include` entries in their own `config` hooks, after any inline
- * config. `noDiscovery` with an empty `include` is how Vite 6–8 spell "off".
+ * config. `noDiscovery` with an empty `include` is how Vite 7 and 8 spell "off".
  */
 export function vitePluginNoClientDepOptimizer(): Plugin {
   return {
