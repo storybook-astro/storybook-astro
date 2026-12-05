@@ -41,7 +41,7 @@ storybook-astro/
 │   ├── astro6/                   # Astro 6, Vite 7, port 6006
 │   └── astro7/                   # Astro 7, Vite 8, port 6008
 ├── smoke/                        # Templates for the pre-publish smoke test
-├── scripts/                      # Doc link check, smoke test, Storybook next-version switch
+├── scripts/                      # Doc link check, smoke test, Storybook version switch (next, pinned 10)
 ├── docs/                         # GETTING_STARTED, TROUBLESHOOTING, RELEASING, specs/
 ├── AGENTS.md                     # AI development guide
 ├── CONTRIBUTING.md
@@ -148,5 +148,5 @@ From the `package.json` files:
 - **Yarn**: 4.12.0
 - **TypeScript**: 5.8.3+ in the repo; the framework accepts TypeScript 5 or 6
 - **Vite**: 7 or 8
-- **Storybook**: 10 (the integration apps use 10.6.0)
+- **Storybook**: 10 or 11 (the integration apps use 11.0.2; the storybook-10 CI job pins 10.6.10)
 - **Astro**: 6 or 7 (Astro 5 is supported only on 1.x)

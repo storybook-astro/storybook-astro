@@ -36,15 +36,15 @@
   "devDependencies": {
     "@playwright/test": "1.60.0",
     "@storybook-astro/framework": "workspace:*",
-    "@storybook/addon-docs": "10.6.0",
-    "@storybook/preact-vite": "10.6.0",
-    "@storybook/react-vite": "10.6.0",
-    "@storybook/svelte": "^10.6.0",
-    "@storybook/vue3": "^10.6.0",
+    "@storybook/addon-docs": "11.0.2",
+    "@storybook/preact-vite": "11.0.2",
+    "@storybook/react-vite": "11.0.2",
+    "@storybook/svelte": "11.0.2",
+    "@storybook/vue3": "11.0.2",
     "eslint": "^9.39.2",
     "solid-js": "^1.9.10",
-    "storybook": "10.6.0",
-    "storybook-solidjs-vite": "^10.7.4",
+    "storybook": "11.0.2",
+    "storybook-solidjs-vite": "^11.0.1",
     "vite": "^8.0.0"
   },
   "installConfig": {

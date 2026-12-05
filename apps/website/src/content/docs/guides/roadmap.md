@@ -19,9 +19,9 @@ A built Storybook also works under a subpath (in server mode, except for server 
 
 ### Supported versions
 
-✅ **Done** · [Issue #433](https://github.com/storybook-astro/storybook-astro/issues/433), [Issue #318](https://github.com/storybook-astro/storybook-astro/issues/318), [Issue #321](https://github.com/storybook-astro/storybook-astro/issues/321)
+✅ **Done** · [Issue #433](https://github.com/storybook-astro/storybook-astro/issues/433), [Issue #318](https://github.com/storybook-astro/storybook-astro/issues/318), [Issue #321](https://github.com/storybook-astro/storybook-astro/issues/321), [Issue #442](https://github.com/storybook-astro/storybook-astro/issues/442)
 
-- Storybook 10 and 11, as since [1.16.0](#storybook-11-support)
+- Storybook 10 and 11, as since [1.16.0](#storybook-11-support). CI runs on Storybook 11, and on Storybook 10.6 in a separate job
 - Node 22.19 and later, or 24 and later
 - Astro 6 and 7: the current Astro major and the one before. Astro 5, Vite 6 and Node 20 stay on [1.x](/getting-started/requirements/#storybook-astro-1x).
 
@@ -36,7 +36,6 @@ On Storybook 11, `npm create storybook` recognizes Astro and sets up the framewo
 ### Still landing before 2.0.0
 
 - **Live Code panel snippets** ([Issue #444](https://github.com/storybook-astro/storybook-astro/issues/444)): Code panel snippets that follow the Controls on Storybook 11.
-- **CI on Storybook 11**, with a pinned Storybook 10 job ([Issue #442](https://github.com/storybook-astro/storybook-astro/issues/442)).
 
 ## 2.1
 

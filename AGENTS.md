@@ -10,7 +10,7 @@ This document provides guidance for AI assistants working on the `@storybook-ast
 
 **Key Technologies**:
 - Astro 6 and 7 (using Container API for SSR). Astro 5 is supported only on 1.x
-- Storybook 10+
+- Storybook 10 and 11. The integration apps and CI run on 11; the `storybook-10` CI job runs astro6, astro7 and their server apps again on the Storybook 10.6 versions pinned in `scripts/storybook-10-versions.json`
 - Vite 7 (Astro 6) and 8 (Astro 7, Rolldown)
 - TypeScript/JavaScript (ES modules only)
 - Multiple UI framework integrations (React, Vue, Svelte, Preact, Solid, Alpine.js)

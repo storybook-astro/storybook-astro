@@ -18,6 +18,7 @@ This release drops older setups and rebuilds server and static builds on `astro 
 - Static builds render Astro stories with `astro build`, which can change what a built Storybook ships (#423).
 - `vitestPatchForSolidJs` is no longer exported from `@storybook-astro/framework/vitest` (#319).
 - `RenderPromise` is no longer exported from `@storybook-astro/renderer/types` (#332).
+- Storybook 11 prereleases no longer install: the Storybook peer ranges (`storybook`, `@storybook/react`, `@storybook/preact`, `@storybook/svelte`, `@storybook/vue3` and `storybook-solidjs-vite`) are now `^10.0.0 || ^11.0.0`, since Storybook 11 is stable (#442). A project on a Storybook 11 prerelease has to move to stable 11.0.0 or later before it installs 2.0.
 
 Storybook 10 and 11 are both supported, and the Docgen Server's Storybook 11 default is unchanged since 1.17.0. See the [version support policy](https://storybook-astro.org/reference/version-support/) for how long 1.x gets fixes.
 

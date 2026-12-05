@@ -422,8 +422,9 @@ describe('the snippet template (issue #444)', () => {
 });
 
 // Storybook 10 has no snippet templates, so this only runs where the
-// renderer's suite runs against Storybook 11 (the storybook-11 CI job). The
-// specifier is a variable so Vite doesn't try to resolve it on Storybook 10.
+// renderer's suite runs against Storybook 11, and is skipped in the
+// storybook-10 CI job. The specifier is a variable so Vite doesn't try to
+// resolve it on Storybook 10.
 const snippetsEntry = 'storybook/internal/docs-tools/snippets';
 const storybookSnippets: {
   isSnippetTemplate(value: unknown): boolean;

@@ -96,7 +96,7 @@ Framework component stories set `parameters.renderer` (`'react'`, `'vue'`, `'sve
 | Vue | `packages/components/src/Counter/vue/Counter.test.ts` | `composeStories` and `setProjectAnnotations` from `@storybook/vue3`, then `await Default.run()` |
 | Svelte | `packages/components/src/Counter/svelte/Counter.test.ts` | `composeStories` and `setProjectAnnotations` from `@storybook/svelte`, then `await Default.run()` |
 | Preact | `packages/components/src/Counter/preact/Counter.test.ts` | `composeStories` from `storybook/preview-api` with `setProjectAnnotations` from `@storybook/preact`, rendered with Preact's `render(h(Default, {}), element)` |
-| Solid | `packages/components/src/Counter/solid/Counter.test.ts` | `composeStories` from `storybook/preview-api` with `storybook-solidjs-vite/renderer/solid-legacy` annotations; asserts the composed story and its `parameters.renderer`, without rendering |
+| Solid | `packages/components/src/Counter/solid/Counter.test.ts` | `composeStories` from `storybook/preview-api` with `storybook-solidjs-vite/renderer/solid1` annotations (the Solid 1 entry of its Storybook 11 releases); asserts the composed story and its `parameters.renderer`, without rendering |
 
 React, for example:
 
