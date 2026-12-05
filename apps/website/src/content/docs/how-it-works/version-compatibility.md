@@ -7,10 +7,12 @@ Storybook Astro tracks Astro's major releases and includes a small set of compat
 
 ## Supported versions
 
+The [version support policy](/reference/version-support/) says how long each version is supported.
+
 | Tool | Supported |
 | --- | --- |
 | **Astro** | 6.x or 7.x |
-| **Storybook** | 10.x, or 11 (betas included) |
+| **Storybook** | 10.x or 11.x |
 | **Vite** | 7.x (Astro 6) or 8.x (Astro 7) |
 | **Node.js** | 22.19.0+ or 24+ (Storybook 10 needs 22.19.0+, and recent Astro 7 releases need 22.23.4+) |
 

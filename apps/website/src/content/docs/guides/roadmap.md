@@ -7,15 +7,38 @@ This page lists what's planned for Storybook Astro. Each item links to the GitHu
 
 ## 2.0
 
-2.0 moves builds to `astro build` and supports Astro 6 and 7. [Storybook Astro 1.x](/getting-started/requirements/#storybook-astro-1x) stays available for Astro 5 projects and gets critical fixes. The [2.0 milestone](https://github.com/storybook-astro/storybook-astro/milestone/4) lists the work.
+2.0 moves builds to `astro build` and supports Astro 6 and 7, with Storybook 10 and 11. [Storybook Astro 1.x](/getting-started/requirements/#storybook-astro-1x) stays available for Astro 5 projects. The [2.0 milestone](https://github.com/storybook-astro/storybook-astro/milestone/4) lists the work, and the [migration guide](/guides/migrating-to-2/) covers what to change when you upgrade.
 
 ### Builds through `astro build`
 
 ✅ **Done** · [Issue #423](https://github.com/storybook-astro/storybook-astro/issues/423)
 
-`storybook build` now builds Astro stories with a real Astro build of a generated app, in both static and server mode: one page per story file in server mode, and one page per set of components the stories render in static mode. Astro handles what Storybook Astro used to reimplement: component CSS, `url()` assets, islands, scripts, fonts and images, the way your own site gets them. In server mode the render app deploys with Astro's own adapters (`@astrojs/node`, `@astrojs/vercel` and so on), and Controls stay live for Astro stories in the deployed Storybook.
+`storybook build` now builds Astro stories with a real Astro build of a generated app, in both static and server mode: one page per story file in server mode, and one page per set of components the stories render in static mode. Astro handles what Storybook Astro used to reimplement: component CSS, `url()` assets, islands, scripts, fonts and images, the way your own site gets them. In server mode the render app deploys with Astro's own adapters (`@astrojs/node`, `@astrojs/vercel` and so on), and Controls stay live for Astro stories in the deployed Storybook. A server build also runs on Cloudflare Workers with `@astrojs/cloudflare`, as far as `wrangler dev` and a `wrangler deploy --dry-run` show ([Deploying to Cloudflare](/reference/configuration/#deploying-to-cloudflare)).
 
 A built Storybook also works under a subpath (in server mode, except for server islands and actions).
+
+### Supported versions
+
+✅ **Done** · [Issue #433](https://github.com/storybook-astro/storybook-astro/issues/433), [Issue #318](https://github.com/storybook-astro/storybook-astro/issues/318), [Issue #321](https://github.com/storybook-astro/storybook-astro/issues/321)
+
+- Storybook 10 and 11, as since [1.16.0](#storybook-11-support)
+- Node 22.19 and later, or 24 and later
+- Astro 6 and 7: the current Astro major and the one before. Astro 5, Vite 6 and Node 20 stay on [1.x](/getting-started/requirements/#storybook-astro-1x).
+
+The [version support policy](/reference/version-support/) says how long each version is supported, and the [migration guide](/guides/migrating-to-2/) lists everything 2.0 removed.
+
+### Install with `npm create storybook`
+
+✅ **Done** · [Issue #409](https://github.com/storybook-astro/storybook-astro/issues/409)
+
+On Storybook 11, `npm create storybook` recognizes Astro and sets up the framework, the builder, the config files and the scripts. See [Installation](/getting-started/installation/).
+
+### Still landing before 2.0.0
+
+- **Live Code panel snippets** ([Issue #444](https://github.com/storybook-astro/storybook-astro/issues/444)): Code panel snippets that follow the Controls on Storybook 11.
+- **CI on Storybook 11**, with a pinned Storybook 10 job ([Issue #442](https://github.com/storybook-astro/storybook-astro/issues/442)).
+
+## 2.1
 
 ### Settings from `astro.config`
 
@@ -29,15 +52,13 @@ Storybook Astro reads your integrations from `astro.config`, so you no longer re
 
 Dev renders move from Vite's HMR channel to an HTTP request, so a render you navigate away from is cancelled and errors report clearly. Dev, tests and `@storybook/addon-vitest` share one internal Vite server.
 
-### Supported versions
+### Setup after `npm create storybook`
 
-- Storybook 10 and 11
-- Node 22.19 and later, or 24 and later ([Issue #318](https://github.com/storybook-astro/storybook-astro/issues/318))
-- Astro 6 and 7: the current Astro major and the one before. Astro 5 projects stay on [1.x](/getting-started/requirements/#storybook-astro-1x).
+📋 **Planned** · [Issue #157](https://github.com/storybook-astro/storybook-astro/issues/157)
 
-The migration guide is tracked in [Issue #321](https://github.com/storybook-astro/storybook-astro/issues/321), and installing with `npm create storybook` on Storybook 11 in [Issue #409](https://github.com/storybook-astro/storybook-astro/issues/409).
+`npm create storybook` sets up Astro projects but adds no integrations and no starter story. This work adds `integrations` for the UI frameworks your project uses, with the right `include` globs, and a first story.
 
-## After 2.0
+## After 2.1
 
 ### Astro Panel Addon
 
@@ -49,11 +70,11 @@ An "Astro" tab in the Storybook panel that shows, for the selected story, the HT
 
 📋 **Planned** · [Issue #164](https://github.com/storybook-astro/storybook-astro/issues/164)
 
-2.0's HTTP render transport adds cancellation. Further work, such as preloading stories during idle time, comes after 2.0. The issue links the design notes.
+The HTTP render transport planned for 2.1 adds cancellation. Further work, such as preloading stories during idle time, comes after 2.1. The issue links the design notes.
 
 ### More Astro Features
 
-Now that builds render stories as real Astro pages, some of these may come within reach. Each is reassessed after 2.0:
+Now that builds render stories as real Astro pages, some of these may come within reach. Each is reassessed after 2.1:
 
 - **Content collections in dev** (`astro:content`, [Issue #166](https://github.com/storybook-astro/storybook-astro/issues/166))
 - **API routes**
@@ -143,7 +164,7 @@ This table tracks compatibility of Astro's built-in framework features with Stor
 | Prefetch | ❌ Not Supported | Automatic page prefetching utilities |
 | Dev Toolbar | ❌ Not Supported | Development toolbar integrations |
 | Markdown/MDX Features | ❌ Not Supported | Advanced markdown processing beyond basic rendering |
-| Adapters | ✅ Supported | Server mode deploys with Astro's own adapters (Node, Vercel, etc.). See [`server`](/reference/configuration/#server) |
+| Adapters | ✅ Supported | Server mode deploys with Astro's own adapters (Node, Vercel). Cloudflare Workers works as far as `wrangler dev` shows, with a few settings; it hasn't been deployed for real. See [`server`](/reference/configuration/#server) and [Deploying to Cloudflare](/reference/configuration/#deploying-to-cloudflare) |
 
 **Legend**: ✅ Supported | 🚧 Partial/In Progress | 📋 Planned | ❌ Not Supported
 

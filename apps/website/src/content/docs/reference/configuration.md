@@ -139,7 +139,7 @@ export default {
 Optional string that determines how Astro components are rendered in production builds (`storybook build`). Defaults to **`'static'`**.
 
 - **`'static'`** (default) — Pre-renders all Astro component stories at build time. The fastest option for serving static builds, but Controls are disabled for Astro components since they can't be re-rendered with different args. **Recommended for pure static hosting** (GitHub Pages, Netlify static, Cloudflare Pages, S3, etc.). Works everywhere with no server requirements.
-- **`'server'`** — Builds a small Astro app that renders stories on request, so Controls keep working for Astro components in production. `storybook build` builds it with `astro build` and the Astro adapter you pass in `server.adapter`, and the Storybook UI is served from the same deployment. Needs a host that runs your adapter's server output (a Node server, Vercel, and so on), not a static file host.
+- **`'server'`** — Builds a small Astro app that renders stories on request, so Controls keep working for Astro components in production. `storybook build` builds it with `astro build` and the Astro adapter you pass in `server.adapter`, and the Storybook UI is served from the same deployment. Needs a host that runs your adapter's server output (a Node server, Vercel, Cloudflare Workers and so on), not a static file host.
 
 ```javascript
 // Default (static mode) - no configuration needed
@@ -210,6 +210,7 @@ After the Storybook build, `storybook build` generates an Astro app with one ren
 - doesn't build your site's `src/pages`, and integrations add no routes or post-build output to it (Starlight's pages, a sitemap);
 - leaves out integrations' page scripts (`injectScript('page', …)`), as dev and static renders do, since the preview sets up Alpine and the other UI frameworks itself;
 - leaves out your site's routing settings: it's served from `/` with `trailingSlash: 'ignore'`, whatever `base` and `trailingSlash` say, serves its own files whatever `build.assetsPrefix` says and sets Vite's `experimental.renderBuiltUrl` itself (in static builds too), without your `redirects`, and with only your `i18n` locales and default locale, so `astro:i18n` works but adds no locale routes or redirects;
+- replaces your `session` setting with a memory driver (unless it is `false`, which stays), since stories rarely need a session store and an adapter such as `@astrojs/cloudflare` would otherwise add a `SESSION` KV binding to provision. An integration's own `session` change is ignored too. A component that calls `Astro.session` gets memory that lasts as long as the server process, not your session store. `@astrojs/cloudflare` also replaces the app's image service and by default adds an `IMAGES` binding to provision; pass `cloudflare({ imageService: 'passthrough' })` to leave it out, and `<Image>` then serves the original file from `/_image` (checked with `wrangler dev`, not a deploy);
 - reads your `content.config`, `live.config` and actions files, so components that call `getCollection()`, `getLiveCollection()` or an action find them;
 - doesn't run your `src/middleware` or middleware an integration adds, as dev and static renders don't, so `Astro.locals` starts empty;
 - serves the Storybook UI as its public directory, and the render API at `api/render` next to it.
@@ -223,6 +224,55 @@ Each story file gets one render page, which imports every Astro component the fi
 ##### Serving under a subpath
 
 A Storybook can be served under a subpath behind a reverse proxy that strips it (`location /storybook/ { proxy_pass http://127.0.0.1:4321/; }` in nginx): the preview calls the render API at `./api/render`, relative to `iframe.html`, and the render API makes a story's `/_astro/` URLs relative (text in a story that reads `/_astro/` changes the same way). Server islands (`server:defer`) and actions still call `/_server-islands/` and `/_actions/` at the root of the host, so under a subpath they fail unless the proxy routes those paths to the app too. An image a client script imports as an object (`logo.src`), a root-relative path to a `public/` file (`/logo.svg`, `url(/fonts/a.woff2)`) and a URL built from `import.meta.env.BASE_URL` still point at the root of the host. This applies to static builds too. Without such a proxy, serve Storybook from the root of its host.
+
+##### Deploying to Cloudflare
+
+Server mode builds with `@astrojs/cloudflare` and runs on Cloudflare Workers, with the setup below. It was checked by building `integration/astro7-server` (Astro 7.4, `@astrojs/cloudflare` 14.4, Wrangler 4.171) and running it with `wrangler dev`, where an Astro story, a story with a module mock, a story with a React island and a Controls change all rendered, and a `wrangler deploy --dry-run` succeeded. It hasn't been deployed to Cloudflare for real, and Astro 6 with `@astrojs/cloudflare` 13 and `authToken` on Workers weren't tried.
+
+Install `wrangler` and the `@astrojs/cloudflare` version that matches your Astro version, then pass the adapter with its `imageService` set to `'passthrough'`. Without that, the adapter adds an `IMAGES` binding that a deploy has to provision (see [what the server build does](#what-the-server-build-does)):
+
+```javascript
+// .storybook/main.js
+import cloudflare from '@astrojs/cloudflare';
+
+export default {
+  framework: {
+    name: '@storybook-astro/framework',
+    options: {
+      renderMode: 'server',
+      server: {
+        adapter: cloudflare({ imageService: 'passthrough' }),
+      },
+    },
+  },
+};
+```
+
+A Wrangler config is optional. The adapter reads the one in your project root, merges it into the app it builds, and writes `.wrangler/deploy/config.json` for it, so the commands below need no `--config`. The build also works without one. Adding the `nodejs_compat` flag is still worth it, since a story component or one of its dependencies that imports a Node builtin needs it on Workers:
+
+```jsonc
+// wrangler.jsonc, next to package.json
+{
+  "name": "my-storybook",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat"]
+}
+```
+
+Build, then run these from the project root:
+
+```sh
+npx storybook build
+npx wrangler dev      # run it locally to check it
+npx wrangler deploy   # deploy the Worker, with the Storybook UI as its static assets
+```
+
+The render app uses a memory session driver, so it adds no `SESSION` KV namespace to provision. The build is described in [what the server build does](#what-the-server-build-does).
+
+Two limits:
+
+- **Network mocking with `msw/node` doesn't run on Workers.** A [story rules](#storyrules) file that imports `msw/node` makes every render fail with `The requested module '_http_common' does not provide an export named 'HTTPParser'`, and `nodejs_compat` doesn't fix it. Use module mocks (`mock()`), which work, or keep the rules that use msw out of the build you deploy.
+- **A deployed Worker's size is capped by your Cloudflare plan.** The integration fixture's Worker uploaded 2.4 MiB (0.56 MiB gzipped) in the dry run, under the free plan's 3 MiB gzip limit.
 
 #### `fonts`
 
