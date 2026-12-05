@@ -18,3 +18,8 @@ test('prerelease identifiers compare as semver does, not as text', () => {
   assert.equal(higherVersion('11.1.0-alpha.1', '11.1.0-alpha.1.1'), '11.1.0-alpha.1.1');
   assert.equal(higherVersion('11.1.0-1', '11.1.0-alpha'), '11.1.0-alpha');
 });
+
+test('text identifiers compare in ASCII order, as semver does', () => {
+  // Uppercase sorts before lowercase in ASCII; a locale-aware compare puts it after.
+  assert.equal(higherVersion('11.1.0-Beta', '11.1.0-alpha'), '11.1.0-alpha');
+});

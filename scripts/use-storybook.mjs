@@ -1,6 +1,6 @@
 // Points every Storybook package the workspace depends on at another
-// Storybook: its `next` prerelease, for the scheduled Storybook next job
-// (issue #213), or the Storybook 10 versions pinned in
+// Storybook: the newer of its `next` and `latest` releases, for the scheduled
+// Storybook next job (issue #213), or the Storybook 10 versions pinned in
 // storybook-10-versions.json, for the storybook-10 job in build.yml (#442).
 //
 // Writes root `resolutions` rather than upgrading one app: the framework and

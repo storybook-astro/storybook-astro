@@ -115,7 +115,7 @@ The Docgen Server stays off in a project that sets a custom `docgen.propFilter`,
 
 ## Changes that need no action
 
-- **Storybook 10 and 11.** 2.0 accepts both, and doesn't require Storybook 10.6 or later. Storybook 11 prereleases no longer satisfy the peer range (see above).
+- **Storybook 10 and 11.** 2.0 accepts both, and doesn't require Storybook 10.6 or later. (A project on a Storybook 11 prerelease does need to act: see [Before you upgrade](#before-you-upgrade).)
 - **The Vue integration** no longer stubs `virtual:@astrojs/vue/app`, the module name only `@astrojs/vue` 5 (Astro 5) imports. `@astrojs/vue` 6 and 7.0–7.1.2 import `virtual:astro:vue-app`, which is still stubbed.
 
 ## After you upgrade

@@ -52,7 +52,7 @@ function compareIdentifiers(a, b) {
     return aIsNumber ? -1 : 1;
   }
 
-  return a.localeCompare(b);
+  return a < b ? -1 : a > b ? 1 : 0;
 }
 
 function splitPrerelease(version) {
