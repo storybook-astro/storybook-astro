@@ -5,6 +5,10 @@ description: Set up your Storybook configuration files for Astro.
 
 After installing the packages, create the configuration files.
 
+:::note
+If you ran `npm create storybook` on Storybook 11, `.storybook/main.ts`, `.storybook/preview.ts` and the scripts already exist (see [what it sets up](/getting-started/installation/#what-it-sets-up)). Read this page for the options to add to them, such as `integrations`.
+:::
+
 ## 1. Create `.storybook/main.js`
 
 The minimum configuration for Astro-only stories:

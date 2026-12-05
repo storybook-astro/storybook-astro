@@ -116,7 +116,7 @@ export const Highlighted = {
 npm run dev
 ```
 
-> **Note:** `npm create storybook@latest` does not yet recognize Astro as a framework. Use the manual setup above instead.
+> **Note:** On Storybook 11, `npm create storybook@latest` recognizes Astro and sets the project up (see [Installation](https://storybook-astro.org/getting-started/installation/)). On Storybook 10 it doesn't, so use the manual setup above.
 
 ## Configuration
 

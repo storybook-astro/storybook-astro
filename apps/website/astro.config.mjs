@@ -71,6 +71,7 @@ export default defineConfig({
             { label: 'Testing Stories', slug: 'guides/testing' },
             { label: 'Sanitization', slug: 'guides/sanitization' },
             { label: 'Troubleshooting', slug: 'guides/troubleshooting' },
+            { label: 'Migrating to 2.0', slug: 'guides/migrating-to-2' },
             { label: 'Roadmap', slug: 'guides/roadmap' },
           ],
         },
@@ -89,6 +90,7 @@ export default defineConfig({
           label: 'Reference',
           items: [
             { label: 'Configuration', slug: 'reference/configuration' },
+            { label: 'Version Support', slug: 'reference/version-support' },
             { label: 'Changelog', slug: 'reference/changelog' },
           ],
         },
