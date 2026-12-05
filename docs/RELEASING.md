@@ -73,7 +73,7 @@ In `CHANGELOG.md`, turn the `[Unreleased]` entries into the new version's sectio
 - Smoke test infrastructure catches broken dist before publish (#54)
 ```
 
-Use these section headings as needed: `Added`, `Changed`, `Fixed`, `Deprecated`, `Removed`, `Security`.
+Use these section headings as needed: `Added`, `Changed`, `Fixed`, `Deprecated`, `Removed`, `Security`. A major release also opens with `Breaking changes`: a short list of what users must change, linking the migration guide, with each item's full entry under `Changed` or `Removed`. In the website changelog it stays first, one line per item.
 
 Then add a condensed version of the section to `apps/website/src/content/docs/reference/changelog.md`: one line per change, grouping related issues. That page lists released versions only and never has an `[Unreleased]` section.
 

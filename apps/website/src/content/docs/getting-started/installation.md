@@ -64,7 +64,7 @@ export default defineMain({
 });
 ```
 
-Then continue with [Optional: server mode](#optional-server-mode) if you want it, and run `npm run storybook`.
+Then continue with [Optional: server mode](#optional-server-mode) if you want it, and run `npm run storybook`. [Configuration](/getting-started/configuration/) covers the other options you can add to the files init wrote.
 
 ## Storybook 10: install by hand
 

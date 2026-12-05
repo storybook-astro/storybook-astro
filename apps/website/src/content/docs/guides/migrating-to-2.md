@@ -28,7 +28,7 @@ The [changelog](/reference/changelog/) has the full entry for each change. This 
 Then update the packages:
 
 ```bash
-npm install -D @storybook-astro/framework@latest
+npm install -D @storybook-astro/framework@2
 ```
 
 Keep `storybook` and `@storybook/builder-vite` at the same version as each other. Storybook 10 and 11 both work with 2.0, so you don't have to upgrade Storybook in the same step.
@@ -116,7 +116,7 @@ The Docgen Server stays off in a project that sets a custom `docgen.propFilter`,
 ## Changes that need no action
 
 - **Storybook 10 and 11.** 2.0 accepts both, and doesn't require Storybook 10.6 or later.
-- **The Vue integration** no longer stubs `virtual:@astrojs/vue/app`, the module name only `@astrojs/vue` 5 (Astro 5) imports. `@astrojs/vue` 6 and 7 import `virtual:astro:vue-app`, which is still stubbed.
+- **The Vue integration** no longer stubs `virtual:@astrojs/vue/app`, the module name only `@astrojs/vue` 5 (Astro 5) imports. `@astrojs/vue` 6 and 7.0–7.1.2 import `virtual:astro:vue-app`, which is still stubbed.
 
 ## After you upgrade
 

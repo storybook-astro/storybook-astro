@@ -21,7 +21,7 @@ A built Storybook also works under a subpath (in server mode, except for server 
 
 ✅ **Done** · [Issue #433](https://github.com/storybook-astro/storybook-astro/issues/433), [Issue #318](https://github.com/storybook-astro/storybook-astro/issues/318), [Issue #321](https://github.com/storybook-astro/storybook-astro/issues/321)
 
-- Storybook 10 and 11
+- Storybook 10 and 11, as since [1.16.0](#storybook-11-support)
 - Node 22.19 and later, or 24 and later
 - Astro 6 and 7: the current Astro major and the one before. Astro 5, Vite 6 and Node 20 stay on [1.x](/getting-started/requirements/#storybook-astro-1x).
 
