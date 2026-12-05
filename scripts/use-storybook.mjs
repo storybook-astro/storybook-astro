@@ -14,7 +14,8 @@
 //
 // The Storybook 10 versions are pinned so the PR job can't turn red when
 // Storybook publishes a 10.x patch. Bump them in a PR, whose storybook-10 job
-// then checks astro6 and astro7 against them.
+// then checks astro6, astro7 and their -server variants (astro6-server,
+// astro7-server) against them.
 
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
@@ -49,7 +50,10 @@ const manifestPaths = workspaceDirs
   .map((dir) => join(dir, 'package.json'))
   .filter((manifestPath) => existsSync(join(root, manifestPath)));
 
-const packageNames = new Set();
+// storybook-solidjs-vite pulls `@storybook/builder-vite` in as a dependency,
+// and no workspace lists it, so without this entry the storybook-10 job would
+// take the newest 10.x builder instead of the pinned one.
+const packageNames = new Set(['@storybook/builder-vite']);
 
 for (const manifestPath of manifestPaths) {
   const manifest = JSON.parse(readFileSync(join(root, manifestPath), 'utf-8'));

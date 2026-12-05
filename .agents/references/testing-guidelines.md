@@ -89,7 +89,7 @@ Unmount what you render (`root.unmount()`, `render(null, element)`) and remove t
 
 ## Before Pushing
 
-The pre-PR checklist in [AGENTS.md](../../AGENTS.md#before-opening-a-pr) is `yarn lint`, `yarn lint:links` and `yarn test`. CI (`.github/workflows/build.yml`) also builds each integration app and runs `test:browser` and `test:storybook` for astro6 and astro7, on the Storybook 11 the integration apps install and again on the Storybook 10 versions pinned in `scripts/storybook-10-versions.json` (the `storybook-10` job).
+The pre-PR checklist in [AGENTS.md](../../AGENTS.md#before-opening-a-pr) is `yarn lint`, `yarn lint:links` and `yarn test`. CI (`.github/workflows/build.yml`) also builds each integration app and runs `test:browser` and `test:storybook` for astro6 and astro7, on the Storybook 11 the integration apps install and again on the Storybook 10 versions pinned in `scripts/storybook-10-versions.json` (the `storybook-10` job, which also runs `test:browser` for `astro6-server` and `astro7-server`).
 
 ## Best Practices
 
