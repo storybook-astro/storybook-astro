@@ -1,6 +1,8 @@
 // Returns the higher of two npm versions. A prerelease is lower than the
-// release it leads up to, and two prereleases of one version compare as text,
-// which suits Storybook's dated `next` tags.
+// release it leads up to, and two prereleases of one version compare their
+// dot-separated identifiers as semver does: numbers as numbers (alpha.9 is below
+// alpha.10), other identifiers as text, which suits Storybook's dated `next`
+// tags.
 export function higherVersion(a, b) {
   return compareVersions(a, b) >= 0 ? a : b;
 }
@@ -19,7 +21,38 @@ function compareVersions(a, b) {
     return Number(preA === undefined) - Number(preB === undefined);
   }
 
-  return preA.localeCompare(preB);
+  return comparePrereleases(preA, preB);
+}
+
+function comparePrereleases(a, b) {
+  const identifiersA = a.split('.');
+  const identifiersB = b.split('.');
+  const shared = Math.min(identifiersA.length, identifiersB.length);
+
+  for (let index = 0; index < shared; index++) {
+    const order = compareIdentifiers(identifiersA[index], identifiersB[index]);
+
+    if (order !== 0) {
+      return order;
+    }
+  }
+
+  return identifiersA.length - identifiersB.length;
+}
+
+function compareIdentifiers(a, b) {
+  const aIsNumber = /^\d+$/.test(a);
+  const bIsNumber = /^\d+$/.test(b);
+
+  if (aIsNumber && bIsNumber) {
+    return Number(a) - Number(b);
+  }
+
+  if (aIsNumber !== bIsNumber) {
+    return aIsNumber ? -1 : 1;
+  }
+
+  return a.localeCompare(b);
 }
 
 function splitPrerelease(version) {

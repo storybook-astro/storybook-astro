@@ -31,7 +31,7 @@ Then update the packages:
 npm install -D @storybook-astro/framework@2
 ```
 
-Keep `storybook` and `@storybook/builder-vite` at the same version as each other. Storybook 10 and 11 both work with 2.0, so you don't have to upgrade Storybook in the same step.
+Keep `storybook` and `@storybook/builder-vite` at the same version as each other. Storybook 10 and 11 both work with 2.0, so you don't have to upgrade Storybook in the same step. A project on a Storybook 11 prerelease (beta or rc) has to move to stable 11.0.0 or later first, because the peer range is now `^10.0.0 || ^11.0.0`, which no prerelease satisfies, and `npm install` fails with `ERESOLVE`.
 
 ## Astro 6 or 7 required
 
@@ -115,7 +115,7 @@ The Docgen Server stays off in a project that sets a custom `docgen.propFilter`,
 
 ## Changes that need no action
 
-- **Storybook 10 and 11.** 2.0 accepts both, and doesn't require Storybook 10.6 or later.
+- **Storybook 10 and 11.** 2.0 accepts both, and doesn't require Storybook 10.6 or later. Storybook 11 prereleases no longer satisfy the peer range (see above).
 - **The Vue integration** no longer stubs `virtual:@astrojs/vue/app`, the module name only `@astrojs/vue` 5 (Astro 5) imports. `@astrojs/vue` 6 and 7.0–7.1.2 import `virtual:astro:vue-app`, which is still stubbed.
 
 ## After you upgrade

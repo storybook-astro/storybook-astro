@@ -148,5 +148,5 @@ From the `package.json` files:
 - **Yarn**: 4.12.0
 - **TypeScript**: 5.8.3+ in the repo; the framework accepts TypeScript 5 or 6
 - **Vite**: 7 or 8
-- **Storybook**: 10 (the integration apps use 10.6.0)
+- **Storybook**: 10 or 11 (the integration apps use 11.0.2; the storybook-10 CI job pins 10.6.10)
 - **Astro**: 6 or 7 (Astro 5 is supported only on 1.x)

@@ -11,3 +11,10 @@ test('the Storybook next job never pins a prerelease below the stable release', 
   assert.equal(higherVersion('11.0.1-next.9', '11.0.1'), '11.0.1');
   assert.equal(higherVersion('10.9.0', '11.0.0-next.1'), '11.0.0-next.1');
 });
+
+test('prerelease identifiers compare as semver does, not as text', () => {
+  assert.equal(higherVersion('11.1.0-alpha.9', '11.1.0-alpha.10'), '11.1.0-alpha.10');
+  assert.equal(higherVersion('11.1.0-alpha.10', '11.1.0-alpha.9'), '11.1.0-alpha.10');
+  assert.equal(higherVersion('11.1.0-alpha.1', '11.1.0-alpha.1.1'), '11.1.0-alpha.1.1');
+  assert.equal(higherVersion('11.1.0-1', '11.1.0-alpha'), '11.1.0-alpha');
+});

@@ -151,6 +151,13 @@ jobs:
           yarn workspace @storybook-astro/framework test
           yarn workspace @storybook-astro/renderer test
 
+      # The React, Vue, Svelte and Preact portable-story tests. The Solid tests
+      # need Storybook 11, so they stay out. Once is enough: the suite doesn't
+      # depend on the integration app.
+      - name: Components package tests
+        if: ${{ !cancelled() && matrix.app == 'astro7' }}
+        run: yarn workspace @storybook-astro/components test --run --exclude '**/solid/**'
+
       - name: Component tests
         if: ${{ !cancelled() && !endsWith(matrix.app, '-server') }}
         run: yarn workspace "$APP" test --run

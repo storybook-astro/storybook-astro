@@ -1,10 +1,11 @@
 name: Storybook next
 
-# Runs the astro7 suites against Storybook's `next` prerelease (issue #213), so
-# breaking changes in upcoming Storybook majors show up as each prerelease
-# lands rather than all at once when we pick up the upgrade. It runs on a
-# schedule rather than on PRs so a prerelease can't turn unrelated PRs red; a
-# failure opens (or comments on) an issue instead — once per prerelease.
+# Runs the astro7 suites against the newest Storybook, the newer of its `next`
+# and `latest` tags (issue #213), so breaking changes in upcoming Storybook
+# versions show up as each release lands rather than all at once when we pick
+# up the upgrade. It runs on a schedule rather than on PRs so a new release
+# can't turn unrelated PRs red; a failure opens (or comments on) an issue
+# instead, once per Storybook version.
 # PRs run on the Storybook 11 the integration apps install (build-and-test)
 # and on the Storybook 10 pinned in scripts/storybook-10-versions.json (the
 # storybook-10 job in build.yml).
@@ -45,7 +46,7 @@ jobs:
       - name: Install dependencies
         run: yarn install --immutable
 
-      - name: Switch every Storybook package to next
+      - name: Switch every Storybook package to the newest of next and latest
         run: |
           node scripts/use-storybook.mjs next
           YARN_ENABLE_IMMUTABLE_INSTALLS=false yarn install
@@ -93,9 +94,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          title="CI fails on storybook@next"
+          title="CI fails on the newest Storybook (next or latest)"
           marker="storybook@${STORYBOOK_VERSION:-unknown}"
-          body="The scheduled storybook@next run failed on $marker: $RUN_URL"
+          body="The scheduled run on the newest Storybook (next or latest) failed on $marker: $RUN_URL"
           existing=$(gh issue list --state open --search "\"$title\" in:title" --json number --jq '.[0].number')
 
           if [ -z "$existing" ]; then
