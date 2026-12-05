@@ -773,8 +773,8 @@ describe('on Storybook 11 with live snippets off', () => {
 
 // Storybook 11 parses stories files with OXC and sets `docs.source.originalSource`
 // to the story as authored, where 10 reprinted it with Babel. The parameters
-// here come from the installed Storybook's csf-tools, so the storybook-11 CI job
-// checks them against 11 (issue #207).
+// here come from the installed Storybook's csf-tools, so CI checks them against
+// 11 and, in the storybook-10 job, against 10 (issue #207).
 const { versions } = await import('storybook/internal/common');
 const isStorybook11 = Number.parseInt(versions.storybook, 10) >= 11;
 

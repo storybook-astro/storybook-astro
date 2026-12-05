@@ -78,7 +78,7 @@ export const WithSlot = {
 | Svelte | `@storybook/svelte` | `await Default.run()` | `packages/components/src/Counter/svelte/Counter.test.ts` |
 | React | `@storybook/react-vite` | `createRoot` + `flushSync` | `packages/components/src/Counter/react/Counter.test.ts` |
 | Preact | `storybook/preview-api` with `@storybook/preact`'s `setProjectAnnotations` | Preact's `render` | `packages/components/src/Counter/preact/Counter.test.ts` |
-| Solid | `storybook/preview-api` with `storybook-solidjs-vite/renderer/solid-legacy` annotations (`renderer/solid1` on the Storybook 11 builds) | Not rendered; the test checks the composed story | `packages/components/src/Counter/solid/Counter.test.ts` |
+| Solid | `storybook/preview-api` with `storybook-solidjs-vite/renderer/solid1` annotations (its Solid 1 entry from 11.0; `renderer/solid-legacy` in 10.6 to 10.x) | Not rendered; the test checks the composed story | `packages/components/src/Counter/solid/Counter.test.ts` |
 
 Unmount what you render (`root.unmount()`, `render(null, element)`) and remove the container in a `finally` block, as those tests do.
 
@@ -89,7 +89,7 @@ Unmount what you render (`root.unmount()`, `render(null, element)`) and remove t
 
 ## Before Pushing
 
-The pre-PR checklist in [AGENTS.md](../../AGENTS.md#before-opening-a-pr) is `yarn lint`, `yarn lint:links` and `yarn test`. CI (`.github/workflows/build.yml`) also builds each integration app and runs `test:browser` and `test:storybook` for astro6 and astro7, on Storybook 10 and again on the Storybook 11 versions pinned in `scripts/storybook-next-versions.json`.
+The pre-PR checklist in [AGENTS.md](../../AGENTS.md#before-opening-a-pr) is `yarn lint`, `yarn lint:links` and `yarn test`. CI (`.github/workflows/build.yml`) also builds each integration app and runs `test:browser` and `test:storybook` for astro6 and astro7, on the Storybook 11 the integration apps install and again on the Storybook 10 versions pinned in `scripts/storybook-10-versions.json` (the `storybook-10` job).
 
 ## Best Practices
 

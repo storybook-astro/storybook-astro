@@ -1,5 +1,5 @@
 import { composeStories, setProjectAnnotations } from 'storybook/preview-api';
-import * as solidAnnotations from 'storybook-solidjs-vite/renderer/solid-legacy';
+import * as solidAnnotations from 'storybook-solidjs-vite/renderer/solid1';
 import { test, expect } from 'vitest';
 import * as stories from './Accordion.stories.js';
 

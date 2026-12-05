@@ -82,7 +82,7 @@ Thank you for your interest in contributing! This project is community-driven an
    yarn lint:fix
    ```
    **PRs must pass linting** — CI will reject PRs with lint errors.
-4. Run `yarn test` to ensure all tests pass
+4. Run `yarn test` to ensure all tests pass. The integration apps run on Storybook 11. CI also runs astro6 and astro7 on Storybook 10 (the `storybook-10` job), with the versions pinned in `scripts/storybook-10-versions.json`. To reproduce a failure there, run `node scripts/use-storybook.mjs 10 && yarn install`, then `git checkout package.json yarn.lock && yarn install` to go back
 5. If the change was written with an AI assistant, have a fresh AI session review it before you open the PR — see [Before Opening a PR](./AGENTS.md#before-opening-a-pr) in `AGENTS.md`. Changes written by hand skip this step and go straight to the normal PR review
 6. Open a PR targeting `develop`
 7. Once reviewed and merged, your changes will be included in the next release

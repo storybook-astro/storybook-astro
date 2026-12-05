@@ -5,10 +5,9 @@ name: Storybook next
 # lands rather than all at once when we pick up the upgrade. It runs on a
 # schedule rather than on PRs so a prerelease can't turn unrelated PRs red; a
 # failure opens (or comments on) an issue instead — once per prerelease.
-# The storybook-11 job in build.yml runs on PRs against pinned versions
-# (scripts/storybook-next-versions.json). When this job passes on a newer
-# prerelease, bump those pins in a PR; its storybook-11 job checks astro6
-# and astro7 against them before they reach develop.
+# PRs run on the Storybook 11 the integration apps install (build-and-test)
+# and on the Storybook 10 pinned in scripts/storybook-10-versions.json (the
+# storybook-10 job in build.yml).
 
 on:
   schedule:
@@ -48,7 +47,7 @@ jobs:
 
       - name: Switch every Storybook package to next
         run: |
-          node scripts/use-storybook-next.mjs
+          node scripts/use-storybook.mjs next
           YARN_ENABLE_IMMUTABLE_INSTALLS=false yarn install
           echo "STORYBOOK_VERSION=$(node -p "require('storybook/package.json').version")" >> "$GITHUB_ENV"
 

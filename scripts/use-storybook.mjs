@@ -1,36 +1,41 @@
-// Points every Storybook package the workspace depends on at its `next`
-// prerelease (issue #213), or at the versions pinned in
-// storybook-next-versions.json for the Storybook 11 job in build.yml (#205).
+// Points every Storybook package the workspace depends on at another
+// Storybook: its `next` prerelease, for the scheduled Storybook next job
+// (issue #213), or the Storybook 10 versions pinned in
+// storybook-10-versions.json, for the storybook-10 job in build.yml (#442).
 //
 // Writes root `resolutions` rather than upgrading one app: the framework and
 // renderer import `storybook/internal/*` from wherever they resolve it, so a
-// single upgraded app would still run against the hoisted stable copy. Run
+// single downgraded app would still run against the hoisted Storybook 11. Run
 // `yarn install` afterwards.
 //
 // Usage:
-//   node scripts/use-storybook-next.mjs           # newest `next` of each package
-//   node scripts/use-storybook-next.mjs --pinned  # the versions in storybook-next-versions.json
+//   node scripts/use-storybook.mjs next  # newest `next` of each package
+//   node scripts/use-storybook.mjs 10    # the versions in storybook-10-versions.json
 //
-// The pinned versions keep the PR job from turning red when Storybook
-// publishes a prerelease; the scheduled storybook@next job still tracks the
-// newest one. When it passes on a newer prerelease, bump the pins in a PR,
-// whose storybook-11 job then checks every app against them.
+// The Storybook 10 versions are pinned so the PR job can't turn red when
+// Storybook publishes a 10.x patch. Bump them in a PR, whose storybook-10 job
+// then checks astro6 and astro7 against them.
 
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// storybook-solidjs-vite is community-maintained but publishes its Storybook 11
-// builds under `next` too (issue #208).
+// storybook-solidjs-vite is community-maintained but publishes its prereleases
+// under `next` too (issue #208).
 const STORYBOOK_PACKAGE = /^(storybook|@storybook\/.+|storybook-solidjs-vite)$/;
+const PIN_FILE = 'scripts/storybook-10-versions.json';
+
+const target = process.argv[2];
+
+if (target !== 'next' && target !== '10') {
+  throw new Error('Usage: node scripts/use-storybook.mjs <next|10>');
+}
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const rootManifestPath = join(root, 'package.json');
 const rootManifest = JSON.parse(readFileSync(rootManifestPath, 'utf-8'));
-const pinned = process.argv.includes('--pinned')
-  ? JSON.parse(readFileSync(join(root, 'scripts/storybook-next-versions.json'), 'utf-8'))
-  : undefined;
+const pinned = target === '10' ? JSON.parse(readFileSync(join(root, PIN_FILE), 'utf-8')) : undefined;
 
 // Workspace patterns here are plain directories or `dir/*`.
 const workspaceDirs = rootManifest.workspaces.flatMap((pattern) =>
@@ -80,7 +85,7 @@ function pinnedVersion(name) {
   const key = name.startsWith('@storybook/') ? 'storybook' : name;
 
   if (!pinned[key]) {
-    throw new Error(`scripts/storybook-next-versions.json has no version for ${key}`);
+    throw new Error(`${PIN_FILE} has no version for ${key}`);
   }
 
   return pinned[key];

@@ -101,13 +101,13 @@ jobs:
         env:
           STORYBOOK_DISABLE_TELEMETRY: 1
 
-  # Runs astro6 and astro7 against Storybook 11 (#205), since both
-  # packages support 10 and 11; the framework and renderer unit suites run in
-  # the astro7 leg. The versions are pinned in scripts/storybook-next-versions.json
-  # so a new Storybook prerelease can't turn unrelated PRs red; the scheduled
-  # Storybook next job tracks the newest. Every suite runs even after one fails,
-  # so one run shows everything Storybook 11 breaks.
-  storybook-11:
+  # Runs astro6 and astro7 against Storybook 10.6 (#442), since both packages
+  # support 10 and 11 and build-and-test runs on 11; the framework and renderer
+  # unit suites run in the astro7 leg. The versions are pinned in
+  # scripts/storybook-10-versions.json so a new 10.x patch can't turn
+  # unrelated PRs red. Every suite runs even after one fails, so one run shows
+  # everything that breaks on Storybook 10.
+  storybook-10:
     # Pinned for the same reason as build-and-test.
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -136,9 +136,9 @@ jobs:
 
       # The pin script only reads and writes package.json, so one install
       # picks up the pinned versions.
-      - name: Install the pinned Storybook 11 versions
+      - name: Install the pinned Storybook 10 versions
         run: |
-          node scripts/use-storybook-next.mjs --pinned
+          node scripts/use-storybook.mjs 10
           YARN_ENABLE_IMMUTABLE_INSTALLS=false yarn install
 
       - name: Build packages

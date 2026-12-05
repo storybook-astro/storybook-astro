@@ -41,7 +41,7 @@ storybook-astro/
 │   ├── astro6/                   # Astro 6, Vite 7, port 6006
 │   └── astro7/                   # Astro 7, Vite 8, port 6008
 ├── smoke/                        # Templates for the pre-publish smoke test
-├── scripts/                      # Doc link check, smoke test, Storybook next-version switch
+├── scripts/                      # Doc link check, smoke test, Storybook version switch (next, pinned 10)
 ├── docs/                         # GETTING_STARTED, TROUBLESHOOTING, RELEASING, specs/
 ├── AGENTS.md                     # AI development guide
 ├── CONTRIBUTING.md
