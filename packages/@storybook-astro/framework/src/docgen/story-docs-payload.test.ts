@@ -63,7 +63,22 @@ beforeAll(() => {
     '',
     "export const Shared = { argTypes: sharedArgTypes, args: { label: 'Hi' } };",
     '',
-    "export const SharedArgType = { argTypes: { label: sharedArgTypes.label }, args: { label: 'Hi' } };"
+    "export const SharedArgType = { argTypes: { label: sharedArgTypes.label }, args: { label: 'Hi' } };",
+    '',
+    'export const Repeated = {',
+    "  argTypes: { label: {}, label: { if: { arg: 'showLabel' } } },",
+    "  args: { label: 'Hi', showLabel: true }",
+    '};'
+  ]);
+
+  write('Dates.stories.jsx', [
+    "import Button from './Button.astro';",
+    '',
+    "export default { title: 'Astro/Dates', component: Button };",
+    '',
+    "export const FromString = { args: { when: new Date('2024-01-15T00:00:00.000Z') } };",
+    '',
+    'export const FromParts = { args: { when: new Date(2024, 0, 15) } };'
   ]);
 
   write('Unreadable.stories.jsx', [
@@ -370,6 +385,12 @@ describe('snippet templates for Storybook 11 (issue #444)', () => {
     expect(guarded(payload!.stories['astro-argtypes--conditional'])).toEqual(['icon', 'label', 'showLabel']);
   });
 
+  test('a repeated argType key is read as JavaScript reads it, from its last value', async () => {
+    const payload = await buildWithTemplates('ArgTypes.stories.jsx', 'Astro/ArgTypes');
+
+    expect(guarded(payload!.stories['astro-argtypes--repeated'])).toEqual(['icon', 'label', 'showLabel']);
+  });
+
   test.each([
     ['an if on a global', 'astro-argtypes--on-a-global'],
     ['argTypes held in a variable', 'astro-argtypes--shared'],
@@ -391,6 +412,22 @@ describe('snippet templates for Storybook 11 (issue #444)', () => {
     const payload = await build('Button.stories.jsx', 'Astro/Button');
 
     expect(payload!.stories['astro-button--outline']).not.toHaveProperty('template');
+  });
+});
+
+describe('dates', () => {
+  test('a date from a string or timestamp prints as that date', async () => {
+    const payload = await build('Dates.stories.jsx', 'Astro/Dates');
+
+    expect(payload!.stories['astro-dates--from-string'].snippet).toContain('2024-01-15T00:00:00.000Z');
+  });
+
+  test('a date built from parts is not read as a timestamp from its first part', async () => {
+    const payload = await build('Dates.stories.jsx', 'Astro/Dates');
+    const story = payload!.stories['astro-dates--from-parts'];
+
+    expect(story.snippet ?? '').not.toContain('1970');
+    expect(story.warning).toContain('new Date(2024, 0, 15)');
   });
 });
 

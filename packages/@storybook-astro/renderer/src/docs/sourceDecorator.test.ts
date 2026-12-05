@@ -164,9 +164,10 @@ describe('args the snippet cannot print (issue #273)', () => {
     try {
       expect(sourceDecorator(storyFn, context({ args }))).toBe('story-result');
       expect(emitTransformCode).not.toHaveBeenCalled();
+      // The getter's own error, not a wrapper around it.
       expect(warn).toHaveBeenCalledWith(
         expect.stringContaining('Show code skipped'),
-        expect.any(Error)
+        expect.objectContaining({ message: 'getter failed' })
       );
     } finally {
       warn.mockRestore();
@@ -434,6 +435,46 @@ describe('on Storybook 11 with live snippets on (issue #444)', () => {
     await settle();
 
     expect(ownEmits()).toHaveLength(0);
+  });
+
+  test("a snippet whose async transform settles after Storybook emitted for the story's next args is dropped", async () => {
+    // Clearing an arg, then Reset: Storybook emits the snippet for the story as
+    // written before the reset render's decorator runs.
+    const pending: Array<() => void> = [];
+    const transform = (code: string) => new Promise<string>((resolve) => pending.push(() => resolve(code)));
+    const parameters = { docs: { source: { transform } } };
+
+    storyDocsService({ 'astro-card--default': providerStoryDoc({ title: 'Hello' }) });
+    sourceDecorator(storyFn, context({ args: { title: 'Hello' }, initialArgs: { title: 'Hello' }, parameters, unmappedArgs: { title: 'Bye' } }));
+    await vi.waitFor(() => expect(pending).toHaveLength(1));
+
+    channel.emit({ id: 'astro-card--default', args: { title: 'Hello' }, source: 'storybook' });
+    pending.forEach((finish) => finish());
+    await settle();
+
+    expect(ownEmits()).toHaveLength(0);
+    expect(channel.sources.at(-1)).toBe('storybook');
+  });
+
+  test('an argTypes if or mapping arg the template cannot follow keeps this snippet', async () => {
+    // `label` has `if: { arg: 'showLabel' }`, so `args` and `unmappedArgs` match.
+    const initialArgs = { label: 'Hi', showLabel: true };
+    const args = { label: 'Bye', showLabel: true };
+
+    storyDocsService({
+      'astro-card--default': {
+        snippet: providerSnippet(initialArgs),
+        template: generateAstroTemplate('Card', initialArgs, {
+          importPath: './Card.astro',
+          initialArgs,
+          unfollowableArgs: ['label', 'showLabel']
+        })
+      }
+    });
+    sourceDecorator(storyFn, context({ args, initialArgs }));
+
+    await vi.waitFor(() => expect(ownEmits()).toHaveLength(1));
+    expect(ownEmits()[0].source).toContain('label="Bye"');
   });
 
   test('a story no provider gave story docs loads them once, not on every Controls change', async () => {

@@ -179,6 +179,19 @@ function snippetTemplate(
   args: Record<string, ArgValue>,
   options: AstroSourceOptions
 ): AstroSnippetTemplate {
+  try {
+    return buildSnippetTemplate(componentName, args, options);
+  } catch (error) {
+    // A getter or `toJSON` that throws: callers log or skip the arg's own error.
+    throw error instanceof ArgReadError ? error.cause : error;
+  }
+}
+
+function buildSnippetTemplate(
+  componentName: string,
+  args: Record<string, ArgValue>,
+  options: AstroSourceOptions
+): AstroSnippetTemplate {
   const printWidth = options.printWidth ?? DEFAULT_PRINT_WIDTH;
   const objectProps = options.objectProps === 'inline' ? 'inline' : undefined;
   const { props, slots } = splitStoryArgs(args, options.initialArgs);
@@ -713,8 +726,12 @@ function uniqueConstName(
   consts: Array<{ constName: string }>
 ): string {
   const base = propName.replace(/[^A-Za-z0-9_$]/g, '') || 'value';
-  // `const class = …` doesn't parse, so a reserved word gets a prefix too.
-  const safe = /^[A-Za-z_$]/.test(base) && !RESERVED_WORDS.has(base) ? base : `_${base}`;
+  // `const class = …` doesn't parse, so a reserved word gets a prefix too, as
+  // do `Astro` and the `$$` names the Astro compiler declares in the module.
+  const safe =
+    /^[A-Za-z_$]/.test(base) && !RESERVED_WORDS.has(base) && base !== 'Astro' && !base.startsWith('$$')
+      ? base
+      : `_${base}`;
   const taken = (candidate: string) =>
     candidate === componentName || consts.some(({ constName }) => constName === candidate);
 

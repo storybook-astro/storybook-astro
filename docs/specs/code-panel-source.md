@@ -42,7 +42,7 @@ Stories delegated via `parameters.renderer` render through the framework's `rend
 
 ## Design Decisions
 
-**Decision 1 — Parity wiring, Vue 3 as the model.** A new `entry-preview-docs` entry in the renderer package exporting `decorators: [sourceDecorator]`, appended by the renderer preset's `previewAnnotations` only when the docs preset is enabled (same check Vue uses: `await options.presets.apply('docs', {}, options)` has keys). The decorator uses `useEffect` + `emitTransformCode` and the standard skip logic, so `docs.source.code`, `docs.source.type`, and non-args stories behave exactly like every other renderer.
+**Decision 1 — Parity wiring, Vue 3 as the model.** A new `entry-preview-docs` entry in the renderer package exporting `decorators: [sourceDecorator]`, appended by the renderer preset's `previewAnnotations` only when the docs preset is enabled (same check Vue uses: `await options.presets.apply('docs', {}, options)` has keys). The decorator uses `useEffect` + `emitTransformCode` and the standard skip logic, so `docs.source.code`, `docs.source.type`, and non-args stories behave exactly like every other renderer. A CSF4 preview is the exception: `definePreview` runs in the browser, where it can't tell whether addon-docs is enabled, so it adds `sourceDecorator` unconditionally. Without addon-docs, nothing listens for its emit, and the cost is generating the snippet on each render.
 
 **Decision 2 — Pure, unit-testable serializer.** All template generation lives in `generateAstroSource(componentName, args, options)` — a pure module with no Storybook or virtual-module imports, exhaustively unit-tested in isolation. The decorator is a thin shell around it.
 

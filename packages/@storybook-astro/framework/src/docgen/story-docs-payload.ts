@@ -490,10 +490,11 @@ function readValue(rawNode: AstNode, unresolved: string[], spies: ReadonlySet<st
       break;
     }
     case 'NewExpression': {
-      const [argument] = node.arguments as AstNode[];
+      const [argument, ...rest] = node.arguments as AstNode[];
       const callee = node.callee as AstNode;
 
-      if (callee.type === 'Identifier' && callee.name === 'Date' && argument) {
+      // `new Date(2024, 0, 15)` builds a date from parts, which isn't read.
+      if (callee.type === 'Identifier' && callee.name === 'Date' && argument && rest.length === 0) {
         const value = readValue(argument, unresolved, spies);
 
         if (typeof value === 'string' || typeof value === 'number') {
@@ -538,7 +539,8 @@ function objectMember(node: AstNode, name: string): AstNode | undefined {
     return undefined;
   }
 
-  const member = (node.properties as AstNode[]).find((property) => staticKey(property) === name);
+  // A repeated key keeps its last value, as in JavaScript.
+  const member = (node.properties as AstNode[]).findLast((property) => staticKey(property) === name);
 
   return member && !FUNCTION_TYPES.has(member.type) && member.method !== true
     ? (member.value as AstNode)

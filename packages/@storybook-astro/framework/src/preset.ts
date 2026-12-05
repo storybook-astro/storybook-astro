@@ -454,17 +454,28 @@ export const experimental_storyDocsProvider = async (
   return printHole ? { ...next, extract, printHole } : { ...next, extract };
 };
 
-/** The renderer module that registers the Astro printer, or `undefined` when the renderer has none. */
-function resolveAstroPrintHole(): string | undefined {
-  try {
-    return fileURLToPath(import.meta.resolve('@storybook-astro/renderer/register-print-hole'));
-  } catch {
-    logger.warn(
-      "@storybook-astro/renderer doesn't match @storybook-astro/framework's version, so Astro snippets won't follow Controls. Install the same version of both."
-    );
+let astroPrintHole: { path: string | undefined } | undefined;
 
-    return undefined;
+/**
+ * The renderer module that registers the Astro printer, or `undefined` when it
+ * can't be found. Storybook asks for the provider more than once per start, so
+ * it's resolved, and a failure warned about, once.
+ */
+function resolveAstroPrintHole(): string | undefined {
+  if (!astroPrintHole) {
+    try {
+      astroPrintHole = {
+        path: fileURLToPath(import.meta.resolve('@storybook-astro/renderer/register-print-hole'))
+      };
+    } catch (error) {
+      astroPrintHole = { path: undefined };
+      logger.warn(
+        `Astro snippets won't follow Controls: @storybook-astro/renderer/register-print-hole couldn't be loaded (${error instanceof Error ? error.message : String(error)}). Check that @storybook-astro/renderer is installed at the same version as @storybook-astro/framework.`
+      );
+    }
   }
+
+  return astroPrintHole.path;
 }
 
 type ExtractStoryDocs = (input: StoryDocsProviderInput) => Promise<StoryDocsPayload | undefined>;

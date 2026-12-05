@@ -29,8 +29,9 @@ import {
  * the initial args and the merged `docs.source` parameters. Any other story
  * still gets this snippet: one the provider gave no snippet or template (its
  * args aren't literals, say), one whose preview-level args or `objectProps`
- * the provider can't see, and one whose args an argTypes `mapping` changed,
- * which Storybook would fill with the option's key. So does a story whose `slots` arg a
+ * the provider can't see, one whose args an argTypes `mapping` changed,
+ * which Storybook would fill with the option's key, and one whose template
+ * has an arg with a `mapping` or `if`, which Storybook won't fill. So does a story whose `slots` arg a
  * control or `updateArgs` unset: Storybook gives the template's `children`
  * hole only the args that are set, so its filled snippet would keep the old
  * slot content. A standalone `<Source>` block shows Storybook's snippet
@@ -153,6 +154,11 @@ function features(): Record<string, unknown> | undefined {
  * other args, such as a mapped value, the decorator's snippet, printed from
  * those args, is the one that matches it. (`context.argTypes`, which would
  * name the mappings, throws on Storybook 11 with the Docgen Server on.)
+ *
+ * A mapping with no entry for the chosen option, or an `if`, leaves the two
+ * equal, so a template with an arg it can't follow (an `unfollowable` hole)
+ * also leaves the snippet to the decorator: Storybook would show the story as
+ * written, with a warning, for any change to that arg.
  */
 async function storybookShowsThisSnippet(context: StoryContext<AstroRenderer>): Promise<boolean> {
   const input = { id: context.id.split('--')[0], scope: 'all' } as const;
@@ -171,6 +177,7 @@ async function storybookShowsThisSnippet(context: StoryContext<AstroRenderer>): 
 
     return (
       story?.template !== undefined &&
+      !hasUnfollowableArg(story.template) &&
       story.snippet !== undefined &&
       story.snippet === astroSourceFor(context, context.initialArgs) &&
       !slotsWereUnset(context)
@@ -217,7 +224,18 @@ function loadStoryDocs(
  * again after any other snippet that arrives for the story's args, and is
  * always the one the Code panel ends on.
  */
-const shownSnippets = new Map<string, { code: string; context: StoryContext<AstroRenderer> }>();
+const shownSnippets = new Map<string, ShownSnippet>();
+
+type ShownSnippet = {
+  code: string;
+  context: StoryContext<AstroRenderer>;
+  /**
+   * Whether Storybook's last snippet for the story was for other args.
+   * Storybook emits for the story's next render before that render's
+   * decorator replaces this entry, so until then the entry is outdated.
+   */
+  storybookMovedOn?: boolean;
+};
 /** How many of the decorator's own emits for each story haven't reached the channel yet. */
 const ownEmitsOnTheWay = new Map<string, number>();
 let listeningForSnippets = false;
@@ -226,7 +244,7 @@ type SnippetRendered = { id: string; args?: Record<string, unknown> };
 
 /** Emits `code` and keeps it last for the story until the returned function is called. */
 function showAfterStorybooksSnippet(code: string, context: StoryContext<AstroRenderer>): () => void {
-  const shown = { code, context };
+  const shown: ShownSnippet = { code, context };
 
   shownSnippets.set(context.id, shown);
 
@@ -245,10 +263,18 @@ function showAfterStorybooksSnippet(code: string, context: StoryContext<AstroRen
 
       const latest = shownSnippets.get(id);
 
+      if (!latest) {
+        return;
+      }
+
       // Storybook emits for new args before the story's next render replaces
-      // the snippet kept here, so a snippet for other args is left alone:
-      // that render emits its own, or leaves Storybook's in place.
-      if (latest && (!args || sameArgs(args, latest.context.unmappedArgs))) {
+      // the snippet kept here, so a snippet for other args is left alone, and
+      // an emit of this one still on its way is dropped: that render emits its
+      // own, or leaves Storybook's in place. Should the story come back to
+      // these args, Storybook's snippet for them brings this one back.
+      latest.storybookMovedOn = args !== undefined && !sameArgs(args, latest.context.unmappedArgs);
+
+      if (!latest.storybookMovedOn) {
         void emitOwnSnippet(latest.code, latest.context);
       }
     });
@@ -271,7 +297,8 @@ function showAfterStorybooksSnippet(code: string, context: StoryContext<AstroRen
  * `docs.source.transform` and the channel: an async transform (a formatter,
  * say) can settle after the story rendered again and Storybook emitted the
  * snippet for the new args, so a snippet whose render the story has moved on
- * from is dropped instead of replacing that one.
+ * from is dropped instead of replacing that one, including one whose next
+ * render Storybook has emitted for but whose decorator hasn't run yet.
  */
 async function emitOwnSnippet(code: string, context: StoryContext<AstroRenderer>) {
   const transform = context.parameters?.docs?.source?.transform as
@@ -287,7 +314,11 @@ async function emitOwnSnippet(code: string, context: StoryContext<AstroRenderer>
     return;
   }
 
-  if (shownSnippets.get(context.id)?.context !== context) {
+  const shown = shownSnippets.get(context.id);
+
+  // The story rendered again meanwhile, or Storybook already emitted the
+  // snippet for its next render.
+  if (shown?.context !== context || shown.storybookMovedOn) {
     return;
   }
 
@@ -308,6 +339,14 @@ function sameArgs(a: Record<string, unknown>, b: Record<string, unknown> = {}): 
   const names = new Set([...Object.keys(a), ...Object.keys(b)]);
 
   return [...names].every((name) => Object.is(a[name], b[name]));
+}
+
+/** Whether the template has a hole for an argTypes `mapping` or `if` arg, which stops Storybook's fill. */
+function hasUnfollowableArg(template: unknown): boolean {
+  return (
+    Array.isArray(template) &&
+    template.some((segment) => (segment as { kind?: unknown } | null)?.kind === 'unfollowable')
+  );
 }
 
 /** Whether the story sets `slots` and its current args no longer do. */
