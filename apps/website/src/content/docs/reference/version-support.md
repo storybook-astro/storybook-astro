@@ -20,9 +20,9 @@ See [Version Compatibility](/how-it-works/version-compatibility/) for how the fr
 
 ## What 1.x supports
 
-Storybook Astro 1.x is the line for Astro 5, Vite 6 and Node 20, which 2.0 dropped. After 2.0.0 ships:
+Storybook Astro 1.x is the line for Astro 5, Vite 6 and Node 20, which 2.0 dropped. 2.0.0 shipped on December 5, 2026:
 
-- **For 3 months**, the `1.x` branch gets security fixes and critical fixes for Astro 5 users.
+- **Until March 5, 2027**, the `1.x` branch gets security fixes and critical fixes for Astro 5 users.
 - **After that**, 1.x gets no more releases.
 
 There's no final 1.x release that warns about what 2.0 removes. The [migration guide](/guides/migrating-to-2/) and the [changelog](/reference/changelog/) cover it.

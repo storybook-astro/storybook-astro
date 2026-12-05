@@ -1,17 +1,17 @@
 ---
 title: Roadmap
-description: Planned features and improvements for Storybook Astro, from the 2.0 release onward.
+description: What shipped in Storybook Astro 2.0, and the features and fixes planned after it.
 ---
 
 This page lists what's planned for Storybook Astro. Each item links to the GitHub issue that tracks it.
 
 ## 2.0
 
-2.0 moves builds to `astro build` and supports Astro 6 and 7, with Storybook 10 and 11. [Storybook Astro 1.x](/getting-started/requirements/#storybook-astro-1x) stays available for Astro 5 projects. The [2.0 milestone](https://github.com/storybook-astro/storybook-astro/milestone/4) lists the work, and the [migration guide](/guides/migrating-to-2/) covers what to change when you upgrade.
+2.0.0 shipped on December 5, 2026. It moves builds to `astro build` and supports Astro 6 and 7, with Storybook 10 and 11. [Storybook Astro 1.x](/getting-started/requirements/#storybook-astro-1x) stays available for Astro 5 projects. The [2.0 milestone](https://github.com/storybook-astro/storybook-astro/milestone/4) lists the work, and the [migration guide](/guides/migrating-to-2/) covers what to change when you upgrade.
 
 ### Builds through `astro build`
 
-✅ **Done** · [Issue #423](https://github.com/storybook-astro/storybook-astro/issues/423)
+✅ **Done** · [Issue #423](https://github.com/storybook-astro/storybook-astro/issues/423), [Issue #156](https://github.com/storybook-astro/storybook-astro/issues/156)
 
 `storybook build` now builds Astro stories with a real Astro build of a generated app, in both static and server mode: one page per story file in server mode, and one page per set of components the stories render in static mode. Astro handles what Storybook Astro used to reimplement: component CSS, `url()` assets, islands, scripts, fonts and images, the way your own site gets them. In server mode the render app deploys with Astro's own adapters (`@astrojs/node`, `@astrojs/vercel` and so on), and Controls stay live for Astro stories in the deployed Storybook. A server build also runs on Cloudflare Workers with `@astrojs/cloudflare`, as far as `wrangler dev` and a `wrangler deploy --dry-run` show ([Deploying to Cloudflare](/reference/configuration/#deploying-to-cloudflare)).
 
@@ -33,11 +33,42 @@ The [version support policy](/reference/version-support/) says how long each ver
 
 On Storybook 11, `npm create storybook` recognizes Astro and sets up the framework, the builder, the config files and the scripts. See [Installation](/getting-started/installation/).
 
-### Still landing before 2.0.0
+### Live Code panel snippets
 
-- **Live Code panel snippets** ([Issue #444](https://github.com/storybook-astro/storybook-astro/issues/444)): Code panel snippets that follow the Controls on Storybook 11.
+✅ **Done** · [Issue #444](https://github.com/storybook-astro/storybook-astro/issues/444)
+
+On Storybook 11, an Astro story's snippet in the Code panel, Show code and `<Source>` blocks follows Controls, in `storybook dev` and in a built Storybook. See [Showing component source](/writing-stories/controls/#showing-component-source).
 
 ## 2.1
+
+2.1 is a fixes release, plus a server-mode Live Demo. The [2.1 milestone](https://github.com/storybook-astro/storybook-astro/milestone/5) lists the work.
+
+### Server-mode Live Demo on Cloudflare
+
+📋 **Planned** · [Issue #449](https://github.com/storybook-astro/storybook-astro/issues/449)
+
+The website's Live Demo moves to the Astro 7 server-mode app on Storybook 11, deployed to Cloudflare Workers, so Controls stay live for Astro stories in the demo.
+
+### Fixes
+
+📋 **Planned**
+
+- **Astro actions** ([Issue #437](https://github.com/storybook-astro/storybook-astro/issues/437)): `storybook dev` and `storybook build` work in a project that defines actions.
+- **`@astrojs/mdx` and Starlight** ([Issue #422](https://github.com/storybook-astro/storybook-astro/issues/422)): `storybook build` works when `astro.config` includes `@astrojs/mdx`, as Starlight does.
+- **Server-mode CSS** ([Issue #438](https://github.com/storybook-astro/storybook-astro/issues/438)): in server mode, a story ships only the CSS of the components it renders, as in dev and static builds.
+- **Public types** ([Issue #405](https://github.com/storybook-astro/storybook-astro/issues/405)): the framework's published types no longer need `@types/sanitize-html` installed in your project.
+
+## 2.2
+
+### Astro Panel Addon
+
+📋 **Planned** · [Issue #162](https://github.com/storybook-astro/storybook-astro/issues/162)
+
+An "Astro" tab in the Storybook panel that shows, for the selected story, the HTML the server produced, how long the render took, the render mode and the active framework integrations, for debugging without DevTools. The issue links the design notes.
+
+## Later
+
+These are planned without a release yet.
 
 ### Settings from `astro.config`
 
@@ -57,23 +88,15 @@ Dev renders move from Vite's HMR channel to an HTTP request, so a render you nav
 
 `npm create storybook` sets up Astro projects but adds no integrations and no starter story. This work adds `integrations` for the UI frameworks your project uses, with the right `include` globs, and a first story.
 
-## After 2.1
-
-### Astro Panel Addon
-
-📋 **Planned** · [Issue #162](https://github.com/storybook-astro/storybook-astro/issues/162)
-
-An "Astro" tab in the Storybook panel that shows, for the selected story, the HTML the server produced, how long the render took, the render mode and the active framework integrations, for debugging without DevTools. The issue links the design notes.
-
 ### Render Performance
 
 📋 **Planned** · [Issue #164](https://github.com/storybook-astro/storybook-astro/issues/164)
 
-The HTTP render transport planned for 2.1 adds cancellation. Further work, such as preloading stories during idle time, comes after 2.1. The issue links the design notes.
+The HTTP render transport above adds cancellation. Further work, such as preloading stories during idle time, builds on it. The issue links the design notes.
 
 ### More Astro Features
 
-Now that builds render stories as real Astro pages, some of these may come within reach. Each is reassessed after 2.1:
+Now that builds render stories as real Astro pages, some of these may come within reach. Each is reassessed as the releases above ship:
 
 - **Content collections in dev** (`astro:content`, [Issue #166](https://github.com/storybook-astro/storybook-astro/issues/166))
 - **API routes**

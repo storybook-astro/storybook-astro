@@ -21,7 +21,7 @@ On Storybook 11, `npm create storybook` recognizes Astro and sets the project up
 :::
 ## Storybook Astro 1.x
 
-These docs cover Storybook Astro 2.x. Version 1.x is still available. It gets security and critical fixes for Astro 5 users for 3 months after 2.0.0 shipped, then none ([version support policy](/reference/version-support/)). Stay on it if your project needs something 2.x dropped:
+These docs cover Storybook Astro 2.x. Version 1.x is still available. It gets security and critical fixes for Astro 5 users until March 5, 2027, 3 months after 2.0.0 shipped, then none ([version support policy](/reference/version-support/)). Stay on it if your project needs something 2.x dropped:
 
 - **Astro 5 and Vite 6.** 2.x supports Astro 6 and 7 only.
 - **A render server on another origin.** In 1.x, server mode's render server can run separately from the Storybook UI (`server.serverUrl`). In 2.x, the render API is built into the same Astro app as the Storybook UI and always runs on its origin.

@@ -8,6 +8,39 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.0] - 2026-12-05
+
+### Breaking changes
+
+2.0 drops older setups and builds server and static Storybooks with `astro build`. The [migration guide](/guides/migrating-to-2/) says what to change, and the [version support policy](/reference/version-support/) says how long 1.x gets fixes.
+
+- Astro 6 or 7 is required. Astro 5 and Vite 6 stay on 1.x (#433).
+- Node.js 22.19.0+ or 24+ is required. Node 20 stays on 1.x.
+- Server mode (`renderMode: 'server'`) is built with `astro build` and needs an Astro adapter as `framework.options.server.adapter` (#423).
+- `framework.options.server.serverUrl` and `STORYBOOK_ASTRO_SERVER_URL` are gone: the render API runs on the Storybook origin (#423).
+- Static builds render Astro stories with `astro build`, which can change what a built Storybook ships (#423).
+- `vitestPatchForSolidJs` is no longer exported from `@storybook-astro/framework/vitest` (#319).
+- `RenderPromise` is no longer exported from `@storybook-astro/renderer/types` (#332).
+- The Storybook peer ranges are now `^10.0.0 || ^11.0.0`, so a project on a Storybook 11 prerelease moves to 11.0.0 or later first (#442).
+
+### Added
+- On Storybook 11, an Astro story's snippet in the Code panel, Show code and `<Source>` blocks follows Controls, in `storybook dev` and in a built Storybook (#444).
+
+### Changed
+- Server mode builds an Astro app with your `astro.config` and Astro adapter, so one deployment serves the Storybook UI and the render API, and Controls stay live for Astro stories (#423, #156). `<Font>` works in server builds and component CSS `url()` assets load (#247, #305). Based on @slawekkolodziej's server render app in #153.
+- Static builds render each Astro story through `astro build`, so styles, scripts, islands, images and fonts are built as for a page of your site (#423).
+- Generated Astro snippets put a blank line between frontmatter `const`s, and `parameters.docs.source.code: ''` is now left to Storybook (#444).
+
+### Fixed
+- In server mode, a story whose component imports through a tsconfig path alias (`~/…`) renders instead of returning a 500 (#136). Thanks to @pedrodim for the report.
+- Show code and the Code panel no longer sometimes show the stories file's snippet in place of the one generated from current args, a CSF-factory preview gets generated snippets, and a reserved-word object prop gets a `const` that parses (#444).
+- The story snippet AI agents read no longer prints `new Date(2024, 0, 15)` as a 1970 date (#444).
+
+### Removed
+- Server mode's separate render server, `server.serverUrl` and `STORYBOOK_ASTRO_SERVER_URL` (#423).
+- Astro 5, Vite 6 and Node 20 support (#433).
+- `vitestPatchForSolidJs` (#319), `RenderPromise` (#332), and the stub for `virtual:@astrojs/vue/app`, which only Astro 5's `@astrojs/vue` imports (#320).
+
 ## [1.19.1] - 2026-11-30
 
 ### Fixed
