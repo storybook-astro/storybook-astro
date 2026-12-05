@@ -200,7 +200,9 @@ async function storybookShowsThisSnippet(context: StoryContext<AstroRenderer>): 
  * docs would re-parse its stories file (or, in a built Storybook, request the
  * missing JSON again) on every Controls change. A load that finished without
  * story docs is final until the parameters change (an edit to the stories
- * file); one that failed is tried again on the next render.
+ * file), and so is a built Storybook's 404 for a stories file it has no story
+ * docs for, which Storybook 11 throws. Any other failed load (a network error)
+ * is tried again on the next render.
  */
 const storyDocsLoads = new WeakMap<object, Promise<StoryDocsPayload | undefined>>();
 
@@ -212,9 +214,16 @@ function loadStoryDocs(
   let load = storyDocsLoads.get(context.parameters);
 
   if (!load) {
-    load = storyDocs.loaded(input);
+    load = storyDocs.loaded(input).catch((error: unknown) => {
+      // Storybook 11's `OpenServiceStaticSnapshotLoadError` carries the status.
+      if ((error as { data?: { status?: number } } | undefined)?.data?.status === 404) {
+        return undefined;
+      }
+
+      storyDocsLoads.delete(context.parameters);
+      throw error;
+    });
     storyDocsLoads.set(context.parameters, load);
-    load.catch(() => storyDocsLoads.delete(context.parameters));
   }
 
   return load;

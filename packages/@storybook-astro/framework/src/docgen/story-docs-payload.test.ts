@@ -71,6 +71,16 @@ beforeAll(() => {
     '};'
   ]);
 
+  write('Assigned.stories.jsx', [
+    "import Button from './Button.astro';",
+    '',
+    "export default { title: 'Astro/Assigned', component: Button };",
+    '',
+    'export const Mapped = {};',
+    "Mapped.args = { icon: 'Check', variant: 'solid' };",
+    "Mapped.argTypes = { icon: { options: ['Check'], mapping: { Check: 'check-icon' } } };"
+  ]);
+
   write('Dates.stories.jsx', [
     "import Button from './Button.astro';",
     '',
@@ -393,6 +403,13 @@ describe('snippet templates for Storybook 11 (issue #444)', () => {
     const payload = await buildWithTemplates('ArgTypes.stories.jsx', 'Astro/ArgTypes');
 
     expect(guarded(payload!.stories['astro-argtypes--conditional'])).toEqual(['icon', 'label', 'showLabel']);
+  });
+
+  test('argTypes assigned after the story (CSF2 style) get guards too', async () => {
+    const payload = await buildWithTemplates('Assigned.stories.jsx', 'Astro/Assigned');
+    const story = payload!.stories['astro-assigned--mapped'];
+
+    expect(guarded(story)).toEqual(['icon']);
   });
 
   test('a repeated argType key is read as JavaScript reads it, from its last value', async () => {

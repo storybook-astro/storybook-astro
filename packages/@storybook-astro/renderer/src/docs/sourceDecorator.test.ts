@@ -532,6 +532,25 @@ describe('on Storybook 11 with live snippets on (issue #444)', () => {
     await vi.waitFor(() => expect(storyDocs.loaded).toHaveBeenCalledTimes(2));
   });
 
+  test("a built Storybook's missing story docs file is requested once, not on every Controls change", async () => {
+    const storyDocs = storyDocsService({});
+
+    // What Storybook 11's static loader throws for a 404.
+    storyDocs.loaded.mockRejectedValueOnce(
+      Object.assign(new Error('Failed to load open-service static snapshot'), { data: { status: 404 } })
+    );
+
+    const story = context();
+
+    sourceDecorator(storyFn, story);
+    await vi.waitFor(() => expect(ownEmits()).toHaveLength(1));
+    effectCleanups.splice(0).forEach((cleanup) => cleanup());
+    sourceDecorator(storyFn, story);
+    await vi.waitFor(() => expect(ownEmits()).toHaveLength(2));
+
+    expect(storyDocs.loaded).toHaveBeenCalledTimes(1);
+  });
+
   test('a portable story (addon-vitest) emits nothing and asks for no story docs', async () => {
     sourceDecorator(storyFn, context({ parameters: { __isPortableStory: true } }));
     await settle();

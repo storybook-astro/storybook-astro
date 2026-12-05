@@ -408,10 +408,12 @@ export const experimental_docgenProvider = async (
  * registers one printer for the whole chain, so this provider sets its own
  * over the next provider's, and drops the templates the next provider wrote
  * for stories files this provider passes on: the Astro printer can't fill
- * them, and those stories keep their snippets as written. A renderer too old
- * to have that module (one a `resolutions` entry pins, say) costs only the
- * templates: the provider then writes none and leaves the chain's printer as
- * it is.
+ * them, and those stories keep their snippets as written. If the module
+ * can't be resolved, the provider writes no templates and leaves the chain's
+ * printer as it is. That doesn't make an older renderer supported: the
+ * framework's entry (`definePreview`, `setProjectAnnotations`) imports
+ * `./sourceDecorator` and `./register-print-hole` from the renderer, so it
+ * needs the renderer release that matches it.
  */
 // eslint-disable-next-line camelcase -- the preset key Storybook core reads.
 export const experimental_storyDocsProvider = async (
