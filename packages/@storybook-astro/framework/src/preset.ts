@@ -278,6 +278,7 @@ export const viteFinal: StorybookConfigVite['viteFinal'] = async (config, storyb
     finalConfig.optimizeDeps.include = [];
   }
   const scannerBlindDeps = [
+    'storybook/internal/core-events',
     'storybook/internal/csf',
     'storybook/internal/docs-tools',
     'ts-dedent',
@@ -401,12 +402,34 @@ export const experimental_docgenProvider = async (
  * functions. From 11.0.0-rc.2 they're objects that carry the function as
  * `extract` (storybookjs/storybook#37205, #420). This checks the shape it was
  * given rather than the Storybook version, and hands back the same shape.
+ *
+ * The object shape also carries `printHole`, the module that registers the
+ * printer for the snippet templates the provider writes, so the Code panel,
+ * Show code and the `Source` block follow Controls (issue #444). Storybook
+ * registers one printer for the whole chain, so this provider sets its own
+ * over the next provider's, and drops the templates the next provider wrote
+ * for stories files this provider passes on: the Astro printer can't fill
+ * them, and those stories keep their snippets as written. If the module
+ * can't be resolved, the provider writes no templates and leaves the chain's
+ * printer as it is. That doesn't make an older renderer supported: the
+ * framework's entry (`definePreview`, `setProjectAnnotations`) imports
+ * `./sourceDecorator` and `./register-print-hole` from the renderer, so it
+ * needs the renderer release that matches it.
  */
 // eslint-disable-next-line camelcase -- the preset key Storybook core reads.
 export const experimental_storyDocsProvider = async (
-  next: StoryDocsProviderOnAnyVersion
+  next: StoryDocsProviderOnAnyVersion,
+  storybookOptions?: Options
 ): Promise<StoryDocsProviderOnAnyVersion> => {
-  const extractNext = typeof next === 'function' ? next : next.extract;
+  const printHole =
+    typeof next === 'function' ? undefined : resolveAstroPrintHole(await liveSnippetsMayBeOn(storybookOptions));
+  const fillsTemplates = printHole !== undefined;
+  const extractNext: ExtractStoryDocs =
+    typeof next === 'function'
+      ? next
+      : fillsTemplates
+        ? async (input) => withoutTemplates(await next.extract(input))
+        : next.extract;
 
   const extract: ExtractStoryDocs = async (input) => {
     let ours: StoryDocsPayload | undefined;
@@ -414,7 +437,7 @@ export const experimental_storyDocsProvider = async (
     try {
       const { buildStoryDocsPayload } = await import('./docgen/story-docs-payload.ts');
 
-      ours = await buildStoryDocsPayload(input);
+      ours = await buildStoryDocsPayload(input, { templates: fillsTemplates });
     } catch {
       // A stories file this provider can't handle, or a module that fails to
       // load on this Storybook version, shouldn't fail the request: the rest
@@ -423,18 +446,84 @@ export const experimental_storyDocsProvider = async (
     }
 
     // Merged over the rest of the chain, as `@storybook/react` merges its own.
+    // `stories` is ours alone, so no story keeps another provider's template.
     // Our snippets each import their component, so another provider's `import`
     // (which core prints above every snippet) is dropped.
     return ours ? { ...(await extractNext(input)), ...ours, import: undefined } : extractNext(input);
   };
 
-  return typeof next === 'function' ? extract : { ...next, extract };
+  if (typeof next === 'function') {
+    return extract;
+  }
+
+  return printHole ? { ...next, extract, printHole } : { ...next, extract };
 };
+
+let astroPrintHole: { path: string | undefined } | undefined;
+
+/**
+ * The renderer module that registers the Astro printer, or `undefined` when it
+ * can't be found. Storybook asks for the provider more than once per start, so
+ * it's resolved, and a failure warned about, once.
+ */
+function resolveAstroPrintHole(warnOnFailure: boolean): string | undefined {
+  if (!astroPrintHole) {
+    try {
+      astroPrintHole = {
+        path: fileURLToPath(import.meta.resolve('@storybook-astro/renderer/register-print-hole'))
+      };
+    } catch (error) {
+      astroPrintHole = { path: undefined };
+
+      if (!warnOnFailure) {
+        return undefined;
+      }
+
+      logger.warn(
+        `Astro snippets won't follow Controls: @storybook-astro/renderer/register-print-hole couldn't be loaded (${error instanceof Error ? error.message : String(error)}). Check that @storybook-astro/renderer is installed at the same version as @storybook-astro/framework.`
+      );
+    }
+  }
+
+  return astroPrintHole.path;
+}
+
+/**
+ * Whether Storybook may fill snippets with Controls changes: both flags are on
+ * by default on Storybook 11, so only one a project turned off rules it out.
+ */
+async function liveSnippetsMayBeOn(storybookOptions: Options | undefined): Promise<boolean> {
+  const features = (await storybookOptions?.presets.apply('features', {})) as
+    | Record<string, unknown>
+    | undefined;
+
+  return features?.docgenServer !== false && features?.experimentalLiveServerSnippets !== false;
+}
 
 type ExtractStoryDocs = (input: StoryDocsProviderInput) => Promise<StoryDocsPayload | undefined>;
 
 /** Before Storybook 11.0.0-rc.2 the provider is the function; from rc.2 it's an object holding it. */
 type StoryDocsProviderOnAnyVersion = ExtractStoryDocs | { extract: ExtractStoryDocs, printHole?: string };
+
+/** The payload without its stories' `template`s, or the payload itself when none has one. */
+function withoutTemplates(payload: StoryDocsPayload | undefined): StoryDocsPayload | undefined {
+  const stories = Object.entries(payload?.stories ?? {});
+
+  if (!payload || !stories.some(([, story]) => 'template' in story)) {
+    return payload;
+  }
+
+  return {
+    ...payload,
+    stories: Object.fromEntries(
+      stories.map(([id, story]) => {
+        const { template: _template, ...rest } = story as typeof story & { template?: unknown };
+
+        return [id, rest];
+      })
+    )
+  };
+}
 
 /**
  * Declares which engine produced the Docgen Server's payloads. With the

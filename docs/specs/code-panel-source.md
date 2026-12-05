@@ -23,7 +23,7 @@ The decorator is delivered as a **docs-only preview annotation**: `@storybook/vu
 
 - calls `storyFn()` first and returns it untouched — snippet generation is a side effect inside `useEffect`;
 - generates code from `ctx.args` + `ctx.component` (never from the render result);
-- skips emission when the story isn't an args story (`!ctx.parameters.__isArgsStory`), when `parameters.docs.source.code` is set, or when `parameters.docs.source.type === SourceType.CODE` — so user-supplied snippets always win, and `SourceType.DYNAMIC` can force emission.
+- skips emission when the story isn't an args story (`!ctx.parameters.__isArgsStory`), when `parameters.docs.source.code` is set (an empty string included, as Storybook reads it), when the story is a portable story (`__isPortableStory`), or when `parameters.docs.source.type === SourceType.CODE` — so user-supplied snippets always win, and `SourceType.DYNAMIC` can force emission.
 
 > The roadmap entry says "registered via `entry-preview.ts`" — that's not quite the right wiring. It must be a separate `entry-preview-docs` annotation loaded conditionally, so projects without addon-docs don't pay for it. This plan corrects that.
 
@@ -33,7 +33,7 @@ The decorator is delivered as a **docs-only preview annotation**: `@storybook/vu
 - For Astro stories, `ctx.component` is the client stub produced by `vitePluginAstroComponentMarker` — a function carrying `moduleId` (the absolute path of the `.astro` file). Since the docgen work landed, the stub also carries `__docgenInfo` with the component's extracted description and props (`docs/specs/docgen.md`).
 - Story args follow one convention worth preserving in snippets: `args.slots` is a map of slot name → HTML string (`default` plus named slots), and everything else is a prop.
 - Storybook sets `parameters.fileName` to the story file's path, which lets us compute a realistic relative import path for the frontmatter.
-- CSF1–3 and CSF4 (`definePreview`) both load preview annotations the same way, so one annotation file covers both.
+- CSF1–3 previews load the renderer's preview annotations. A CSF4 preview (`definePreview`) doesn't, so the framework's `definePreview` adds `sourceDecorator` (the renderer's `./sourceDecorator` export) ahead of the preview's own decorators.
 - The documented workaround (`parameters.docs.source.code`) must keep working — the skip logic above preserves it.
 
 ### Framework component stories (React, Vue, etc.)
@@ -42,7 +42,7 @@ Stories delegated via `parameters.renderer` render through the framework's `rend
 
 ## Design Decisions
 
-**Decision 1 — Parity wiring, Vue 3 as the model.** A new `entry-preview-docs` entry in the renderer package exporting `decorators: [sourceDecorator]`, appended by the renderer preset's `previewAnnotations` only when the docs preset is enabled (same check Vue uses: `await options.presets.apply('docs', {}, options)` has keys). The decorator uses `useEffect` + `emitTransformCode` and the standard skip logic, so `docs.source.code`, `docs.source.type`, and non-args stories behave exactly like every other renderer.
+**Decision 1 — Parity wiring, Vue 3 as the model.** A new `entry-preview-docs` entry in the renderer package exporting `decorators: [sourceDecorator]`, appended by the renderer preset's `previewAnnotations` only when the docs preset is enabled (same check Vue uses: `await options.presets.apply('docs', {}, options)` has keys). The decorator uses `useEffect` + `emitTransformCode` and the standard skip logic, so `docs.source.code`, `docs.source.type`, and non-args stories behave exactly like every other renderer. A CSF4 preview is the exception: `definePreview` runs in the browser, where it can't tell whether addon-docs is enabled, so it adds `sourceDecorator` unconditionally. Without addon-docs, nothing listens for its emit, and the cost is generating the snippet on each render.
 
 **Decision 2 — Pure, unit-testable serializer.** All template generation lives in `generateAstroSource(componentName, args, options)` — a pure module with no Storybook or virtual-module imports, exhaustively unit-tested in isolation. The decorator is a thin shell around it.
 
@@ -108,7 +108,7 @@ const author = {
 
 - `packages/@storybook-astro/renderer/src/docs/sourceDecorator.ts`: calls `storyFn()` and returns it; inside `useEffect`, skips per the standard logic (`__isArgsStory`, `docs.source.code`, `SourceType.CODE` / forced `DYNAMIC` — import `SourceType` from `storybook/internal/docs-tools`), additionally skips **framework-delegated** stories and components that aren't Astro stubs (no `moduleId`); otherwise emits via `emitTransformCode`.
   > A framework story is one whose `parameters.renderer` is set to something **other than `'astro'`** — not merely "set". `entry-preview.ts` gives every story `renderer: 'astro'`, so skipping on presence alone would emit nothing at all. See the note on `applyDecorators` in `renderer/src/decorators.ts`.
-- `packages/@storybook-astro/renderer/src/entry-preview-docs.ts`: `export const decorators = [sourceDecorator];`
+- `packages/@storybook-astro/renderer/src/entry-preview-docs.ts`: `export const decorators = [sourceDecorator];` (on Storybook 11 with the Docgen Server and live snippets on, the decorator skips the stories Storybook fills a snippet for; see `docs/specs/docgen.md`)
 - `renderer/package.json`: add `./entry-preview-docs` export; `tsup.config.ts`: add the entry (runtime-only, no DTS — same treatment as `entry-preview`).
 - `renderer/src/preset.ts`: append the docs entry to `previewAnnotations` when the docs preset is enabled.
 
