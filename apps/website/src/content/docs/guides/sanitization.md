@@ -38,16 +38,11 @@ Sanitization is **enabled by default** with conservative settings:
 - **What's preserved**: A safe allowlist of HTML tags and attributes
 - **Dangerous content removed**: Scripts, event handlers, dangerous protocols
 
-The default allowlist includes common formatting tags:
+The default allowlist has these tags:
 
-- Text formatting: `<b>`, `<strong>`, `<em>`, `<i>`, `<u>`, `<s>`
-- Structure: `<p>`, `<div>`, `<span>`, `<br>`, `<hr>`
-- Lists: `<ul>`, `<ol>`, `<li>`
-- Tables: `<table>`, `<thead>`, `<tbody>`, `<tfoot>`, `<tr>`, `<th>`, `<td>`
-- Media: `<img>` (src, alt, title, width, height)
-- Links: `<a>` (href, target, rel)
-- Code: `<code>`, `<pre>`, `<kbd>`
-- And more...
+`a`, `abbr`, `b`, `blockquote`, `br`, `caption`, `cite`, `code`, `col`, `colgroup`, `dd`, `details`, `dfn`, `div`, `dl`, `dt`, `em`, `figcaption`, `figure`, `h1`, `h2`, `h3`, `h4`, `h5`, `h6`, `hr`, `i`, `img`, `kbd`, `li`, `mark`, `ol`, `p`, `pre`, `q`, `rp`, `rt`, `ruby`, `s`, `samp`, `small`, `span`, `strong`, `sub`, `summary`, `sup`, `table`, `tbody`, `td`, `tfoot`, `th`, `thead`, `time`, `tr`, `u`, `ul`, `var`, `wbr`
+
+with their safe attributes, such as `href`, `target` and `rel` on `<a>`, `src`, `alt`, `width` and `height` on `<img>`, and `class`, `id`, `title`, `role` and a few `aria-*` attributes on any tag.
 
 ## Configuration
 
@@ -138,41 +133,54 @@ sanitization: {
       a: ['href', 'target'],
     },
     allowedSchemes: ['https', 'mailto'],
+    // The default per-tag schemes win over allowedSchemes, so clear them.
+    allowedSchemesByTag: {},
   },
 }
 ```
 
 This creates a minimal allowlist (only paragraphs, emphasis, links, and lists).
 
+:::caution
+The defaults also set `allowedSchemesByTag` (`http`, `https`, `mailto` and `tel` for `<a>`; `http`, `https` and `data` for `<img>`), which sanitize-html checks before `allowedSchemes`. If you set only `allowedSchemes`, those tags still allow the default schemes. Set `allowedSchemesByTag` too, as above, to restrict them.
+:::
+
 ### Merging with defaults
 
-Custom options are **merged** with defaults, not replacing them. This means:
+An option you set **replaces** the default, except three that merge per tag: `allowedAttributes`, `allowedClasses` and `allowedStyles`. For those, your entry for a tag (or for `'*'`) replaces the default entry for that tag, and the defaults for other tags stay.
+
+So `allowedTags` is the whole list of tags allowed:
 
 ```javascript
 sanitizeHtml: {
-  allowedTags: ['custom-tag'], // Added to defaults
+  allowedTags: ['p', 'strong', 'custom-tag'], // only these three tags
 }
 ```
 
-Results in both default tags AND `custom-tag` being allowed.
+To add a tag, list the [default tags](#default-behavior) you want to keep as well.
 
 ### Common customizations
 
-**Allow classes and data attributes**:
+**Allow data attributes**:
 
 ```javascript
 sanitizeHtml: {
   allowedAttributes: {
-    '*': ['class', 'data-*'],
+    // Replaces the default '*' entry, so repeat the defaults you keep.
+    '*': ['class', 'id', 'lang', 'role', 'title', 'aria-*', 'data-*'],
     a: ['href', 'target'],
   },
 }
 ```
 
-**Allow inline styles**:
+**Allow inline styles**: the `style` attribute isn't allowed by default. Allow it, turn on `parseStyleAttributes` and list the properties to keep:
 
 ```javascript
 sanitizeHtml: {
+  allowedAttributes: {
+    '*': ['class', 'id', 'lang', 'role', 'title', 'aria-*', 'style'],
+  },
+  parseStyleAttributes: true,
   allowedStyles: {
     '*': {
       color: [/^#(?:[0-9a-fA-F]{3}){1,2}$/], // Hex colors
@@ -284,20 +292,30 @@ args: ['body.html'],
 
 ### Need to preserve certain HTML elements
 
-Add them to `allowedTags`:
+Add them to `allowedTags`, along with the default tags you still need, since your list replaces the defaults (see [Merging with defaults](#merging-with-defaults)):
 
 ```javascript
 sanitizeHtml: {
-  allowedTags: ['details', 'summary'], // Custom elements
+  allowedTags: ['p', 'strong', 'em', 'a', 'ul', 'ol', 'li', 'iframe'],
+  // A tag keeps only the attributes allowed for it, and an iframe's src
+  // only from the listed hosts.
+  allowedAttributes: {
+    iframe: ['src', 'title', 'width', 'height', 'allow'],
+  },
+  allowedIframeHostnames: ['www.youtube-nocookie.com'],
 }
 ```
 
 ### Styles are being stripped
 
-Configure `allowedStyles` instead of relying on style attributes:
+The `style` attribute is stripped by default. Allow it, turn on `parseStyleAttributes`, and list the properties to keep in `allowedStyles`:
 
 ```javascript
 sanitizeHtml: {
+  allowedAttributes: {
+    '*': ['class', 'id', 'lang', 'role', 'title', 'aria-*', 'style'],
+  },
+  parseStyleAttributes: true,
   allowedStyles: {
     '*': {
       color: [/^#/, /^rgb/], // Colors

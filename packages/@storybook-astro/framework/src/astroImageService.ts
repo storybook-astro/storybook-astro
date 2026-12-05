@@ -2,7 +2,7 @@ import { createRequire } from 'node:module';
 import storybookImageService from './storybookImageService.ts';
 
 /**
- * Astro 5 through 7.3 look for an image service on
+ * Astro 6 through 7.3 look for an image service on
  * `globalThis.astroAsset.imageService` before importing `virtual:image-service`,
  * and that import fails in some Vite module runners (Astro 6 on Vite 7).
  * Setting the global sidesteps it. Astro 7.4+ no longer reads the global; see

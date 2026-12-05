@@ -7,9 +7,18 @@
  * is unit-testable without Storybook or a browser. It runs in the preview
  * iframe, so there is no `node:path` here either — the relative import path is
  * derived with plain string work.
+ *
+ * On Storybook 11 the story docs provider also sends the snippet as a template
+ * (`generateAstroTemplate`), which Storybook fills with the args a control
+ * changed through `printAstroHole` (issue #444). Both print values with the
+ * same functions, but the template keeps the layout the story's own args
+ * chose: an object a control gives to a prop on a one-line tag stays on that
+ * line, a prop the story didn't set prints after the others, and a prop whose
+ * first value can't be printed gets no frontmatter `const`. So a filled
+ * snippet can differ in layout from one generated from scratch for those args.
  */
 
-import { splitStoryArgs } from '../slotArgs.ts';
+import { holdsNonText, isPlainObject, slotArgName, splitStoryArgs } from '../slotArgs.ts';
 
 /** Values Storybook can put in `args`. Narrowed as we serialize. */
 type ArgValue = unknown;
@@ -27,6 +36,14 @@ export type AstroSourceOptions = {
   objectProps?: 'frontmatter' | 'inline';
   /** The story's initial args, so an unedited `slot-<name>` arg defers to `args.slots`. */
   initialArgs?: Record<string, ArgValue>;
+  /**
+   * Args whose control value isn't what the component gets, such as one with
+   * an argTypes `mapping`, or that decide whether another arg reaches it (an
+   * argTypes `if`). Storybook fills a template with the control values, so a
+   * template can't follow a change to these. Only `generateAstroTemplate`
+   * reads it.
+   */
+  unfollowableArgs?: string[];
 };
 
 const DEFAULT_PRINT_WIDTH = 80;
@@ -79,43 +96,342 @@ export function generateAstroSource(
   args: Record<string, ArgValue> = {},
   options: AstroSourceOptions = {}
 ): string {
+  return generateAstroTemplate(componentName, args, options)
+    .map((segment) => (typeof segment === 'string' ? segment : segment.text))
+    .join('');
+}
+
+/**
+ * A place an arg prints in a snippet. On Storybook 11 the story docs provider
+ * sends the snippet as a template of code and these holes, and Storybook fills
+ * the holes of the args a control changed with `printAstroHole`, so the Code
+ * panel, Show code and the `Source` block follow Controls (issue #444). A hole
+ * travels in the story docs as JSON, so it holds only plain data.
+ *
+ * `attr` and `const` read one arg. `attrs` and `children` are spread holes:
+ * Storybook passes them every arg a control set. `unfollowable` and `slotsArg`
+ * print nothing: they stop the fill, so Storybook shows the snippet as written
+ * with a warning, where a filled snippet would show what the canvas doesn't.
+ */
+export type AstroHole =
+  /** An arg the template can't follow (`unfollowableArgs`): any change to it stops the fill. */
+  | { kind: 'unfollowable'; arg: string }
+  /**
+   * The `slots` arg of a story that sets it. Unsetting it stops the fill: the
+   * `children` hole only gets the args that are set, so it would keep the
+   * story's slot content, which the canvas no longer shows.
+   */
+  | { kind: 'slotsArg'; arg: 'slots' }
+  /**
+   * A prop's attribute, with the `const` an object value refers to in the
+   * frontmatter. `breakTag` says whether the tag puts each attribute on its
+   * own line, which decides how an object written out in the attribute is
+   * indented.
+   */
+  | { kind: 'attr'; arg: string; constName?: string; objectProps?: 'inline'; breakTag: boolean }
+  /** The frontmatter `const` an object prop's attribute refers to. */
+  | { kind: 'const'; arg: string; constName: string }
+  /** Props a control set that the story's args don't have, after the tag's other attributes. */
+  | { kind: 'attrs'; spread: true; except: string[]; separator: string; objectProps?: 'inline' }
+  /**
+   * The end of the tag and its children. `slots` holds the story's slot
+   * content as the snippet prints it, so a slot a control didn't change keeps
+   * it, and an empty slot as `''`, so one a control fills prints in the
+   * story's slot order. `nonTextSlots` names the slots whose story content isn't text, such as
+   * a component, which a `slot-<name>` arg doesn't replace (#267).
+   */
+  | {
+      kind: 'children';
+      spread: true;
+      component: string;
+      slots: Record<string, string>;
+      nonTextSlots: string[];
+      breakTag: boolean;
+    };
+
+/** A hole and what the snippet prints there, with the whitespace before it as `space`. */
+export type AstroTemplateHole = AstroHole & { text: string; space?: string };
+
+/** A snippet split into code and holes. Joining every segment, holes by their `text`, gives the snippet. */
+export type AstroSnippetTemplate = Array<string | AstroTemplateHole>;
+
+/**
+ * The snippet `generateAstroSource` prints, as a template: the code, with a
+ * hole wherever an arg prints. The tag's layout (one line or one attribute
+ * per line) is decided here, from the story's args, and a changed value
+ * prints into it.
+ *
+ * A template Storybook fills needs `importPath`, so it always imports its
+ * component (`generateAstroSource` joins one without it, too). Each
+ * frontmatter `const` prints its own blank line after the import, so clearing one leaves the others as a
+ * fresh snippet prints them; without the import, clearing every `const` would
+ * leave an empty frontmatter a fresh snippet doesn't have.
+ */
+export function generateAstroTemplate(
+  componentName: string,
+  args: Record<string, ArgValue>,
+  options: AstroSourceOptions
+): AstroSnippetTemplate {
+  try {
+    return snippetTemplate(componentName, args, options);
+  } catch (error) {
+    // A getter or `toJSON` that throws: callers log or skip the arg's own error.
+    throw error instanceof ArgReadError ? error.cause : error;
+  }
+}
+
+function snippetTemplate(
+  componentName: string,
+  args: Record<string, ArgValue>,
+  options: AstroSourceOptions
+): AstroSnippetTemplate {
   const printWidth = options.printWidth ?? DEFAULT_PRINT_WIDTH;
+  const objectProps = options.objectProps === 'inline' ? 'inline' : undefined;
   const { props, slots } = splitStoryArgs(args, options.initialArgs);
-  const hoisted: string[] = [];
-  const attributes: string[] = [];
+  const consts: Array<{ arg: string; constName: string; line: string }> = [];
+  const attributes: Array<{ arg: string; constName?: string; text: string | null }> = [];
 
   // Alphabetical so a snippet doesn't reshuffle when Storybook happens to
   // enumerate args in a different order.
-  Object.keys(props)
-    .sort()
-    .forEach((name) => {
-      const attribute = serializeProp(name, props[name], componentName, hoisted, options.objectProps);
+  for (const name of Object.keys(props).sort()) {
+    const value = applyToJSON(props[name], '');
+    // By default objects and arrays become a frontmatter `const` the
+    // attribute refers to, which keeps the tag short. It's the shape Vue's
+    // script-setup snippets use.
+    const constName =
+      objectProps !== 'inline' && isHoisted(value)
+        ? uniqueConstName(name, componentName, consts)
+        : undefined;
 
-      if (attribute) {
-        attributes.push(attribute);
+    try {
+      // An attribute that spans lines always breaks the tag (below), so it
+      // sits on its own line.
+      const text = printAttribute(name, value, { constName, objectProps, onOwnLine: true });
+
+      if (constName) {
+        consts.push({ arg: name, constName, line: printConst(constName, value) });
       }
-    });
+      attributes.push({ arg: name, constName, text });
+    } catch (error) {
+      // A value a snippet can't express is left out rather than allowed to
+      // break Show code for the whole story (issue #273).
+      if (!(error instanceof UnserializableValue)) {
+        throw error;
+      }
+      attributes.push({ arg: name, text: null });
+    }
+  }
 
-  const children = serializeSlots(slots);
+  const printed = attributes.flatMap(({ text }) => (text === null ? [] : [text]));
+  const slotText = printSlots(slots);
+  const children = childrenOf(slotText);
+  const inline = printed.length > 0 ? ` ${printed.join(' ')}` : '';
+  const oneLine = children.length > 0 ? `<${componentName}${inline}>` : `<${componentName}${inline} />`;
   // An attribute that spans lines (an inline object, a multi-line string)
-  // breaks the tag.
-  const breakTag = attributes.some((attribute) => attribute.includes('\n'));
-  const tag = formatTag(componentName, attributes, children, printWidth, breakTag);
-  const frontmatter = formatFrontmatter(componentName, options.importPath, hoisted);
+  // breaks the tag too.
+  const breakTag =
+    printed.length > 0 &&
+    (printed.some((attribute) => attribute.includes('\n')) || oneLine.length > printWidth);
+  const separator = breakTag ? '\n  ' : ' ';
+  const template: AstroSnippetTemplate = [];
 
-  return frontmatter ? `${frontmatter}\n${tag}` : tag;
+  if (options.importPath || consts.length > 0) {
+    template.push(
+      options.importPath ? `---\nimport ${componentName} from '${options.importPath}';` : '---\n'
+    );
+    consts.forEach(({ arg, constName, line }, index) => {
+      // A blank line separates each const from the import or the const before
+      // it, so the consts a control clears take their blank lines with them.
+      const space = index > 0 || options.importPath ? '\n\n' : '';
+
+      template.push({ kind: 'const', arg, constName, text: space + line, ...(space && { space }) });
+    });
+    template.push('\n---\n');
+  }
+
+  for (const arg of options.unfollowableArgs ?? []) {
+    template.push({ kind: 'unfollowable', arg, text: '' });
+  }
+
+  if (options.initialArgs?.slots !== undefined) {
+    template.push({ kind: 'slotsArg', arg: 'slots', text: '' });
+  }
+
+  template.push(`<${componentName}`);
+
+  // Every prop gets a hole, also one the snippet leaves out, so a value a
+  // control gives it prints in its alphabetical place.
+  for (const { arg, constName, text } of attributes) {
+    template.push({
+      kind: 'attr',
+      arg,
+      ...(constName && { constName }),
+      ...(objectProps && { objectProps }),
+      breakTag,
+      text: text === null ? '' : separator + text,
+      space: separator
+    });
+  }
+
+  template.push(
+    {
+      kind: 'attrs',
+      spread: true,
+      except: attributes.map(({ arg }) => arg),
+      separator,
+      ...(objectProps && { objectProps }),
+      text: ''
+    },
+    {
+      kind: 'children',
+      spread: true,
+      component: componentName,
+      slots: slotText,
+      nonTextSlots: nonTextSlotsOf(options.initialArgs),
+      breakTag,
+      text: printTagEnd(componentName, children, breakTag)
+    }
+  );
+
+  return mergeAdjacentCode(template);
 }
 
-/** Returns the attribute text, or `null` when the value shouldn't be emitted. */
-function serializeProp(
-  name: string,
-  rawValue: ArgValue,
-  componentName: string,
-  hoisted: string[],
-  objectProps: AstroSourceOptions['objectProps']
-): string | null {
-  const value = applyToJSON(rawValue, '');
+/**
+ * Prints the value a control gave an arg for its hole, as `generateAstroSource`
+ * prints it there. Registered with Storybook as the renderer's `PrintHole` by
+ * `registerPrintHole.ts`. `value` is the arg's value for an `attr` or `const`
+ * hole, and every arg a control set for a spread hole.
+ *
+ * Throws `UnprintableArgError` for a value no literal can stand for, such as
+ * an object that refers to itself; Storybook then shows the snippet as written
+ * in the stories file, with a warning naming the arg.
+ */
+export function printAstroHole(hole: AstroHole, value: unknown): string {
+  switch (hole.kind) {
+    case 'attr':
+      return (
+        printableAs(hole.arg, () =>
+          printAttribute(hole.arg, applyToJSON(value, ''), { ...hole, onOwnLine: hole.breakTag })
+        ) ?? ''
+      );
+    case 'const':
+      return printableAs(hole.arg, () => printConst(hole.constName, applyToJSON(value, '')));
+    case 'unfollowable':
+      throw new UnprintableArgError(hole.arg);
+    case 'slotsArg':
+      if (value === undefined) {
+        throw new UnprintableArgError('slots');
+      }
 
+      // A `slots` a control set prints through the `children` hole.
+      return '';
+    case 'attrs': {
+      // Splitting copies `slots`, whose content can throw too.
+      const { props } = printableAs('slots', () =>
+        readArg(() => splitStoryArgs(value as Record<string, ArgValue>))
+      );
+
+      return Object.keys(props)
+        .filter((name) => !hole.except.includes(name))
+        .sort()
+        .map((name) => {
+          const attribute = printableAs(name, () =>
+            printAttribute(name, applyToJSON(props[name], ''), {
+              objectProps: hole.objectProps,
+              onOwnLine: hole.separator.includes('\n')
+            })
+          );
+
+          return attribute === null ? '' : hole.separator + attribute;
+        })
+        .join('');
+    }
+    case 'children':
+      return printableAs('slots', () => {
+        const changed = value as Record<string, ArgValue>;
+        // Every slot arg passed here was edited, so each one wins over
+        // `slots`, except one for a slot that holds a component: its control
+        // is locked, so the value is a stray one (an old URL, say), which the
+        // canvas ignores too (#267).
+        const lockedSlotArgs = hole.nonTextSlots.map(slotArgName);
+        const edits = Object.fromEntries(
+          Object.entries(changed).filter(([name]) => !lockedSlotArgs.includes(name))
+        );
+        const slots = readArg(
+          () =>
+            splitStoryArgs({
+              ...edits,
+              slots: Object.hasOwn(changed, 'slots') ? changed.slots : hole.slots
+            }).slots
+        );
+
+        return printTagEnd(hole.component, childrenOf(readArg(() => printSlots(slots))), hole.breakTag);
+      });
+    default:
+      throw new Error(`Unknown hole kind \`${String((hole as { kind?: unknown }).kind)}\``);
+  }
+}
+
+/**
+ * Thrown by `printAstroHole` for an arg value the snippet can't show.
+ * Storybook recognizes it by its name, so this copy works as its own does.
+ */
+export class UnprintableArgError extends Error {
+  override readonly name = 'UnprintableArgError';
+
+  constructor(readonly argName: string) {
+    super(`The snippet cannot show the current value of the \`${argName}\` arg.`);
+  }
+}
+
+/**
+ * Runs `print`, turning a value it can't print into an `UnprintableArgError`
+ * for `argName`: a cycle, or a `toJSON` or getter that throws. Storybook then
+ * shows the snippet as written with a warning naming the arg, instead of
+ * failing the fill (issue #273 guards the browser snippet the same way). Any
+ * other error is a bug here, and is thrown as it is.
+ */
+function printableAs<T>(argName: string, print: () => T): T {
+  try {
+    return print();
+  } catch (error) {
+    if (error instanceof UnserializableValue || error instanceof ArgReadError) {
+      throw new UnprintableArgError(argName);
+    }
+
+    throw error;
+  }
+}
+
+/** An error thrown by the arg's value itself while it was read: a getter, `toJSON` or `toISOString`. */
+class ArgReadError extends Error {}
+
+/** Runs `read`, which reads an arg's value, and marks what it throws as the value's error. */
+function readArg<T>(read: () => T): T {
+  try {
+    return read();
+  } catch (error) {
+    throw error instanceof UnserializableValue ? error : new ArgReadError(undefined, { cause: error });
+  }
+}
+
+/**
+ * The attribute for a prop's value, after `applyToJSON`, or `null` when the
+ * snippet leaves it out. An object refers to `constName` when it has one,
+ * unless `objectProps` is `'inline'`; otherwise it's written out in the
+ * attribute, indented one level past the attribute when `onOwnLine` says the
+ * attribute starts its own line. Throws `UnserializableValue` for a value no
+ * literal can stand for.
+ */
+function printAttribute(
+  name: string,
+  value: ArgValue,
+  {
+    constName,
+    objectProps,
+    onOwnLine
+  }: { constName?: string; objectProps?: 'inline'; onOwnLine: boolean }
+): string | null {
   // An absent or empty value is what the component would get by default, so
   // showing it is noise. Functions and Symbols have no Astro template
   // representation.
@@ -137,37 +453,30 @@ function serializeProp(
     return `${name}=${quoteString(value)}`;
   }
 
-  let literal: string;
+  const literal = printLiteral(value, '', []);
 
-  try {
-    literal = printLiteral(value, '', []);
-  } catch (error) {
-    // A value a snippet can't express is left out rather than allowed to
-    // break Show code for the whole story (issue #273).
-    if (error instanceof UnserializableValue) {
-      return null;
-    }
-
-    throw error;
-  }
-
-  if (typeof value !== 'object' || value instanceof Date) {
+  if (!isHoisted(value)) {
     return `${name}={${literal}}`;
   }
 
-  if (objectProps === 'inline') {
-    // Indented one level past the attribute, which sits on its own line.
-    return `${name}={${literal.replaceAll('\n', '\n  ')}}`;
+  if (constName && objectProps !== 'inline') {
+    return `${name}={${constName}}`;
   }
 
-  // By default objects and arrays become a frontmatter `const` the attribute
-  // refers to, which keeps the tag short. It's the shape Vue's script-setup
-  // snippets use.
-  const constName = uniqueConstName(name, componentName, hoisted);
+  // A control can give an object to a prop on a one-line tag, which a fresh
+  // snippet would have broken. There the literal stays at column 0, so it
+  // closes at the start of a line, as the tag opened.
+  return `${name}={${onOwnLine ? literal.replaceAll('\n', '\n  ') : literal}}`;
+}
 
-  hoisted.push(`const ${constName} = ${literal};`);
+/** The frontmatter `const` for an object prop, or nothing once the value isn't an object. */
+function printConst(constName: string, value: ArgValue): string {
+  return isHoisted(value) ? `const ${constName} = ${printLiteral(value, '', [])};` : '';
+}
 
-  return `${name}={${constName}}`;
+/** Objects and arrays, which go into the frontmatter by default. A Date is written in its attribute. */
+function isHoisted(value: ArgValue): value is object {
+  return typeof value === 'object' && value !== null && !(value instanceof Date);
 }
 
 /** Thrown for a value no JavaScript literal can stand for. */
@@ -217,13 +526,15 @@ function printLiteral(value: ArgValue, indent: string, ancestors: object[]): str
   // A Number, String or Boolean wrapper prints as the value it wraps, as JSON
   // unwraps it.
   if (value instanceof Number || value instanceof String || value instanceof Boolean) {
-    return printLiteral(value.valueOf(), indent, ancestors);
+    return printLiteral(readArg(() => value.valueOf()), indent, ancestors);
   }
 
   if (value instanceof Date) {
     const time = value.getTime();
 
-    return Number.isNaN(time) ? 'new Date(NaN)' : `new Date(${JSON.stringify(value.toISOString())})`;
+    return Number.isNaN(time)
+      ? 'new Date(NaN)'
+      : `new Date(${JSON.stringify(readArg(() => value.toISOString()))})`;
   }
 
   if (ancestors.includes(value)) {
@@ -238,7 +549,7 @@ function printLiteral(value: ArgValue, indent: string, ancestors: object[]): str
     // and entries keep their positions. A function or Symbol entry has no
     // literal, so it's written as undefined for the same reason.
     const entries = Array.from({ length: value.length }, (_, index) => {
-      const entry = applyToJSON(value[index], String(index));
+      const entry = applyToJSON(readArg(() => value[index]), String(index));
 
       return typeof entry === 'function' || typeof entry === 'symbol'
         ? 'undefined'
@@ -250,7 +561,7 @@ function printLiteral(value: ArgValue, indent: string, ancestors: object[]): str
       : `[\n${entries.map((entry) => innerIndent + entry).join(',\n')}\n${indent}]`;
   }
 
-  const members = Object.entries(value)
+  const members = readArg(() => Object.entries(value))
     .map(([key, member]): [string, ArgValue] => [key, applyToJSON(member, key)])
     .filter(
       ([, member]) =>
@@ -272,9 +583,11 @@ function applyToJSON(value: ArgValue, key: string): ArgValue {
     return value;
   }
 
-  const toJSON = (value as { toJSON?: unknown }).toJSON;
+  return readArg(() => {
+    const toJSON = (value as { toJSON?: unknown }).toJSON;
 
-  return typeof toJSON === 'function' ? toJSON.call(value, key) : value;
+    return typeof toJSON === 'function' ? toJSON.call(value, key) : value;
+  });
 }
 
 /**
@@ -309,27 +622,37 @@ function quoteString(value: string): string {
   return hasDouble ? `'${value}'` : `"${value}"`;
 }
 
-function serializeSlots(slots: ArgValue): string[] {
+/** The slots whose content in the story's args isn't text, such as a component. */
+function nonTextSlotsOf(initialArgs: Record<string, ArgValue> | undefined): string[] {
+  const slots = isPlainObject(initialArgs?.slots) ? initialArgs.slots : {};
+
+  return Object.keys(slots).filter((slot) => holdsNonText(slots, slot));
+}
+
+/**
+ * Each slot's content as the snippet prints it, in the story's order. An empty
+ * slot keeps its place as `''`, so the `children` hole fills a slot a control
+ * gives content where a fresh snippet prints it; `childrenOf` leaves it out.
+ */
+function printSlots(slots: ArgValue): Record<string, string> {
   if (!slots || typeof slots !== 'object' || Array.isArray(slots)) {
-    return [];
+    return {};
   }
 
-  const entries = Object.entries(slots as Record<string, ArgValue>);
-  const children: string[] = [];
+  return Object.fromEntries(
+    Object.entries(slots as Record<string, ArgValue>).map(([slotName, content]) => [
+      slotName,
+      slotContentToString(content) ?? ''
+    ])
+  );
+}
 
-  entries.forEach(([slotName, content]) => {
-    const text = slotContentToString(content);
-
-    if (!text) {
-      return;
-    }
-
-    children.push(
+function childrenOf(slots: Record<string, string>): string[] {
+  return Object.entries(slots)
+    .filter(([, text]) => text !== '')
+    .map(([slotName, text]) =>
       slotName === 'default' ? text : `<Fragment slot="${slotName}">${text}</Fragment>`
     );
-  });
-
-  return children;
 }
 
 /**
@@ -355,55 +678,60 @@ function slotContentToString(content: ArgValue): string | null {
   return '<!-- component slot content -->';
 }
 
-function formatTag(
-  name: string,
-  attributes: string[],
-  children: string[],
-  printWidth: number,
-  breakTag: boolean
-): string {
-  const inline = attributes.length > 0 ? ` ${attributes.join(' ')}` : '';
-  const openInline = `<${name}${inline}>`;
-  const selfClosingInline = `<${name}${inline} />`;
-  const fitsOnOneLine =
-    !breakTag && (children.length > 0 ? openInline.length : selfClosingInline.length) <= printWidth;
-  const attributeLines = indent(attributes);
-
+/** What follows the tag's attributes: ` />`, or `>`, the children and the closing tag. */
+function printTagEnd(name: string, children: string[], breakTag: boolean): string {
   if (children.length === 0) {
-    return fitsOnOneLine ? selfClosingInline : `<${name}\n${attributeLines}\n/>`;
+    return breakTag ? '\n/>' : ' />';
   }
 
-  const open = fitsOnOneLine ? openInline : `<${name}\n${attributeLines}\n>`;
-
-  return `${open}\n${indent(children.flatMap((child) => child.split('\n')))}\n</${name}>`;
+  return `${breakTag ? '\n>' : '>'}\n${indent(children.flatMap((child) => child.split('\n')))}\n</${name}>`;
 }
 
-function formatFrontmatter(
-  componentName: string,
-  importPath: string | undefined,
-  hoisted: string[]
-): string | null {
-  const lines: string[] = [];
+function mergeAdjacentCode(template: AstroSnippetTemplate): AstroSnippetTemplate {
+  const merged: AstroSnippetTemplate = [];
 
-  if (importPath) {
-    lines.push(`import ${componentName} from '${importPath}';`);
-  }
+  for (const segment of template) {
+    const previous = merged[merged.length - 1];
 
-  if (hoisted.length > 0) {
-    if (lines.length > 0) {
-      lines.push('');
+    if (typeof segment === 'string' && typeof previous === 'string') {
+      merged[merged.length - 1] = previous + segment;
+    } else if (segment !== '') {
+      merged.push(segment);
     }
-    lines.push(...hoisted);
   }
 
-  return lines.length > 0 ? `---\n${lines.join('\n')}\n---` : null;
+  return merged;
 }
 
-function uniqueConstName(propName: string, componentName: string, hoisted: string[]): string {
+/** Words a module can't declare a `const` with (frontmatter is module code, so strict mode). */
+const RESERVED_WORDS = new Set([
+  'arguments', 'await', 'break', 'case', 'catch', 'class', 'const', 'continue',
+  'debugger', 'default', 'delete', 'do', 'else', 'enum', 'eval', 'export',
+  'extends', 'false', 'finally', 'for', 'function', 'if', 'implements', 'import',
+  'in', 'instanceof', 'interface', 'let', 'new', 'null', 'package', 'private',
+  'protected', 'public', 'return', 'static', 'super', 'switch', 'this', 'throw',
+  'true', 'try', 'typeof', 'var', 'void', 'while', 'with', 'yield'
+]);
+
+function uniqueConstName(
+  propName: string,
+  componentName: string,
+  consts: Array<{ constName: string }>
+): string {
   const base = propName.replace(/[^A-Za-z0-9_$]/g, '') || 'value';
-  const safe = /^[A-Za-z_$]/.test(base) ? base : `_${base}`;
+  // `const class = …` doesn't parse, so a reserved word gets a prefix too, as
+  // do `Astro`, `Fragment` and the `$$` names the Astro compiler declares in
+  // the module.
+  const safe =
+    /^[A-Za-z_$]/.test(base) &&
+    !RESERVED_WORDS.has(base) &&
+    base !== 'Astro' &&
+    base !== 'Fragment' &&
+    !base.startsWith('$$')
+      ? base
+      : `_${base}`;
   const taken = (candidate: string) =>
-    candidate === componentName || hoisted.some((line) => line.startsWith(`const ${candidate} =`));
+    candidate === componentName || consts.some(({ constName }) => constName === candidate);
 
   if (!taken(safe)) {
     return safe;

@@ -366,6 +366,23 @@ describe('hoisting complex values into frontmatter', () => {
     expect(source).toContain('const dataconfig = {');
     expect(source).toContain('data-config={dataconfig}');
   });
+
+  test('a prop named after a reserved word gets a const name that parses', () => {
+    const source = generateAstroSource('Card', { class: ['a', 'b'] });
+
+    expect(source).toContain('const _class = [');
+    expect(source).toContain('<Card class={_class} />');
+  });
+
+  test.each(['Astro', 'Fragment', '$$props', '$$slots', '$$result'])(
+    'a prop named %s, which the Astro compiler declares, gets a const name of its own',
+    (name) => {
+      const source = generateAstroSource('Card', { [name]: { a: 1 } });
+
+      expect(source).toContain(`const _${name} = {`);
+      expect(source).toContain(`${name}={_${name}}`);
+    }
+  );
 });
 
 describe('slots', () => {

@@ -1,6 +1,6 @@
 import { composeStories, setProjectAnnotations } from 'storybook/preview-api';
-import * as solidAnnotations from 'storybook-solidjs-vite/renderer/solid-legacy';
 import { test, expect } from 'vitest';
+import { solidPreviewAnnotations as solidAnnotations } from '../../../solidPreviewAnnotations.ts';
 import * as stories from './Counter.stories.js';
 
 const composedProjectAnnotations = setProjectAnnotations([solidAnnotations]);

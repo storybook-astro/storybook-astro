@@ -11,13 +11,11 @@ type StorybookImportMetaEnv = ImportMeta & {
 };
 
 type StorybookGlobalEnv = typeof globalThis & {
-  STORYBOOK_ASTRO_SERVER_URL?: string;
   STORYBOOK_ASTRO_SERVER_TOKEN?: string;
   STORYBOOK_ASTRO_SERVER_AUTH_HEADER?: string;
 };
 
 type ServerRendererDefaults = {
-  serverUrl?: string;
   authToken?: string;
   authHeader?: string;
 };
@@ -26,11 +24,20 @@ const ASTRO_SERVER_UNAVAILABLE_ERROR_NAME = 'AstroRenderServerUnavailableError';
 
 export function createServerRenderer(defaults: ServerRendererDefaults = {}) {
   return {
-    render(data: RenderComponentInput, { signal, timeoutMs = 5000 }: RenderRequestOptions = {}) {
+    // A serverless render function's first request also starts it; the
+    // timeout leaves room for a slow cold start rather than retrying into one.
+    render(data: RenderComponentInput, { signal, timeoutMs = 60_000 }: RenderRequestOptions = {}) {
       return renderWithHttp(data, timeoutMs, signal, defaults);
     },
     init() {
-      return;
+      // Fire-and-forget warmup at preview startup: starts a serverless
+      // render function while the Storybook UI is still loading, so its cold
+      // start doesn't land on the first story render.
+      try {
+        fetch('./api/render', { method: 'GET' }).catch(() => {});
+      } catch {
+        // Never let warmup break preview startup.
+      }
     },
     applyStyles() {
       return;
@@ -49,7 +56,9 @@ async function renderWithHttp(
 
   // eslint-disable-next-line n/no-unsupported-features/node-builtins
   const id = crypto.randomUUID();
-  const serverUrl = resolveServerUrl(defaults);
+  // Relative to `iframe.html`, so a Storybook served under a subpath reaches
+  // its own render API.
+  const serverUrl = './api';
   const authToken = resolveAuthToken(defaults);
   const authHeader = resolveAuthHeader(defaults);
   const headers: Record<string, string> = {
@@ -76,15 +85,12 @@ async function renderWithHttp(
   const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
 
   try {
-    // eslint-disable-next-line n/no-unsupported-features/node-builtins
     const response = await fetch(`${serverUrl}/render`, {
       method: 'POST',
       headers,
       body: JSON.stringify(data),
       signal: controller.signal
     });
-
-    clearTimeout(timeoutId);
 
     if (response.status === 401 || response.status === 403) {
       throw new Error(
@@ -94,7 +100,10 @@ async function renderWithHttp(
     }
 
     if (!response.ok) {
-      throw new Error(`Server responded with ${response.status}: ${response.statusText}`);
+      // The render API answers a failed render with the error as plain text.
+      const detail = (await response.text()).trim() || response.statusText;
+
+      throw new Error(`Server responded with ${response.status}: ${detail}`);
     }
 
     const html = await response.text();
@@ -104,8 +113,6 @@ async function renderWithHttp(
       html
     } satisfies RenderResponseMessage['data'];
   } catch (error) {
-    clearTimeout(timeoutId);
-
     // The story went away, not the server: the renderer drops this render.
     if (signal?.aborted) {
       throw error;
@@ -127,15 +134,11 @@ async function renderWithHttp(
 
     throw error;
   } finally {
+    // Cleared only once the body is read, so a response that stalls after its
+    // headers still times out.
+    clearTimeout(timeoutId);
     signal?.removeEventListener('abort', cancelForStory);
   }
-}
-
-function resolveServerUrl(defaults: ServerRendererDefaults) {
-  const envServerUrl = (import.meta as StorybookImportMetaEnv).env?.STORYBOOK_ASTRO_SERVER_URL;
-  const globalServerUrl = (globalThis as StorybookGlobalEnv).STORYBOOK_ASTRO_SERVER_URL;
-
-  return defaults.serverUrl || envServerUrl || globalServerUrl || 'http://localhost:3000';
 }
 
 function resolveAuthToken(defaults: ServerRendererDefaults) {
@@ -153,7 +156,9 @@ function resolveAuthHeader(defaults: ServerRendererDefaults) {
 }
 
 function createServerUnavailableError(serverUrl: string, reason: string) {
-  const error = new Error(`Unable to reach Astro rendering server at ${serverUrl}. ${reason}`);
+  // The full URL, so the message shows where under a subpath it looked.
+  const url = typeof document === 'undefined' ? serverUrl : new URL(serverUrl, document.baseURI).href;
+  const error = new Error(`Unable to reach Astro rendering server at ${url}. ${reason}`);
 
   error.name = ASTRO_SERVER_UNAVAILABLE_ERROR_NAME;
 

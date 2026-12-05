@@ -6,7 +6,6 @@ import { astroDepScanEsbuildPlugin, astroDepScanRolldownPlugin } from './vitePlu
 // esbuild fails without this. Rolldown left them external on its own when
 // tested, but they're listed for it too, as they were before #378.
 const integrationVirtualModules = [
-  'virtual:@astrojs/vue/app',
   'virtual:astro:vue-app',
   'astro:react:opts',
   'astro:preact:opts',
@@ -19,15 +18,14 @@ type ConfigHookContext = { meta?: { viteVersion?: string; rolldownVersion?: stri
  * Sets the dependency optimizer's options for the Vite that runs this config.
  * A Rolldown optimizer (Vite 8, or rolldown-vite 7 aliased as `vite`) gets
  * `rolldownOptions`, and setting `esbuildOptions` there logs a deprecation
- * warning. Vite 6 and 7 get `esbuildOptions`.
+ * warning. Plain Vite 7 gets `esbuildOptions`.
  *
  * In a monorepo, the Vite installed next to the project, next to this package
  * and next to `@storybook/builder-vite` can differ from the one Storybook or
  * `@storybook/addon-vitest` actually starts (#174, #378). A `config` hook runs
  * inside the Vite that loaded it, so it reads the answer instead of guessing it
  * from the filesystem: a Rolldown-based Vite passes `this.meta.rolldownVersion`,
- * Vite 7 passes `this.meta` without it, and Vite 6 calls the hook with no
- * `this`.
+ * and plain Vite 7 passes `this.meta` without it.
  */
 export function vitePluginAstroOptimizeDeps(): Plugin {
   return {

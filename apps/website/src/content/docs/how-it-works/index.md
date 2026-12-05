@@ -26,7 +26,7 @@ Storybook Astro renders each Astro component the same way Astro itself would —
 3. That HTML is handed back and dropped into Storybook's preview, so you see the genuine, production-like result.
 4. The component's styling and any interactive scripts come along too, so it looks and behaves correctly.
 
-This is possible because Astro itself ships a tool for exactly this purpose — the **Container API**. It lets you render a single Astro component to HTML on demand, without needing a whole website or build process around it. Storybook Astro uses that tool under the hood to produce each story's HTML.
+This is possible because Astro itself ships a tool for exactly this purpose — the **Container API**. It lets you render a single Astro component to HTML on demand, without needing a whole website or build process around it. Storybook Astro uses that tool under the hood while you develop (`storybook dev`). When you build a Storybook, it renders stories with Astro's own build (`astro build`) instead, so they come out as pages of your site would.
 
 The upshot: you get to develop and document Astro components in Storybook just like any other component, while still seeing true Astro output. As a bonus, the same setup lets Astro components live side by side with React, Vue, Svelte, Preact, Solid, and Alpine.js components in a single Storybook.
 
@@ -37,5 +37,6 @@ The rest of this section goes deeper:
 - [Architecture](/how-it-works/architecture/) — the two packages and how a render request flows through them
 - [Dev Mode Rendering](/how-it-works/dev-mode/) — how rendering works while you develop
 - [Static Builds](/how-it-works/static-builds/) — how stories are pre-rendered for a deployed Storybook
+- [Server mode](/reference/configuration/#rendermode) — how a deployed Storybook renders Astro stories on request, so their Controls stay live
 - [Framework Integration](/how-it-works/framework-integration/) — running Astro and UI-framework components together
 - [Version Compatibility](/how-it-works/version-compatibility/) — supported Astro, Storybook, and Vite versions

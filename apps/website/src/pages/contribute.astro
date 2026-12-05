@@ -13,7 +13,7 @@ import Layout from '../layouts/Layout.astro';
     <h2>Getting Started</h2>
     <h3>Prerequisites</h3>
     <ul>
-      <li><strong>Node.js</strong>: 20.16.0+, 22.19.0+, or 24.0.0+</li>
+      <li><strong>Node.js</strong>: 22.19.0+ or 24+</li>
       <li><strong>Yarn</strong>: 4+ (Berry)</li>
     </ul>
 
@@ -33,9 +33,9 @@ cd storybook-astro</code></pre>
       <li>
         Start the Storybook testing instances and the website simultaneously:
         <pre><code>yarn dev</code></pre>
-        This runs the Astro 6 demo (port 6006), the Astro 5 demo (port 6007), the Astro 7 demo (port 6008), and the marketing website in parallel.
+        This runs the Astro 6 demo (port 6006), the Astro 7 demo (port 6008), and the marketing website in parallel.
         To start a single Storybook instance instead:
-        <pre><code>yarn workspace @storybook-astro/integration-astro6 storybook</code></pre>
+        <pre><code>yarn workspace @storybook-astro/integration-astro6 dev</code></pre>
       </li>
     </ol>
 
@@ -43,8 +43,8 @@ cd storybook-astro</code></pre>
     <p>Run the full test suite before submitting a PR:</p>
     <pre><code>yarn test</code></pre>
     <p>
-      All 17 test suites (36 tests) should pass, covering Astro, React, Vue, Svelte,
-      Preact, Solid, and Alpine.js components.
+      All test suites should pass, covering Astro, React, Vue, Svelte, Preact, Solid,
+      and Alpine.js components.
     </p>
   </section>
 
@@ -55,7 +55,8 @@ cd storybook-astro</code></pre>
       <li><strong><code>develop</code></strong> — Integration branch for in-progress work. PRs merge here first.</li>
       <li><strong><code>feature/*</code></strong> — Feature branches off <code>develop</code> (e.g. <code>feature/vue-slots</code>)</li>
       <li><strong><code>fix/*</code></strong> — Bug fix branches off <code>develop</code></li>
-      <li><strong><code>release/*</code></strong> — Release prep branches off <code>develop</code>, merged to <code>main</code> when ready</li>
+      <li><strong><code>website</code></strong> — What storybook-astro.org deploys; releases merge <code>develop</code> into it</li>
+      <li><strong><code>1.x</code></strong> — Storybook Astro 1.x, for Astro 5 hotfixes</li>
     </ul>
     <h3>Workflow</h3>
     <ol>

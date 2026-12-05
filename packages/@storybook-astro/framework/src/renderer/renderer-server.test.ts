@@ -27,7 +27,6 @@ describe('createServerRenderer', () => {
     vi.stubGlobal('crypto', { randomUUID: () => 'uuid-1' });
 
     const renderer = createServerRenderer({
-      serverUrl: 'http://localhost:4000',
       authToken: 'secret'
     });
 
@@ -46,7 +45,7 @@ describe('createServerRenderer', () => {
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(fetchMock).toHaveBeenCalledWith(
-      'http://localhost:4000/render',
+      './api/render',
       expect.objectContaining({
         method: 'POST',
         headers: {
@@ -69,7 +68,6 @@ describe('createServerRenderer', () => {
     vi.stubGlobal('crypto', { randomUUID: () => 'uuid-2' });
 
     const renderer = createServerRenderer({
-      serverUrl: 'http://localhost:5000',
       authToken: 'token-123',
       authHeader: 'x-storybook-token'
     });
@@ -77,7 +75,7 @@ describe('createServerRenderer', () => {
     await renderer.render(renderPayload, { timeoutMs: 1000 });
 
     expect(fetchMock).toHaveBeenCalledWith(
-      'http://localhost:5000/render',
+      './api/render',
       expect.objectContaining({
         headers: {
           'content-type': 'application/json',
@@ -99,12 +97,27 @@ describe('createServerRenderer', () => {
     vi.stubGlobal('crypto', { randomUUID: () => 'uuid-3' });
 
     const renderer = createServerRenderer({
-      serverUrl: 'http://localhost:6000',
       authToken: 'wrong'
     });
 
     await expect(renderer.render(renderPayload, { timeoutMs: 1000 })).rejects.toThrow(
       'Astro rendering server rejected the request with 401.'
+    );
+  });
+
+  test("a failed render shows the server's error message", async () => {
+    vi.stubGlobal('fetch',
+      vi.fn(async () => ({
+        ok: false,
+        status: 500,
+        statusText: 'Internal Server Error',
+        text: async () => 'Wrapper.astro is not part of this story\'s server build. Import it in the story file or the preview.\n'
+      }))
+    );
+    vi.stubGlobal('crypto', { randomUUID: () => 'uuid-4' });
+
+    await expect(createServerRenderer({}).render(renderPayload, { timeoutMs: 1000 })).rejects.toThrow(
+      "Server responded with 500: Wrapper.astro is not part of this story's server build. Import it in the story file or the preview."
     );
   });
 
@@ -122,7 +135,7 @@ describe('createServerRenderer', () => {
     vi.stubGlobal('crypto', { randomUUID: () => 'uuid-4' });
 
     const story = new AbortController();
-    const renderer = createServerRenderer({ serverUrl: 'http://localhost:7000' });
+    const renderer = createServerRenderer();
     const rendering = renderer.render(renderPayload, { signal: story.signal, timeoutMs: 1000 });
 
     story.abort();
@@ -140,7 +153,7 @@ describe('createServerRenderer', () => {
 
     story.abort();
 
-    const renderer = createServerRenderer({ serverUrl: 'http://localhost:7000' });
+    const renderer = createServerRenderer();
 
     await expect(
       renderer.render(renderPayload, { signal: story.signal })
@@ -161,15 +174,44 @@ describe('createServerRenderer', () => {
       )
     );
     vi.stubGlobal('crypto', { randomUUID: () => 'uuid-5' });
+    // A Storybook served under a subpath.
+    vi.stubGlobal('document', { baseURI: 'https://example.com/sb/iframe.html' });
 
-    const renderer = createServerRenderer({ serverUrl: 'http://localhost:7000' });
+    const renderer = createServerRenderer();
     const rendering = renderer.render(renderPayload, {
       signal: new AbortController().signal,
       timeoutMs: 1000
     });
     const failure = expect(rendering).rejects.toMatchObject({
-      name: 'AstroRenderServerUnavailableError'
+      name: 'AstroRenderServerUnavailableError',
+      message: expect.stringContaining('at https://example.com/sb/api.')
     });
+
+    await vi.advanceTimersByTimeAsync(1000);
+    await failure;
+  });
+
+  test('a response whose body stalls after its headers still times out', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('fetch',
+      vi.fn(async (_url: string, init: { signal: AbortSignal }) => ({
+        ok: true,
+        status: 200,
+        statusText: 'OK',
+        text: () =>
+          new Promise((_resolve, reject) => {
+            init.signal.addEventListener('abort', () =>
+              reject(new DOMException('The operation was aborted.', 'AbortError'))
+            );
+          })
+      }))
+    );
+    vi.stubGlobal('crypto', { randomUUID: () => 'uuid-6' });
+    // A Storybook served under a subpath.
+    vi.stubGlobal('document', { baseURI: 'https://example.com/sb/iframe.html' });
+
+    const rendering = createServerRenderer().render(renderPayload, { timeoutMs: 1000 });
+    const failure = expect(rendering).rejects.toMatchObject({ name: 'AstroRenderServerUnavailableError' });
 
     await vi.advanceTimersByTimeAsync(1000);
     await failure;

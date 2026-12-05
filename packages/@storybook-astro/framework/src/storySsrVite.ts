@@ -1,18 +1,14 @@
 import { createRequire } from 'node:module';
-import { createServer, mergeConfig, type Plugin, type ViteDevServer } from 'vite';
-import type { experimental_AstroContainer as AstroContainer } from 'astro/container';
-import { ensureAstroPassthroughImageService, storybookImageServiceConfig } from './astroImageService.ts';
+import { createServer, mergeConfig, type Plugin } from 'vite';
+import { storybookImageServiceConfig } from './astroImageService.ts';
 import { importAstroConfig } from './importAstroConfig.ts';
 import type { Integration } from './integrations/index.ts';
-import { resolveAliasedIsland } from './lib/resolve-aliased-island.ts';
-import { ssrLoadModuleWithFsFallback } from './lib/ssr-load-module-with-fs-fallback.ts';
 import {
   appendUserVitePlugins,
   loadUserAstroCompileOptions,
   loadUserAstroIntegrations,
   loadUserAstroVitePlugins
 } from './loadUserAstroConfig.ts';
-import { resolveStoryModuleMock } from './module-mocks.ts';
 import type { FrameworkOptions } from './types.ts';
 import { vitePluginAstroFonts } from './vitePluginAstroFonts.ts';
 import { vitePluginAstroIntegrationOptsFallback } from './vitePluginAstroIntegrationOptsFallback.ts';
@@ -20,19 +16,14 @@ import { vitePluginAstroRoutesFallback } from './vitePluginAstroRoutesFallback.t
 import { vitePluginAstroVueFallback } from './vitePluginAstroVueFallback.ts';
 import { vitePluginNoClientDepOptimizer } from './vitePluginNoClientDepOptimizer.ts';
 import { vitePluginStoryModuleMocks } from './vitePluginStoryModuleMocks.ts';
+import { vitePluginServerIslandsInPlace } from './vite/vitePluginServerIslandsInPlace.ts';
 import { vitePluginCompiledStylesheets } from './lib/compiledStylesheets.ts';
+import { projectFrameworkRuntimePackages } from './lib/frameworkRuntimePackages.ts';
 
 export async function createStorySsrViteServer(options: {
   integrations: Integration[];
-  trackedSpecifiers: Set<string>;
   resolveFrom: string;
   fonts?: FrameworkOptions['fonts'];
-  /**
-   * Server mode only: when the project's own integrations break the server's
-   * setup, warn and start without them instead of failing. The static build
-   * leaves this off so it fails rather than publish stories without them.
-   */
-  renderWithoutProjectIntegrationsOnFailure?: boolean;
 }) {
   const { getViteConfig } = await importAstroConfig(options.resolveFrom);
   const frameworkIntegrations = await Promise.all(
@@ -104,19 +95,24 @@ export async function createStorySsrViteServer(options: {
           createProjectAstroResolutionPlugin(options.resolveFrom),
           // Static builds put every family's font CSS in the iframe head
           // (preset.ts), and the prerender runs in the same process, so <Font>
-          // drops its copy of those families. The standalone server-mode render
-          // server runs in its own process, where this strips nothing yet (#247).
+          // drops its copy of those families.
           vitePluginAstroFonts({ fonts: options.fonts, root: options.resolveFrom, fontCssInHead: true }),
           vitePluginAstroIntegrationOptsFallback(),
           vitePluginAstroVueFallback(),
           vitePluginAstroRoutesFallback(),
-          vitePluginStoryModuleMocks()
+          vitePluginStoryModuleMocks(),
+          vitePluginServerIslandsInPlace()
         ]
       },
       mergeConfig(astroConfig, {
         appType: 'custom',
         server: {
           middlewareMode: true
+        },
+        resolve: {
+          // As in dev and the preview build: stories in another workspace
+          // package can reach a second copy of a UI framework.
+          dedupe: projectFrameworkRuntimePackages(astroConfig.root ?? options.resolveFrom)
         },
         ssr: {
           // Keep Astro runtime classes in the Vite SSR graph so containers and
@@ -125,7 +121,6 @@ export async function createStorySsrViteServer(options: {
         },
         // Only stubs for what Astro's plugins can't answer, so they stay after them.
         plugins: [
-          createTrackedSpecifierStubPlugin(options.trackedSpecifiers),
           createStorybookBrowserStubPlugin(),
           vitePluginNoClientDepOptimizer()
         ]
@@ -153,162 +148,7 @@ export async function createStorySsrViteServer(options: {
     return viteServer;
   };
 
-  try {
-    return await startServer([...frameworkIntegrations, ...userIntegrations]);
-  } catch (error) {
-    if (!options.renderWithoutProjectIntegrationsOnFailure || userIntegrations.length === 0) {
-      throw error;
-    }
-
-    // In server mode the project's hooks, and the Vite plugins they add, run
-    // against `resolveFrom`, a snapshot holding only the config files, on a
-    // filesystem that may be read-only. One failure would otherwise fail every
-    // render, so fall back to rendering without them, as before issue #226.
-    console.warn(
-      "[storybook-astro] The story render server failed to start with the project's astro.config integrations; retrying without them. If the retry fails with the same error, the cause is elsewhere:",
-      error
-    );
-
-    return await startServer(frameworkIntegrations);
-  }
-}
-
-export async function loadRulesConfigModule(viteServer: ViteDevServer, configFilePath?: string) {
-  if (!configFilePath) {
-    return undefined;
-  }
-
-  try {
-    return await ssrLoadModuleWithFsFallback(viteServer, configFilePath, {
-      fixStacktrace: true
-    });
-  } catch (error) {
-    const reason = error instanceof Error ? error.message : String(error);
-
-    throw new Error(
-      `Unable to load framework.options.storyRules config module at ${configFilePath}: ${reason}`
-    );
-  }
-}
-
-export function createClientModuleResolver(
-  integrations: Integration[],
-  staticModuleMap: Record<string, string>
-) {
-  return function resolveClientModule(specifier: string) {
-    if (Object.hasOwn(staticModuleMap, specifier)) {
-      return staticModuleMap[specifier];
-    }
-
-    const normalizedSpecifier = specifier.replace(/\\/g, '/').replace(/\?.*$/, '');
-
-    if (Object.hasOwn(staticModuleMap, normalizedSpecifier)) {
-      return staticModuleMap[normalizedSpecifier];
-    }
-
-    for (const integration of integrations) {
-      const resolution = integration.resolveClient(specifier);
-
-      if (resolution) {
-        return resolution;
-      }
-    }
-  };
-}
-
-export async function createProductionAstroContainer(options: {
-  integrations: Integration[];
-  resolveClientModule: (specifier: string) => string | undefined;
-  viteServer: ViteDevServer;
-  resolveFrom: string;
-}) {
-  ensureAstroPassthroughImageService();
-
-  // Astro 6's container wraps each slot value in a SlotString, and the
-  // rendering pipeline detects raw-HTML slot chunks via `instanceof SlotString`.
-  // If the container is loaded by Node's ESM resolver while components are
-  // loaded through Vite's SSR graph, the two paths produce different
-  // SlotString classes and the instanceof check fails — slot content then
-  // takes the escaping code path. Loading the container via the same Vite
-  // SSR server keeps the class identity consistent.
-  const containerModule = (await options.viteServer.ssrLoadModule('astro/container')) as {
-    experimental_AstroContainer: typeof AstroContainer;
-  };
-  const ViteAstroContainer = containerModule.experimental_AstroContainer;
-
-  const container = await ViteAstroContainer.create({
-    resolve: async (specifier) => {
-      const mockedModule = resolveStoryModuleMock(specifier);
-
-      if (mockedModule) {
-        return mockedModule;
-      }
-
-      const resolution = options.resolveClientModule(specifier);
-
-      if (resolution) {
-        return resolution;
-      }
-
-      // Last resort: an island imported via a tsconfig path alias (e.g. `@/...`)
-      // never matches the static map under its raw specifier. Resolve the alias
-      // to an on-disk path and look that up in the built module map instead.
-      const abs = await resolveAliasedIsland(specifier, options.resolveFrom);
-
-      if (abs) {
-        return options.resolveClientModule(abs) ?? specifier;
-      }
-
-      return specifier;
-    }
-  });
-
-  await addContainerRenderers(
-    container,
-    options.integrations,
-    options.resolveClientModule,
-    options.viteServer
-  );
-
-  return container;
-}
-
-export async function addContainerRenderers(
-  container: Awaited<ReturnType<typeof AstroContainer.create>>,
-  integrations: Integration[],
-  resolveClientModule: (specifier: string) => string | undefined,
-  viteServer: ViteDevServer
-) {
-  for (const integration of integrations) {
-    const serverRenderer = integration.renderer.server;
-
-    if (serverRenderer) {
-      const serverRendererModule = await viteServer.ssrLoadModule(serverRenderer.entrypoint);
-      const renderer = serverRendererModule.default ?? serverRendererModule;
-
-      // Always register under the declared name; see `buildServerRenderer` in
-      // viteAstroContainerRenderersPlugin.ts for why (Solid's renderer names
-      // itself differently from its client).
-      container.addServerRenderer({
-        name: serverRenderer.name,
-        renderer: isRecord(renderer)
-          ? ({ ...renderer, name: serverRenderer.name } as never)
-          : renderer
-      });
-    }
-
-    const clientRenderer = integration.renderer.client;
-
-    if (clientRenderer) {
-      const resolvedEntrypoint =
-        resolveClientModule(clientRenderer.entrypoint) ?? clientRenderer.entrypoint;
-
-      container.addClientRenderer({
-        name: clientRenderer.name,
-        entrypoint: resolvedEntrypoint
-      });
-    }
-  }
+  return await startServer([...frameworkIntegrations, ...userIntegrations]);
 }
 
 function createProjectAstroResolutionPlugin(resolveFrom: string): Plugin {
@@ -331,30 +171,6 @@ function createProjectAstroResolutionPlugin(resolveFrom: string): Plugin {
       }
     }
   } satisfies Plugin;
-}
-
-function createTrackedSpecifierStubPlugin(trackedSpecifiers: Set<string>): Plugin {
-  return {
-    name: 'storybook-astro:shared-ssr-stubs',
-    resolveId(id: string) {
-      if (trackedSpecifiers.has(id)) {
-        return `\0storybook-astro-shared-ssr-stub:${encodeURIComponent(id)}`;
-      }
-
-      return null;
-    },
-    load(id: string) {
-      if (id.startsWith('\0storybook-astro-shared-ssr-stub:')) {
-        return 'export default undefined;';
-      }
-
-      return null;
-    }
-  } satisfies Plugin;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null;
 }
 
 // Stubs Storybook's browser-only modules so a project's preview config doesn't

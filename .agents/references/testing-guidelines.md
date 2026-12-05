@@ -11,7 +11,7 @@ Each workspace has its own `vitest.config.ts`, and `yarn test` runs each workspa
 | `packages/@storybook-astro/framework` | Unit tests for `src/**/*.test.ts` | `node` |
 | `packages/@storybook-astro/renderer` | Unit tests for `src/**/*.test.ts`. Build-only virtual modules resolve to empty modules and are replaced with `vi.mock` | `node` |
 | `packages/components` | Shared components, one test per framework folder (`src/<Component>/<framework>/*.test.ts`) | `happy-dom`, with `@testing-library/jest-dom` from `vitest.setup.ts` |
-| `integration/astro5`, `astro6`, `astro7` | Astro stories rendered through Astro SSR (`src/components/<Component>/*.test.ts`) | `node`. `lib/vitest-setup.ts` installs happy-dom's `window` and `document` as globals, and `.storybook/vitest.setup.ts` applies the preview's project annotations |
+| `integration/astro6`, `astro7` | Astro stories rendered through Astro SSR (`src/components/<Component>/*.test.ts`) | `node`. `lib/vitest-setup.ts` installs happy-dom's `window` and `document` as globals, and `.storybook/vitest.setup.ts` applies the preview's project annotations |
 
 The integration apps also have browser tests:
 
@@ -78,7 +78,7 @@ export const WithSlot = {
 | Svelte | `@storybook/svelte` | `await Default.run()` | `packages/components/src/Counter/svelte/Counter.test.ts` |
 | React | `@storybook/react-vite` | `createRoot` + `flushSync` | `packages/components/src/Counter/react/Counter.test.ts` |
 | Preact | `storybook/preview-api` with `@storybook/preact`'s `setProjectAnnotations` | Preact's `render` | `packages/components/src/Counter/preact/Counter.test.ts` |
-| Solid | `storybook/preview-api` with `storybook-solidjs-vite/renderer/solid-legacy` annotations (`renderer/solid1` on the Storybook 11 builds) | Not rendered; the test checks the composed story | `packages/components/src/Counter/solid/Counter.test.ts` |
+| Solid | `storybook/preview-api` with the Solid 1 annotations from `packages/components/solidPreviewAnnotations.ts`, which loads `storybook-solidjs-vite/renderer/solid1` on 11.x and `renderer/solid-legacy` on 10.6 to 10.x | Not rendered; the test checks the composed story | `packages/components/src/Counter/solid/Counter.test.ts` |
 
 Unmount what you render (`root.unmount()`, `render(null, element)`) and remove the container in a `finally` block, as those tests do.
 
@@ -89,7 +89,7 @@ Unmount what you render (`root.unmount()`, `render(null, element)`) and remove t
 
 ## Before Pushing
 
-The pre-PR checklist in [AGENTS.md](../../AGENTS.md#before-opening-a-pr) is `yarn lint`, `yarn lint:links` and `yarn test`. CI (`.github/workflows/build.yml`) also builds each integration app and runs `test:browser` and `test:storybook` for astro5, astro6 and astro7, on Storybook 10 and again on the Storybook 11 versions pinned in `scripts/storybook-next-versions.json`.
+The pre-PR checklist in [AGENTS.md](../../AGENTS.md#before-opening-a-pr) is `yarn lint`, `yarn lint:links` and `yarn test`. CI (`.github/workflows/build.yml`) also builds each integration app and runs `test:browser` for all four apps and `test:storybook` for astro6 and astro7, on the Storybook 11 the integration apps install (`build-and-test`) and again on the Storybook 10 versions pinned in `scripts/storybook-10-versions.json` (the `storybook-10` job).
 
 ## Best Practices
 

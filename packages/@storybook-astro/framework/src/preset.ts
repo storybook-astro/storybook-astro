@@ -1,4 +1,5 @@
 import { dirname } from 'node:path';
+import { logger } from 'storybook/internal/node-logger';
 import { fileURLToPath } from 'node:url';
 import type {
   ComponentsManifest,
@@ -8,19 +9,22 @@ import type {
   StoryDocsPayload,
   StoryDocsProviderInput
 } from 'storybook/internal/types';
-import type { StorybookConfigVite, FrameworkOptions } from './types.ts';
+import type { StorybookConfigVite, FrameworkOptions, ServerFrameworkOptions, StaticFrameworkOptions } from './types.ts';
 import { vitePluginStorybookAstroMiddleware } from './viteStorybookAstroMiddlewarePlugin.ts';
 import { viteStorybookRendererFallbackPlugin } from './viteStorybookRendererFallbackPlugin.ts';
 import { viteStorybookAstroRendererPlugin } from './viteStorybookAstroRendererPlugin.ts';
 import { vitePluginAstroComponentMarker } from './vitePluginAstroComponentMarker.ts';
 import { vitePluginAstroSvgComponentMarker } from './vitePluginAstroSvgComponentMarker.ts';
-import { vitePluginAstroBuildPrerender } from './vitePluginAstroBuildPrerender.ts';
-import { vitePluginAstroBuildServer } from './vitePluginAstroBuildServer.ts';
 import { vitePluginAstroFonts } from './vitePluginAstroFonts.ts';
+import { storyAstroImportsFile } from './serverApp/build.ts';
+import { buildStaticApp } from './serverApp/staticApp.ts';
+import { vitePluginServerAppBuild } from './serverApp/vitePluginServerAppBuild.ts';
+import { vitePluginStoryAstroImports } from './serverApp/vitePluginStoryAstroImports.ts';
 import { vitePluginAstroIntegrationOptsFallback } from './vitePluginAstroIntegrationOptsFallback.ts';
 import { vitePluginAstroVueFallback } from './vitePluginAstroVueFallback.ts';
 import { vitePluginAstroToolbarFallback } from './vitePluginAstroToolbarFallback.ts';
 import { resolveSanitizationOptions } from './lib/sanitization.ts';
+import { projectFrameworkRuntimePackages } from './lib/frameworkRuntimePackages.ts';
 import { mergeWithAstroConfig } from './vitePluginAstro.ts';
 import { vitePluginAstroOptimizeDeps } from './vitePluginAstroOptimizeDeps.ts';
 import { vitePluginSkipNativeReactRefresh } from './vitePluginSkipNativeReactRefresh.ts';
@@ -48,6 +52,29 @@ export const viteFinal: StorybookConfigVite['viteFinal'] = async (config, storyb
   // without them, and null with no framework config (#370).
   const frameworkOptions =
     (await presets.apply<FrameworkOptions | null | undefined>('frameworkOptions')) ?? {};
+
+  if (
+    configType === 'PRODUCTION' &&
+    frameworkOptions.renderMode === 'server' &&
+    typeof frameworkOptions.server?.adapter?.hooks !== 'object'
+  ) {
+    throw new Error(
+      "[storybook-astro] Server builds need an Astro adapter: set framework.options.server.adapter, e.g. node({ mode: 'standalone' }) from @astrojs/node."
+    );
+  }
+
+  // 2.0 dropped the separately hosted render server; say so rather than
+  // ignore a setting that used to point the preview at it.
+  if (
+    frameworkOptions.renderMode === 'server' &&
+    ((frameworkOptions.server as { serverUrl?: unknown } | undefined)?.serverUrl !== undefined ||
+      process.env.STORYBOOK_ASTRO_SERVER_URL)
+  ) {
+    logger.warn(
+      '[storybook-astro] server.serverUrl and STORYBOOK_ASTRO_SERVER_URL are no longer used: the render API is part of the Astro-built render app, on the Storybook origin. Set server.adapter for where it runs.'
+    );
+  }
+
   const resolveFrom = frameworkOptions.resolveFrom ?? dirname(configDir);
 
   // Auto-load fonts from the user's astro.config.* when the framework option
@@ -83,19 +110,22 @@ export const viteFinal: StorybookConfigVite['viteFinal'] = async (config, storyb
 
   config.envPrefix = mergeEnvPrefixes(config.envPrefix, 'STORYBOOK_');
 
+  // Story files and renderer glue can resolve physically different copies of
+  // a framework package (workspace hoisting limits, nested installs). Two
+  // copies of e.g. preact in the preview bundle break hooks at hydration, so
+  // force single instances in Storybook's own build too — the Astro apps
+  // storybook build builds apply the same list (serverApp/build.ts).
+  config.resolve = {
+    ...config.resolve,
+    dedupe: Array.from(
+      new Set([...(config.resolve?.dedupe ?? []), ...projectFrameworkRuntimePackages(config.root ?? process.cwd())])
+    )
+  };
+
   const { vitePlugin: storybookAstroMiddlewarePlugin, viteConfig } =
     await vitePluginStorybookAstroMiddleware(options);
 
-  // Every `.astro` file the iframe build's client graph reaches — story
-  // components, and anything imported only from `.storybook/preview.*` like a
-  // decorator's Wrapper.astro — passes through the marker plugin's `transform`
-  // hook. Server-mode builds need that full list to snapshot decorator/slot-only
-  // components the story index never mentions
-  // (docs/specs/decorators.md#server-snapshot), so collect it here and hand it
-  // to `vitePluginAstroBuildServer` below.
-  const clientAstroComponentIds = new Set<string>();
   const componentMarkerPlugin = vitePluginAstroComponentMarker({
-    onClientAstroModuleId: (moduleId) => clientAstroComponentIds.add(moduleId),
     docgen: await createDocgenIfEnabled(options, resolveFrom, storybookOptions)
   });
 
@@ -119,12 +149,38 @@ export const viteFinal: StorybookConfigVite['viteFinal'] = async (config, storyb
   } else {
     config.plugins.push(vitePluginAstroFonts({ fonts: options.fonts, root: options.resolveFrom }));
 
+    // Both modes build an Astro app at the end of this build: static mode
+    // prerenders each story with it, server mode serves it.
+    const appBuildOptions = {
+      // Where dev builds load Astro and astro.config from.
+      projectDir: resolveFrom,
+      configDir,
+      staticDir: (storybookOptions as Options & { outputDir: string }).outputDir
+    };
+
     if (renderMode === 'static') {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      config.plugins.push(vitePluginAstroBuildPrerender(options) as any);
+      config.plugins.push(
+        vitePluginServerAppBuild(
+          {
+            ...appBuildOptions,
+            // The app build takes astro.config's fonts unless the project set
+            // its own; the stories are composed with the fonts the preview loads.
+            frameworkOptions: { ...options, fonts: frameworkOptions.fonts } as StaticFrameworkOptions,
+            fonts: options.fonts
+          },
+          buildStaticApp
+        )
+      );
     } else {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      config.plugins.push(vitePluginAstroBuildServer(options, clientAstroComponentIds) as any);
+      // The render app has a page per story file, so the preview build
+      // records which components each story file uses.
+      config.plugins.push(
+        vitePluginStoryAstroImports(storyAstroImportsFile(resolveFrom)),
+        vitePluginServerAppBuild({
+          ...appBuildOptions,
+          frameworkOptions: frameworkOptions as ServerFrameworkOptions
+        })
+      );
     }
 
     config.build = {
@@ -222,6 +278,7 @@ export const viteFinal: StorybookConfigVite['viteFinal'] = async (config, storyb
     finalConfig.optimizeDeps.include = [];
   }
   const scannerBlindDeps = [
+    'storybook/internal/core-events',
     'storybook/internal/csf',
     'storybook/internal/docs-tools',
     'ts-dedent',
@@ -234,7 +291,7 @@ export const viteFinal: StorybookConfigVite['viteFinal'] = async (config, storyb
     }
   }
 
-  // The optimizer options differ between esbuild (Vite 6/7) and Rolldown
+  // The optimizer options differ between esbuild (Vite 7) and Rolldown
   // (Vite 8), so a plugin sets them once it knows which Vite is running.
   finalConfig.plugins = [...(finalConfig.plugins ?? []), vitePluginAstroOptimizeDeps()];
 
@@ -345,12 +402,34 @@ export const experimental_docgenProvider = async (
  * functions. From 11.0.0-rc.2 they're objects that carry the function as
  * `extract` (storybookjs/storybook#37205, #420). This checks the shape it was
  * given rather than the Storybook version, and hands back the same shape.
+ *
+ * The object shape also carries `printHole`, the module that registers the
+ * printer for the snippet templates the provider writes, so the Code panel,
+ * Show code and the `Source` block follow Controls (issue #444). Storybook
+ * registers one printer for the whole chain, so this provider sets its own
+ * over the next provider's, and drops the templates the next provider wrote
+ * for stories files this provider passes on: the Astro printer can't fill
+ * them, and those stories keep their snippets as written. If the module
+ * can't be resolved, the provider writes no templates and leaves the chain's
+ * printer as it is. That doesn't make an older renderer supported: the
+ * framework's entry (`definePreview`, `setProjectAnnotations`) imports
+ * `./sourceDecorator` and `./register-print-hole` from the renderer, so it
+ * needs the renderer release that matches it.
  */
 // eslint-disable-next-line camelcase -- the preset key Storybook core reads.
 export const experimental_storyDocsProvider = async (
-  next: StoryDocsProviderOnAnyVersion
+  next: StoryDocsProviderOnAnyVersion,
+  storybookOptions?: Options
 ): Promise<StoryDocsProviderOnAnyVersion> => {
-  const extractNext = typeof next === 'function' ? next : next.extract;
+  const printHole =
+    typeof next === 'function' ? undefined : resolveAstroPrintHole(await liveSnippetsMayBeOn(storybookOptions));
+  const fillsTemplates = printHole !== undefined;
+  const extractNext: ExtractStoryDocs =
+    typeof next === 'function'
+      ? next
+      : fillsTemplates
+        ? async (input) => withoutTemplates(await next.extract(input))
+        : next.extract;
 
   const extract: ExtractStoryDocs = async (input) => {
     let ours: StoryDocsPayload | undefined;
@@ -358,7 +437,7 @@ export const experimental_storyDocsProvider = async (
     try {
       const { buildStoryDocsPayload } = await import('./docgen/story-docs-payload.ts');
 
-      ours = await buildStoryDocsPayload(input);
+      ours = await buildStoryDocsPayload(input, { templates: fillsTemplates });
     } catch {
       // A stories file this provider can't handle, or a module that fails to
       // load on this Storybook version, shouldn't fail the request: the rest
@@ -367,18 +446,84 @@ export const experimental_storyDocsProvider = async (
     }
 
     // Merged over the rest of the chain, as `@storybook/react` merges its own.
+    // `stories` is ours alone, so no story keeps another provider's template.
     // Our snippets each import their component, so another provider's `import`
     // (which core prints above every snippet) is dropped.
     return ours ? { ...(await extractNext(input)), ...ours, import: undefined } : extractNext(input);
   };
 
-  return typeof next === 'function' ? extract : { ...next, extract };
+  if (typeof next === 'function') {
+    return extract;
+  }
+
+  return printHole ? { ...next, extract, printHole } : { ...next, extract };
 };
+
+let astroPrintHole: { path: string | undefined } | undefined;
+
+/**
+ * The renderer module that registers the Astro printer, or `undefined` when it
+ * can't be found. Storybook asks for the provider more than once per start, so
+ * it's resolved, and a failure warned about, once.
+ */
+function resolveAstroPrintHole(warnOnFailure: boolean): string | undefined {
+  if (!astroPrintHole) {
+    try {
+      astroPrintHole = {
+        path: fileURLToPath(import.meta.resolve('@storybook-astro/renderer/register-print-hole'))
+      };
+    } catch (error) {
+      astroPrintHole = { path: undefined };
+
+      if (!warnOnFailure) {
+        return undefined;
+      }
+
+      logger.warn(
+        `Astro snippets won't follow Controls: @storybook-astro/renderer/register-print-hole couldn't be loaded (${error instanceof Error ? error.message : String(error)}). Check that @storybook-astro/renderer is installed at the same version as @storybook-astro/framework.`
+      );
+    }
+  }
+
+  return astroPrintHole.path;
+}
+
+/**
+ * Whether Storybook may fill snippets with Controls changes: both flags are on
+ * by default on Storybook 11, so only one a project turned off rules it out.
+ */
+async function liveSnippetsMayBeOn(storybookOptions: Options | undefined): Promise<boolean> {
+  const features = (await storybookOptions?.presets.apply('features', {})) as
+    | Record<string, unknown>
+    | undefined;
+
+  return features?.docgenServer !== false && features?.experimentalLiveServerSnippets !== false;
+}
 
 type ExtractStoryDocs = (input: StoryDocsProviderInput) => Promise<StoryDocsPayload | undefined>;
 
 /** Before Storybook 11.0.0-rc.2 the provider is the function; from rc.2 it's an object holding it. */
 type StoryDocsProviderOnAnyVersion = ExtractStoryDocs | { extract: ExtractStoryDocs, printHole?: string };
+
+/** The payload without its stories' `template`s, or the payload itself when none has one. */
+function withoutTemplates(payload: StoryDocsPayload | undefined): StoryDocsPayload | undefined {
+  const stories = Object.entries(payload?.stories ?? {});
+
+  if (!payload || !stories.some(([, story]) => 'template' in story)) {
+    return payload;
+  }
+
+  return {
+    ...payload,
+    stories: Object.fromEntries(
+      stories.map(([id, story]) => {
+        const { template: _template, ...rest } = story as typeof story & { template?: unknown };
+
+        return [id, rest];
+      })
+    )
+  };
+}
 
 /**
  * Declares which engine produced the Docgen Server's payloads. With the

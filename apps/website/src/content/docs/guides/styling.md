@@ -3,7 +3,7 @@ title: Styling
 description: Set up global CSS, CSS frameworks, fonts, and static assets in Storybook.
 ---
 
-Astro component scoped styles work automatically — Storybook Astro handles them during rendering. Integrations, `vite.plugins`, `fonts`, `scopedStyleStrategy` and `compressHTML` from your `astro.config.*` are also picked up automatically, so most projects need very little Storybook-specific wiring. Other options, such as `site`, `base`, `markdown` or `vite` settings other than `plugins`, aren't read. The patterns below cover the cases that do need attention: global stylesheets and design tokens that live outside `astro.config.*`, path aliases, fonts loaded outside the Font Provider API, and static assets.
+Astro component scoped styles work automatically — Storybook Astro handles them during rendering. Integrations, `vite.plugins`, `fonts`, `scopedStyleStrategy` and `compressHTML` from your `astro.config.*` are also picked up automatically, so most projects need very little Storybook-specific wiring. In dev, other options, such as `site`, `base`, `markdown` or `vite` settings other than `plugins`, aren't read. Static and server builds render stories with `astro build`. Builds use your whole `astro.config` except the settings Storybook controls: where and how the app is built (`srcDir`, `outDir`, `publicDir`, `output`, `adapter`, `build.assets`, `build.assetsPrefix`, `build.client`, `build.server` and `build.serverEntry`, plus `build.format` and `build.concurrency` in static builds, and `vite.experimental.renderBuiltUrl`), how it's served (`base`, `trailingSlash`, `redirects`, and `i18n` apart from its locales and default locale), `devToolbar`, and `image.service`, which Storybook replaces with a passthrough service. The patterns below cover the cases that do need attention: global stylesheets and design tokens that live outside `astro.config.*`, path aliases, fonts loaded outside the Font Provider API, and static assets.
 
 ## Global CSS
 
@@ -42,7 +42,7 @@ const preview = {
 export default preview;
 ```
 
-A stylesheet imported by a component a story renders ships with that story, as it does on an Astro page, but only with the stories that render that component. Keep the `.storybook/preview.js` import if any story doesn't render the component or layout that imports the stylesheet. A story that does render it then loads the stylesheet twice, and the story's copy comes later in the `<head>`, so it wins over overrides in `preview.js` (removing the duplicate in dev is tracked in [issue #240](https://github.com/storybook-astro/storybook-astro/issues/240)).
+A stylesheet imported by a component a story renders ships with that story, as it does on an Astro page, but only with the stories that render that component. Keep the `.storybook/preview.js` import if any story doesn't render the component or layout that imports the stylesheet. A story that does render it then loads the stylesheet twice, and the story's copy comes later in the `<head>`, so it wins over overrides in `preview.js` (removing the duplicate in dev is tracked in [issue #427](https://github.com/storybook-astro/storybook-astro/issues/427)).
 
 The same goes for any stylesheet a story ships, from a component, a layout or a module either of them imports: it comes after the styles imported in `.storybook/preview.js`, so at equal specificity it wins. For example, a `:root` variable that `preview.css` sets and a component's `tokens.css` also sets takes the value from `tokens.css`. To override it in Storybook, use a more specific selector in `preview.css`, such as `html:root`.
 
@@ -124,7 +124,7 @@ The same Storybook-only `viteFinal` pattern shown for Tailwind works for UnoCSS 
 
 ## Path aliases
 
-If your project uses Vite path aliases (e.g. `~` or `@` pointing to `src/`), those aliases are defined in `astro.config.*` and aren't automatically available in Storybook's Vite config. Mirror them in `viteFinal`:
+If your project uses Vite path aliases (e.g. `~` or `@` pointing to `src/`), those aliases are defined in `astro.config.*` and aren't automatically available in Storybook's Vite config, which compiles your story files. (The Astro app a build renders stories with does read them.) Mirror them in `viteFinal`:
 
 ```javascript
 // .storybook/main.js
@@ -154,7 +154,7 @@ Match whatever aliases you have in your `astro.config.*` — `@`, `~`, `#`, etc.
 
 ### Astro Font Provider API
 
-If your project uses Astro 6's [Font Provider API](https://docs.astro.build/en/reference/font-provider-reference/) — `fonts: [...]` in `astro.config.*` with providers like `fontProviders.google()`, `fontProviders.bunny()`, etc. — Storybook auto-loads the array and stories get the family's `@font-face` CSS with no extra wiring. In dev it arrives with each story. In static and server builds, the font CSS is in the iframe head's `<style data-storybook-astro-fonts>`. In static builds, `<Font>` doesn't repeat it, except for a family whose fonts couldn't be resolved when the head was built.
+If your project uses Astro's [Font Provider API](https://docs.astro.build/en/reference/font-provider-reference/) — `fonts: [...]` in `astro.config.*` with providers like `fontProviders.google()`, `fontProviders.bunny()`, etc. — Storybook auto-loads the array and stories get the family's `@font-face` CSS with no extra wiring. In dev it arrives with each story. In static and server builds, the font CSS is in the iframe head's `<style data-storybook-astro-fonts>`. In static builds, `<Font>` doesn't repeat it, except for a family whose fonts couldn't be resolved when the head was built.
 
 ```javascript
 // astro.config.mjs
@@ -187,7 +187,9 @@ framework: {
 ```
 
 :::caution
-Stories rely on the provider's remote URLs (e.g. `fonts.gstatic.com`) at runtime — an offline Storybook will fall through to fallback families. Build-time font file emission, preload `<link>` tags, and Capsize-optimized fallback metrics are not generated. In server builds (`renderMode: 'server'`), the font CSS variables are defined, but a story that renders `<Font>` fails with `FontFamilyNotFound`. Use the CSS variables directly there. The `local` provider isn't supported yet ([#244](https://github.com/storybook-astro/storybook-astro/issues/244)): Storybook skips those families without a warning, and `<Font>` throws `FontFamilyNotFound` for them. Declare local fonts with `@font-face` in `.storybook/preview.css` instead (see [Self-hosted fonts](#self-hosted-fonts)), define the family's CSS variable there yourself (for example `:root { --font-custom: 'Custom', sans-serif; }`), and don't render `<Font>` for those families in stories.
+In dev, stories rely on the provider's remote URLs (e.g. `fonts.gstatic.com`) at runtime — an offline Storybook will fall through to fallback families — and build-time font file emission, preload `<link>` tags and Capsize-optimized fallback metrics are not generated. The `local` provider isn't supported in dev yet ([#244](https://github.com/storybook-astro/storybook-astro/issues/244)): Storybook skips those families without a warning, and `<Font>` throws `FontFamilyNotFound` for them. Declare local fonts with `@font-face` in `.storybook/preview.css` instead (see [Self-hosted fonts](#self-hosted-fonts)), define the family's CSS variable there yourself (for example `:root { --font-custom: 'Custom', sans-serif; }`), and don't render `<Font>` for those families in stories.
+
+Server and static builds are built with `astro build`, which handles fonts as it does for your site, and `<Font>` renders there. A static build's preview still loads the families its head defines from the provider's URLs, as in dev.
 :::
 
 ### npm font packages

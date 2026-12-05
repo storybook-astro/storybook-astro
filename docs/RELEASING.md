@@ -8,7 +8,7 @@ Step-by-step guide for publishing a new version of `@storybook-astro/framework` 
 
 **What gets published**: Only `packages/@storybook-astro/framework` and `packages/@storybook-astro/renderer`. The website, integration examples, and component library are not published.
 
-**Branch rule**: Releases always tag from `main`. Never tag on `develop` or a feature branch — the publish workflow triggers on any `v*` tag push, regardless of branch. The one exception is a [hotfix while a canary is on `main`](#hotfix-while-a-canary-is-on-main).
+**Branch rule**: Releases always tag from `main`. Never tag on `develop` or a feature branch — the publish workflow triggers on any `v*` tag push, regardless of branch. The exceptions are a [hotfix while a canary is on `main`](#hotfix-while-a-canary-is-on-main) and a [1.x hotfix](#1x-hotfix-astro-5), tagged on `1.x`.
 
 **Milestone**: Each release has a GitHub milestone named for its version (`1.15.0`). Before you tag, every open issue on it is either fixed on `develop` or moved to the next release's milestone. Setting a milestone needs the API, because `gh issue edit --milestone` and `gh pr edit --milestone` fail in this repo (they still query the retired classic Projects):
 
@@ -73,7 +73,7 @@ In `CHANGELOG.md`, turn the `[Unreleased]` entries into the new version's sectio
 - Smoke test infrastructure catches broken dist before publish (#54)
 ```
 
-Use these section headings as needed: `Added`, `Changed`, `Fixed`, `Deprecated`, `Removed`, `Security`.
+Use these section headings as needed: `Added`, `Changed`, `Fixed`, `Deprecated`, `Removed`, `Security`. A major release also opens with `Breaking changes`: a short list of what users must change, linking the migration guide, with each item's full entry under `Changed` or `Removed`. In the website changelog it stays first, one line per item.
 
 Then add a condensed version of the section to `apps/website/src/content/docs/reference/changelog.md`: one line per change, grouping related issues. That page lists released versions only and never has an `[Unreleased]` section.
 
@@ -90,7 +90,7 @@ yarn lint
 # Link check
 yarn lint:links
 
-# Unit and integration tests (every workspace, including the Astro 5, 6 and 7 apps)
+# Unit and integration tests (every workspace, including the Astro 6 and 7 apps)
 yarn test
 
 # Clean build
@@ -102,7 +102,7 @@ yarn build:packages
 yarn smoke
 ```
 
-`yarn smoke` takes a few minutes. It creates a fresh Astro 5, Astro 6 and Astro 7 project in `/tmp/`, installs the packed tarballs, runs `storybook build`, and runs the component tests. If it fails, the working directory is preserved at `/tmp/sb-smoke-*` for inspection.
+`yarn smoke` takes a few minutes. It creates a fresh Astro 6 and Astro 7 project in `/tmp/`, installs the packed tarballs, runs `storybook build`, and runs the component tests. If it fails, the working directory is preserved at `/tmp/sb-smoke-*` for inspection.
 
 ### 5. Commit and push to `develop`
 
@@ -141,10 +141,12 @@ git push origin v1.0.4
 This triggers the **Publish to npm** workflow (`.github/workflows/publish.yml`), which:
 
 1. Lints and clean-builds both packages
-2. Runs the Astro 7, 6 and 5 integration tests
-3. Runs smoke tests — tarball install on Astro 5, 6 and 7, storybook build + vitest
+2. Runs the Astro 7 and 6 integration tests
+3. Runs smoke tests — tarball install on Astro 6 and 7, storybook build + vitest
 4. Publishes renderer then framework with the `beta` dist-tag
 5. Promotes both to `latest`
+
+A stable release of an older major than `latest` (a [1.x hotfix](#1x-hotfix-astro-5) once 2.x is out) is published under `latest-<major>` instead (`<label>-<major>`, such as `beta-1` or `rc-1`, for a pre-release), and `latest` stays where it is. A stable or beta release that isn't newer than `latest` under semver (a late beta of a version already out, say) fails the workflow before anything is published.
 
 ### 8. Verify the publish
 
@@ -158,7 +160,7 @@ npm view @storybook-astro/framework dist-tags
 npm view @storybook-astro/renderer dist-tags
 ```
 
-`latest` should point to the new version. If it doesn't, see [If the workflow fails](#if-the-workflow-fails) below.
+`latest` should point to the new version. If it doesn't, see [If the workflow fails](#if-the-workflow-fails) below. A release of an older major than `latest` (a [1.x hotfix](#1x-hotfix-astro-5) once 2.x is out) should instead be on `latest-<major>`, with `latest` unchanged.
 
 ### 9. Sync `develop` with `main` (optional)
 
@@ -293,6 +295,68 @@ Branch from the latest stable tag instead of `main`, and publish from the fix br
 
 ---
 
+## 1.x hotfix (Astro 5)
+
+2.0 drops Astro 5 ([#433](https://github.com/storybook-astro/storybook-astro/issues/433)). The `1.x` branch starts at `4de8c43` on `main`: the 1.19.1 release plus docs-only commits. It takes fixes that Astro 5 users need. It's protected like `develop`: a PR needs one approving review and the PR direction check, and only `lukemcd` and `slawekkolodziej` can bypass that. A maintainer's own hotfix PR doesn't wait for a second review: once its checks pass, merge it with the bypass. Fix on `1.x` only what can't wait for those users to move to 2.x.
+
+`1.x` never merges into `develop` or `main`, and they never merge into it. The `Branch Protection` workflow fails a PR to `develop`, `main` or `website` that brings in `1.x` commits, and a PR to `1.x` that brings in commits from any of them, whatever the branch is called. It's a required check on `develop` and `1.x`, so such a PR can't merge there; `main` has no branch protection, so check a PR to `main` yourself. A fix that also applies to 2.x goes to `develop` in its own PR. PRs to `1.x` run the build and smoke checks, and `1.x`'s `publish.yml` has the `latest-<major>` rule from [step 7](#7-tag-on-main-and-push) of the standard release.
+
+### 1. Branch from `1.x`
+
+```bash
+git fetch origin
+git checkout -b fix/1.x-describe-the-bug origin/1.x
+```
+
+### 2. Fix, test, validate
+
+Run the full check sequence from step 4 of the standard release. On `1.x`, `yarn smoke` covers Astro 5, 6 and 7.
+
+### 3. Bump the patch version and update both changelogs
+
+In both `package.json` files, increment the patch number only (`1.19.2`). Add the entry to `CHANGELOG.md` and `apps/website/src/content/docs/reference/changelog.md`.
+
+### 4. Open a PR to `1.x`
+
+```bash
+git push origin fix/1.x-describe-the-bug
+gh pr create --base 1.x --title "fix: describe the bug"
+```
+
+If the fix applies to 2.x too, port it in a separate PR from a branch cut from `develop`.
+
+### 5. Tag on `1.x`
+
+After the PR merges:
+
+```bash
+git checkout 1.x
+git pull origin 1.x
+git tag v1.19.2
+git push origin v1.19.2
+```
+
+The tag runs the publish workflow as it is on `1.x`, which tests Astro 5, 6 and 7.
+
+### 6. Verify the publish
+
+Check the workflow and dist-tags as in [step 8](#8-verify-the-publish) of the standard release. Which tag the hotfix gets depends on what `latest` is:
+
+- **While `latest` is a 1.x version** (until the first 2.x stable or beta publishes), the hotfix becomes `latest` like any stable release.
+- **Once `latest` is 2.x**, the hotfix is published under `latest-1` and `latest` doesn't move. `npm view @storybook-astro/framework dist-tags` shows `latest-1: 1.19.2`. Astro 5 users install it with `npm install @storybook-astro/framework@latest-1`. A 1.x pre-release goes to `<label>-1` (`beta-1`, `rc-1`), so it never reaches them that way.
+
+### 7. Changelogs on `develop` and the website
+
+Add the release's entries to `CHANGELOG.md` and the website changelog on `develop` in a changelog-only PR, so the history on `main` lists it.
+
+While `latest` is 1.x, the site documents 1.x, so the changelog line goes to `website` too. Cherry-pick that changelog-only commit onto a branch from `website` and open a PR to `website`. Don't merge `1.x` into `website`: it would bring the 1.x version numbers and the fix's code along, and the next `develop` → `website` release merge would conflict on them. Once 2.x ships to `website`, the line reaches the site with the next 2.x release instead.
+
+### 8. Thank the reporter
+
+As in hotfix step 8.
+
+---
+
 ## Website-only changes
 
 Changes to `apps/website/` only — documentation updates, styling, copy — do **not** need a release:
@@ -329,7 +393,9 @@ npm view @storybook-astro/renderer dist-tags
 npm view @storybook-astro/framework dist-tags
 ```
 
-If the `beta` tag is set but `latest` isn't promoted, promote manually:
+A release of an older major than `latest` (a 1.x hotfix once 2.x is out) is published straight under `latest-<major>`, with no `beta` step and no promotion. If only one of its packages made it, publish the other from the `1.x` tag with `yarn npm publish --tag latest-1 --access public` (after the clean build below); if neither did, run the fallback below with `--tag latest-1`. Never move `latest` to it.
+
+For any other stable or beta release, if the `beta` tag is set but `latest` isn't promoted, promote manually:
 
 ```bash
 npm dist-tag add @storybook-astro/renderer@1.0.4 latest
@@ -364,6 +430,7 @@ npm dist-tag add @storybook-astro/framework@1.0.4 latest
 | Feature / fix | `develop` | `develop` → `main` + `website` | Yes | `main` |
 | Canary / preview | `develop` | `main` only (not `website`) | Yes (pre-release label) | `main` |
 | Hotfix | `main` | PRs to `main` + `develop`, then `main` → `website` after publish | Patch only | `main` |
+| 1.x hotfix (Astro 5) | `1.x` | PR to `1.x`; changelog PR to `develop`, and to `website` while `latest` is 1.x | Patch only | `1.x` |
 | Website-only | `main` | `main` + `website` | No | — |
 
 ### Key commands
@@ -372,7 +439,7 @@ npm dist-tag add @storybook-astro/framework@1.0.4 latest
 yarn lint                          # Lint check
 yarn test                          # Unit + portable story tests
 yarn build:packages                # Build both packages (after rm -rf dist)
-yarn smoke                         # Full tarball smoke test (Astro 5 + 6 + 7)
+yarn smoke                         # Full tarball smoke test (Astro 6 + 7)
 yarn smoke 6 fresh                 # Smoke test Astro 6 only
 yarn smoke both upgrade            # Upgrade scenario (requires packages on npm)
 git tag vX.Y.Z && git push origin vX.Y.Z   # Trigger publish workflow

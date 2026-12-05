@@ -38,11 +38,10 @@ storybook-astro/
 ├── apps/
 │   └── website/                  # Private: documentation website (Astro)
 ├── integration/                  # Private: Storybook apps that consume the packages
-│   ├── astro5/                   # Astro 5, Vite 6, port 6007
 │   ├── astro6/                   # Astro 6, Vite 7, port 6006
 │   └── astro7/                   # Astro 7, Vite 8, port 6008
 ├── smoke/                        # Templates for the pre-publish smoke test
-├── scripts/                      # Doc link check, smoke test, Storybook next-version switch
+├── scripts/                      # Doc link check, smoke test, Storybook version switch (next, pinned 10)
 ├── docs/                         # GETTING_STARTED, TROUBLESHOOTING, RELEASING, specs/
 ├── AGENTS.md                     # AI development guide
 ├── CONTRIBUTING.md
@@ -76,7 +75,6 @@ yarn dev:packages
 yarn dev
 
 # One integration app
-yarn workspace @storybook-astro/integration-astro5 dev
 yarn workspace @storybook-astro/integration-astro6 dev
 yarn workspace @storybook-astro/integration-astro7 dev
 
@@ -126,7 +124,7 @@ The main ones:
 
 ## Astro Version Support
 
-Astro 5 (5.5.3+), 6 and 7 are supported. The integration apps pin Astro 5.17.2, 6.4.8 and 7.4.13. The code that adapts to each version is listed in [AGENTS.md's Astro Version Compatibility Layers](../../AGENTS.md#astro-version-compatibility-layers).
+Astro 6 and 7 are supported (Astro 5 only on 1.x). The integration apps pin Astro 6.4.8 and 7.4.13. The code that adapts to each version is listed in [AGENTS.md's Astro Version Compatibility Layers](../../AGENTS.md#astro-version-compatibility-layers).
 
 ## Development Workflow
 
@@ -146,9 +144,9 @@ Read in this order:
 
 From the `package.json` files:
 
-- **Node.js**: 20.16.0+, 22.19.0+, or 24.0.0+
+- **Node.js**: 22.19.0+ or 24+
 - **Yarn**: 4.12.0
 - **TypeScript**: 5.8.3+ in the repo; the framework accepts TypeScript 5 or 6
-- **Vite**: 6.4.1+, 7, or 8
-- **Storybook**: 10 (the integration apps use 10.6.0)
-- **Astro**: 5.5.3+, 6, or 7
+- **Vite**: 7 or 8
+- **Storybook**: 10 or 11 (the integration apps use 11.0.2; the storybook-10 CI job pins 10.6.10)
+- **Astro**: 6 or 7 (Astro 5 is supported only on 1.x)

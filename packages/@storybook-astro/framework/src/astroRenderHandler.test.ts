@@ -79,7 +79,6 @@ function createHandler(options: {
   sanitization?: SanitizationOptions;
   renderToString?: FakeRenderToString;
   loadComponentStyles?: (componentIds: string[]) => Promise<ComponentStyles>;
-  failOnStyleError?: boolean;
 }) {
   const renderToString = vi.fn(options.renderToString ?? defaultRenderToString);
   const loadModule = vi.fn(async (id: string) => ({ default: options.components[id] }));
@@ -88,8 +87,7 @@ function createHandler(options: {
     container: { renderToString } as unknown as Parameters<typeof createAstroRenderHandler>[0]['container'],
     sanitization: options.sanitization,
     loadModule,
-    loadComponentStyles: options.loadComponentStyles,
-    failOnStyleError: options.failOnStyleError
+    loadComponentStyles: options.loadComponentStyles
   });
 
   return { handler, renderToString };
@@ -195,17 +193,15 @@ describe('createAstroRenderHandler — resolving a decorator root node', () => {
     expect(String(storySlots.footer)).toBe('<p>footer</p>');
   });
 
-  // Server mode loads components from a deployed snapshot at a different path
-  // than the client-sent moduleId (`resolveSnapshotComponentPath` in
-  // `server/index.ts`), so Astro's compiler embeds `.moduleId` from the
-  // *snapshot* path on the loaded factory — not the original id the request
-  // carries as `component`/the marker's `moduleId`. The story leaf must still
+  // Astro's compiler embeds `.moduleId` from wherever it compiled the file,
+  // which need not be the id the request carries as `component`/the marker's
+  // `moduleId` (1.x's server mode compiled a snapshot copy elsewhere). The story leaf must still
   // be recognized by *which load it came from*, not by comparing that embedded
   // `.moduleId` string against the request's `component`.
   test('recognizes the story leaf even when the loaded component reports a different moduleId (server-mode snapshot remap)', async () => {
     // The loaded factory's own `.moduleId` (as Astro's compiler embedded it while
     // compiling the snapshot copy) deliberately differs from the request's
-    // `component`/marker moduleId, simulating `resolveSnapshotComponentPath`.
+    // `component`/marker moduleId, as 1.x's snapshot copy of a component did.
     const snapshotStoryFactory = fakeComponent('/snapshot/project/Story.astro');
     const loadModule = vi.fn(async (id: string) => ({
       default: id === 'Wrapper.astro' ? fakeComponent('Wrapper.astro') : snapshotStoryFactory
@@ -482,26 +478,6 @@ describe('createAstroRenderHandler — component styles', () => {
     } finally {
       warn.mockRestore();
     }
-  });
-
-  test('fails the render in a static build, naming each module whose styles failed', async () => {
-    const { handler } = createHandler({
-      components: { 'Button.astro': fakeComponent('Button.astro') },
-      loadComponentStyles: async () => ({
-        stylesheets: ['.button { color: red; }'],
-        failures: [
-          { moduleId: 'Button.astro?astro&type=style&index=1&lang.scss', error: new Error('Sass syntax error') },
-          { moduleId: 'Icon.astro', error: new Error('not in the SSR module graph') }
-        ]
-      }),
-      failOnStyleError: true
-    });
-
-    await expect(handler({ component: 'Button.astro' })).rejects.toThrow(
-      '[storybook-astro] Could not load component styles:\n' +
-        '- Button.astro?astro&type=style&index=1&lang.scss: Sass syntax error\n' +
-        '- Icon.astro: not in the SSR module graph'
-    );
   });
 
   test('a "</style" inside the CSS does not end the style tag early', async () => {

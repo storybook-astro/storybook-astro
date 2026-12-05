@@ -8,7 +8,6 @@ import type { Integration } from './integrations/index.ts';
 import type { SanitizationOptions } from './lib/sanitization.ts';
 import type { ComponentStyles } from './lib/componentStyles.ts';
 import { resolveAliasedIsland } from './lib/resolve-aliased-island.ts';
-import { toFsPath } from './lib/staticHtmlRewriting.ts';
 import { resolveStoryModuleMock } from './module-mocks.ts';
 import { addRenderers, resolveClientModules } from 'virtual:astro-container-renderers';
 
@@ -102,4 +101,11 @@ export async function handlerFactory(
     invalidateModuleGraph: options?.invalidateModuleGraph,
     loadComponentStyles: options?.loadComponentStyles
   });
+}
+
+/** A file path as Vite's dev server serves it: through its `/@fs/` route. */
+function toFsPath(sourcePath: string) {
+  const normalizedPath = sourcePath.replace(/\\/g, '/');
+
+  return normalizedPath.startsWith('/') ? `/@fs${normalizedPath}` : `/@fs/${normalizedPath}`;
 }

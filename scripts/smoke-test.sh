@@ -4,7 +4,7 @@
 # Usage:
 #   bash scripts/smoke-test.sh [astro-version] [scenario]
 #
-#   astro-version : 5 | 6 | 7 | both  (default: both)
+#   astro-version : 6 | 7 | both  (default: both)
 #   scenario      : fresh | upgrade | both  (default: fresh)
 #
 # Examples:
@@ -181,7 +181,7 @@ pack_packages
 
 versions=()
 if [ "$ASTRO_VERSION" = "both" ]; then
-  versions=(5 6 7)
+  versions=(6 7)
 else
   versions=("$ASTRO_VERSION")
 fi
