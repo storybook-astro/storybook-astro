@@ -409,6 +409,9 @@ function methodArgSources(argsNode: unknown): string[] {
  */
 type AstNode = { type: string; [key: string]: unknown };
 
+/** A date-only ISO string (read as UTC) or a date string that ends in `Z` or an offset. */
+const ZONED_DATE = /^\d{4}-\d{2}-\d{2}$|(?:Z|[+-]\d{2}:?\d{2})$/i;
+
 /**
  * Source text for the warning that names what couldn't be read. Storybook 11
  * renamed `sourceOf` to `oneLineTextOf`; a named import of the one a version
@@ -497,7 +500,9 @@ function readValue(rawNode: AstNode, unresolved: string[], spies: ReadonlySet<st
       if (callee.type === 'Identifier' && callee.name === 'Date' && argument && rest.length === 0) {
         const value = readValue(argument, unresolved, spies);
 
-        if (typeof value === 'string' || typeof value === 'number') {
+        // A string without a time zone is read in the zone of whoever runs
+        // it, so the build machine's time could differ from the canvas's.
+        if (typeof value === 'number' || (typeof value === 'string' && ZONED_DATE.test(value))) {
           return new Date(value);
         }
       }

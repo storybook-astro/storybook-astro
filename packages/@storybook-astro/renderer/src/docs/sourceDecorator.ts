@@ -71,7 +71,11 @@ export const sourceDecorator = (
     }
 
     if (!storybookEmitsSnippets()) {
-      emitTransformCode(code, context);
+      // A `docs.source.transform` that throws is logged, as on the path below,
+      // rather than left as an unhandled rejection.
+      (async () => emitTransformCode(code, context))().catch((error: unknown) => {
+        console.warn('[storybook-astro] Show code skipped: docs.source.transform failed', error);
+      });
 
       return;
     }
@@ -180,7 +184,8 @@ async function storybookShowsThisSnippet(context: StoryContext<AstroRenderer>): 
       !hasUnfollowableArg(story.template) &&
       story.snippet !== undefined &&
       story.snippet === astroSourceFor(context, context.initialArgs) &&
-      !slotsWereUnset(context)
+      // A `slots` the story sets and a control unset, which the template can't follow.
+      !(context.initialArgs?.slots !== undefined && context.args?.slots === undefined)
     );
   } catch {
     return false;
@@ -274,8 +279,11 @@ function showAfterStorybooksSnippet(code: string, context: StoryContext<AstroRen
       // these args, Storybook's snippet for them brings this one back.
       latest.storybookMovedOn = args !== undefined && !sameArgs(args, latest.context.unmappedArgs);
 
+      // After Storybook's snippet has reached every listener: the channel
+      // calls them in the order they were added, and a Docs block added after
+      // this one would otherwise get this snippet before Storybook's.
       if (!latest.storybookMovedOn) {
-        void emitOwnSnippet(latest.code, latest.context);
+        queueMicrotask(() => void emitOwnSnippet(latest.code, latest.context));
       }
     });
   }
@@ -347,11 +355,6 @@ function hasUnfollowableArg(template: unknown): boolean {
     Array.isArray(template) &&
     template.some((segment) => (segment as { kind?: unknown } | null)?.kind === 'unfollowable')
   );
-}
-
-/** Whether the story sets `slots` and its current args no longer do. */
-function slotsWereUnset(context: StoryContext<AstroRenderer>): boolean {
-  return context.initialArgs?.slots !== undefined && context.args?.slots === undefined;
 }
 
 type StoryDocsInput = { id: string; scope: 'all' };

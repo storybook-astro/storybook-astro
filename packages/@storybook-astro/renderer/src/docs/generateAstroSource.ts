@@ -96,7 +96,7 @@ export function generateAstroSource(
   args: Record<string, ArgValue> = {},
   options: AstroSourceOptions = {}
 ): string {
-  return snippetTemplate(componentName, args, options)
+  return generateAstroTemplate(componentName, args, options)
     .map((segment) => (typeof segment === 'string' ? segment : segment.text))
     .join('');
 }
@@ -161,33 +161,26 @@ export type AstroSnippetTemplate = Array<string | AstroTemplateHole>;
  * per line) is decided here, from the story's args, and a changed value
  * prints into it.
  *
- * A template always imports its component. Each frontmatter `const` prints
- * its own blank line after the import, so clearing one leaves the others as a
+ * A template Storybook fills needs `importPath`, so it always imports its
+ * component (`generateAstroSource` joins one without it, too). Each
+ * frontmatter `const` prints its own blank line after the import, so clearing one leaves the others as a
  * fresh snippet prints them; without the import, clearing every `const` would
  * leave an empty frontmatter a fresh snippet doesn't have.
  */
 export function generateAstroTemplate(
   componentName: string,
   args: Record<string, ArgValue>,
-  options: AstroSourceOptions & { importPath: string }
-): AstroSnippetTemplate {
-  return snippetTemplate(componentName, args, options);
-}
-
-function snippetTemplate(
-  componentName: string,
-  args: Record<string, ArgValue>,
   options: AstroSourceOptions
 ): AstroSnippetTemplate {
   try {
-    return buildSnippetTemplate(componentName, args, options);
+    return snippetTemplate(componentName, args, options);
   } catch (error) {
     // A getter or `toJSON` that throws: callers log or skip the arg's own error.
     throw error instanceof ArgReadError ? error.cause : error;
   }
 }
 
-function buildSnippetTemplate(
+function snippetTemplate(
   componentName: string,
   args: Record<string, ArgValue>,
   options: AstroSourceOptions
@@ -727,9 +720,14 @@ function uniqueConstName(
 ): string {
   const base = propName.replace(/[^A-Za-z0-9_$]/g, '') || 'value';
   // `const class = …` doesn't parse, so a reserved word gets a prefix too, as
-  // do `Astro` and the `$$` names the Astro compiler declares in the module.
+  // do `Astro`, `Fragment` and the `$$` names the Astro compiler declares in
+  // the module.
   const safe =
-    /^[A-Za-z_$]/.test(base) && !RESERVED_WORDS.has(base) && base !== 'Astro' && !base.startsWith('$$')
+    /^[A-Za-z_$]/.test(base) &&
+    !RESERVED_WORDS.has(base) &&
+    base !== 'Astro' &&
+    base !== 'Fragment' &&
+    !base.startsWith('$$')
       ? base
       : `_${base}`;
   const taken = (candidate: string) =>

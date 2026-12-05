@@ -32,6 +32,19 @@ const channel = {
   }
 };
 
+/**
+ * A Docs block (`SourceContainer`) listening on the channel from now on, so
+ * after the decorator when the story rendered in the canvas first. Returns the
+ * snippets it receives, in the order it receives them.
+ */
+function docsBlock(): SnippetRendered[] {
+  const received: SnippetRendered[] = [];
+
+  channel.on('snippet-rendered', (payload) => received.push(payload));
+
+  return received;
+}
+
 /** The snippets the decorator emitted itself on Storybook 11, which it marks `previewOnly`. */
 const ownEmits = () => channel.payloads.filter((payload) => payload.previewOnly);
 
@@ -618,6 +631,24 @@ describe('on Storybook 10 with the Docgen Server on', () => {
     vi.unstubAllGlobals();
   });
 
+  test('a docs.source.transform that throws is logged, not left as an unhandled rejection', async () => {
+    vi.stubGlobal('FEATURES', { experimentalDocgenServer: true });
+    emitTransformCode.mockRejectedValueOnce(new Error('formatter failed'));
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    try {
+      sourceDecorator(storyFn, context());
+      await settle();
+
+      expect(warn).toHaveBeenCalledWith(
+        expect.stringContaining('docs.source.transform failed'),
+        expect.objectContaining({ message: 'formatter failed' })
+      );
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
   test('the snippet is emitted right away from the current args, without asking for story docs', () => {
     vi.stubGlobal('FEATURES', { experimentalDocgenServer: true });
     getService.mockReset();
@@ -657,6 +688,19 @@ describe('on Storybook 11 with live snippets off', () => {
 
     expect(ownEmits()).toHaveLength(2);
     expect(channel.sources.at(-1)).toContain('<Card title="Bye" />');
+  });
+
+  test('a Docs block that started listening after the decorator also ends on its snippet', async () => {
+    sourceDecorator(storyFn, context({ args: { title: 'Bye' }, initialArgs: { title: 'Hello' } }));
+    await settle();
+
+    // A Docs page opened after the story rendered in the canvas.
+    const received = docsBlock();
+
+    channel.emit({ id: 'astro-card--default', args: { title: 'Bye' }, source: providerSnippet({ title: 'Hello' }) });
+    await settle();
+
+    expect(received.at(-1)?.source).toContain('<Card title="Bye" />');
   });
 
   test("a Storybook snippet that arrives while the decorator's own is on its way still ends with the decorator's", async () => {

@@ -415,9 +415,11 @@ export const experimental_docgenProvider = async (
  */
 // eslint-disable-next-line camelcase -- the preset key Storybook core reads.
 export const experimental_storyDocsProvider = async (
-  next: StoryDocsProviderOnAnyVersion
+  next: StoryDocsProviderOnAnyVersion,
+  storybookOptions?: Options
 ): Promise<StoryDocsProviderOnAnyVersion> => {
-  const printHole = typeof next === 'function' ? undefined : resolveAstroPrintHole();
+  const printHole =
+    typeof next === 'function' ? undefined : resolveAstroPrintHole(await liveSnippetsMayBeOn(storybookOptions));
   const fillsTemplates = printHole !== undefined;
   const extractNext: ExtractStoryDocs =
     typeof next === 'function'
@@ -461,7 +463,7 @@ let astroPrintHole: { path: string | undefined } | undefined;
  * can't be found. Storybook asks for the provider more than once per start, so
  * it's resolved, and a failure warned about, once.
  */
-function resolveAstroPrintHole(): string | undefined {
+function resolveAstroPrintHole(warnOnFailure: boolean): string | undefined {
   if (!astroPrintHole) {
     try {
       astroPrintHole = {
@@ -469,6 +471,11 @@ function resolveAstroPrintHole(): string | undefined {
       };
     } catch (error) {
       astroPrintHole = { path: undefined };
+
+      if (!warnOnFailure) {
+        return undefined;
+      }
+
       logger.warn(
         `Astro snippets won't follow Controls: @storybook-astro/renderer/register-print-hole couldn't be loaded (${error instanceof Error ? error.message : String(error)}). Check that @storybook-astro/renderer is installed at the same version as @storybook-astro/framework.`
       );
@@ -476,6 +483,18 @@ function resolveAstroPrintHole(): string | undefined {
   }
 
   return astroPrintHole.path;
+}
+
+/**
+ * Whether Storybook may fill snippets with Controls changes: both flags are on
+ * by default on Storybook 11, so only one a project turned off rules it out.
+ */
+async function liveSnippetsMayBeOn(storybookOptions: Options | undefined): Promise<boolean> {
+  const features = (await storybookOptions?.presets.apply('features', {})) as
+    | Record<string, unknown>
+    | undefined;
+
+  return features?.docgenServer !== false && features?.experimentalLiveServerSnippets !== false;
 }
 
 type ExtractStoryDocs = (input: StoryDocsProviderInput) => Promise<StoryDocsPayload | undefined>;

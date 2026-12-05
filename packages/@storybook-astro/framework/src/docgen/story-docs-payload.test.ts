@@ -78,7 +78,11 @@ beforeAll(() => {
     '',
     "export const FromString = { args: { when: new Date('2024-01-15T00:00:00.000Z') } };",
     '',
-    'export const FromParts = { args: { when: new Date(2024, 0, 15) } };'
+    'export const FromParts = { args: { when: new Date(2024, 0, 15) } };',
+    '',
+    "export const DateOnly = { args: { when: new Date('2024-01-15') } };",
+    '',
+    "export const LocalTime = { args: { when: new Date('2024-01-15T10:00') } };"
   ]);
 
   write('Unreadable.stories.jsx', [
@@ -420,6 +424,20 @@ describe('dates', () => {
     const payload = await build('Dates.stories.jsx', 'Astro/Dates');
 
     expect(payload!.stories['astro-dates--from-string'].snippet).toContain('2024-01-15T00:00:00.000Z');
+  });
+
+  test('a date-only string prints as that day, as the browser reads it (UTC)', async () => {
+    const payload = await build('Dates.stories.jsx', 'Astro/Dates');
+
+    expect(payload!.stories['astro-dates--date-only'].snippet).toContain('2024-01-15T00:00:00.000Z');
+  });
+
+  test("a date-time without a time zone isn't read in the build machine's zone", async () => {
+    const payload = await build('Dates.stories.jsx', 'Astro/Dates');
+    const story = payload!.stories['astro-dates--local-time'];
+
+    expect(story.snippet).toBeUndefined();
+    expect(story.warning).toContain('2024-01-15T10:00');
   });
 
   test('a date built from parts is not read as a timestamp from its first part', async () => {
