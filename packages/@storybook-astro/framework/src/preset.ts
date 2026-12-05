@@ -278,6 +278,7 @@ export const viteFinal: StorybookConfigVite['viteFinal'] = async (config, storyb
     finalConfig.optimizeDeps.include = [];
   }
   const scannerBlindDeps = [
+    'storybook/internal/core-events',
     'storybook/internal/csf',
     'storybook/internal/docs-tools',
     'ts-dedent',
