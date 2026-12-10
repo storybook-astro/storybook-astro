@@ -124,7 +124,7 @@ The main ones:
 
 ## Astro Version Support
 
-Astro 6 and 7 are supported (Astro 5 only on 1.x). The integration apps pin Astro 6.4.8 and 7.4.13. The code that adapts to each version is listed in [AGENTS.md's Astro Version Compatibility Layers](../../AGENTS.md#astro-version-compatibility-layers).
+Astro 6 and 7 are supported (Astro 5 only on 1.x). The integration apps pin Astro 6.4.8 and 7.5.0. The code that adapts to each version is listed in [AGENTS.md's Astro Version Compatibility Layers](../../AGENTS.md#astro-version-compatibility-layers).
 
 ## Development Workflow
 
