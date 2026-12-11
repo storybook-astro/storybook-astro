@@ -56,6 +56,14 @@ describe('dependency optimizer options follow the Vite that runs the config (#37
     expect(optimizeDepsFor(vite8).rolldownOptions.external).toContain('virtual:astro:vue-app');
   });
 
+  // @astrojs/vue 7.1.3+ imports its app module under this name instead.
+  test("@astrojs/vue 7.1's app entrypoint module stays external", () => {
+    const id = 'virtual:astro:app-entrypoint/@astrojs/vue';
+
+    expect(optimizeDepsFor(vite7).esbuildOptions.external).toContain(id);
+    expect(optimizeDepsFor(vite8).rolldownOptions.external).toContain(id);
+  });
+
   test("a later plugin adding externals to one server's config doesn't change another's", () => {
     optimizeDepsFor(vite8).rolldownOptions.external.push('some-other-module');
 

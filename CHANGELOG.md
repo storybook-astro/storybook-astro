@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- Storybook's dependency optimizer leaves `virtual:astro:app-entrypoint/@astrojs/vue` external, as it does `virtual:astro:vue-app`. `@astrojs/vue` 7.1.3 and later import their app module under that name, and Vite 7's esbuild optimizer can't resolve it, so Vue stories could fail to load in an Astro 7 project whose Storybook runs Vite 7.
+
 ## [2.0.0] - 2026-12-05
 
 ### Breaking changes
