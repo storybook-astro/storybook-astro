@@ -24,7 +24,7 @@
     "@types/react": "^18.3.20",
     "@types/react-dom": "^18.3.6",
     "alpinejs": "^3.14.9",
-    "astro": "7.4.13",
+    "astro": "7.5.0",
     "preact": "^10.28.1",
     "react": "^19.2.3",
     "react-dom": "^19.2.3",
@@ -55,7 +55,7 @@
     "solid-js": "^1.9.10",
     "storybook": "11.0.2",
     "storybook-solidjs-vite": "^11.0.1",
-    "vite": "^8.3.6",
+    "vite": "^8.4.1",
     "vitest": "^5.0.5"
   }
 }
