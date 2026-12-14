@@ -40,23 +40,34 @@ const configCache = new Map<string, Promise<UserAstroConfigData>>();
 // Config files that already produced a load failure warning.
 const warnedConfigFiles = new Set<string>();
 
-async function loadUserAstroConfigData(resolveFrom: string): Promise<UserAstroConfigData> {
-  let cached = configCache.get(resolveFrom);
+async function loadUserAstroConfigData(
+  resolveFrom: string,
+  configFileName?: string
+): Promise<UserAstroConfigData> {
+  const cacheKey = configFileName ? resolve(resolveFrom, configFileName) : resolveFrom;
+  let cached = configCache.get(cacheKey);
 
   if (!cached) {
-    cached = readUserAstroConfig(resolveFrom);
-    configCache.set(resolveFrom, cached);
+    cached = readUserAstroConfig(resolveFrom, configFileName);
+    configCache.set(cacheKey, cached);
   }
 
   return cached;
 }
 
-async function readUserAstroConfig(resolveFrom: string): Promise<UserAstroConfigData> {
+/**
+ * Reads `configFileName` when given (relative to `resolveFrom`, as Astro
+ * resolves `configFile`), otherwise the `astro.config.*` Astro would find.
+ */
+async function readUserAstroConfig(
+  resolveFrom: string,
+  configFileName?: string
+): Promise<UserAstroConfigData> {
   // Vite's loadConfigFromFile resolves a relative configFile against
   // process.cwd(), not the configRoot argument, so we always hand it an
   // absolute path to make the lookup deterministic regardless of where
   // Storybook is invoked from.
-  const configFile = CONFIG_FILENAMES
+  const configFile = (configFileName ? [configFileName] : CONFIG_FILENAMES)
     .map((name) => resolve(resolveFrom, name))
     .find((path) => existsSync(path));
 
@@ -175,8 +186,11 @@ function extractVitePlugins(raw: unknown): Plugin[] {
  * server.  Returns an empty array on any failure so the calling code can
  * continue with only the framework-level integrations.
  */
-export async function loadUserAstroIntegrations(resolveFrom: string): Promise<AstroIntegration[]> {
-  return (await loadUserAstroConfigData(resolveFrom)).integrations;
+export async function loadUserAstroIntegrations(
+  resolveFrom: string,
+  configFileName?: string
+): Promise<AstroIntegration[]> {
+  return (await loadUserAstroConfigData(resolveFrom, configFileName)).integrations;
 }
 
 /**

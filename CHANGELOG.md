@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Storybook uses the UI framework integrations in the project's `astro.config` (`@astrojs/react`, `@astrojs/vue`, `@astrojs/svelte`, `@astrojs/preact`, `@astrojs/solid-js` and `@astrojs/alpinejs`) in `storybook dev` and component tests, as builds already did, so `framework.options.integrations` is optional. A project set up with `npm create storybook`, which lists none, no longer fails in dev with `NoMatchingRenderer` for an island or "Renderer 'react' not found" for a delegated story (#456). Each integration keeps its `include` and `exclude` options from `astro.config`. One listed in `framework.options.integrations` or Vitest's `defineConfig` replaces the `astro.config` one for the same framework. For a framework taken from `astro.config`, a missing Storybook renderer (`@storybook/react` and so on) fails only the stories that set `parameters.renderer`, with a message naming the package to install. In Vitest, `astroConfigFile` names the config they come from, and a framework whose Vite plugin is already in `plugins` isn't added again.
+
 ### Fixed
 - Storybook's dependency optimizer leaves `virtual:astro:app-entrypoint/@astrojs/vue` external, as it does `virtual:astro:vue-app`. `@astrojs/vue` 7.1.3 and later import their app module under that name, and Vite 7's esbuild optimizer can't resolve it, so Vue stories could fail to load in an Astro 7 project whose Storybook runs Vite 7.
 

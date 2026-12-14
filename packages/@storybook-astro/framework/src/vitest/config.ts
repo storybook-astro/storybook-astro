@@ -9,6 +9,7 @@ import { importAstroConfig } from '../importAstroConfig.ts';
 import { vitePluginAstroComponentMarker } from '../vitePluginAstroComponentMarker.ts';
 import { vitePluginAstroSvgComponentMarker } from '../vitePluginAstroSvgComponentMarker.ts';
 import { registerTestingIntegrationsForRoot } from '../testing/integration-config.ts';
+import { hasFrameworkVitePlugin, withAstroConfigIntegrations } from '../integrations/astroConfigIntegrations.ts';
 import { appendUserVitePlugins, loadUserAstroVitePlugins } from '../loadUserAstroConfig.ts';
 import { cjsInteropPlugin } from './vite-plugins.ts';
 
@@ -70,6 +71,25 @@ function normalizeGlobalSetup(globalSetup: string | string[] | undefined, value:
   return [globalSetup, value];
 }
 
+// The names of the plugins a Vite `plugins` option holds, however nested.
+async function vitePluginNames(plugins: PluginOption[]): Promise<Set<string>> {
+  const names = new Set<string>();
+
+  for (const option of plugins) {
+    const plugin = await option;
+
+    if (Array.isArray(plugin)) {
+      for (const name of await vitePluginNames(plugin)) {
+        names.add(name);
+      }
+    } else if (plugin && typeof plugin === 'object' && 'name' in plugin) {
+      names.add(plugin.name);
+    }
+  }
+
+  return names;
+}
+
 export function defineConfig(options: TestingDefineConfig) {
   const {
     integrations = [],
@@ -79,8 +99,6 @@ export function defineConfig(options: TestingDefineConfig) {
     astroConfigFile = false,
     ...rest
   } = options;
-
-  registerTestingIntegrationsForRoot(root, integrations);
 
   // In the workspace, import.meta.url points to src/vitest/config.ts so global-setup.ts exists.
   // In a compiled tarball install, import.meta.url points to dist/vitest/config.js so we fall
@@ -115,11 +133,30 @@ export function defineConfig(options: TestingDefineConfig) {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
   } as any);
 
-  const astroConfigFactoryPromise = Promise
-    .all([
-      importAstroConfig(root),
-      Promise.all(integrations.map((integration) => integration.loadIntegration(root)))
-    ])
+  const astroConfigFactoryPromise = Promise.all([
+    withAstroConfigIntegrations(integrations, root, astroConfigFile || undefined),
+    vitePluginNames(plugins)
+  ])
+    .then(([allIntegrations, userPluginNames]) => {
+      // The render daemon reads them back from the environment (global-setup.ts),
+      // which Vitest runs after it has resolved this config.
+      registerTestingIntegrationsForRoot(root, allIntegrations);
+
+      // A framework from astro.config needs its renderer registered, but not
+      // its Vite plugin loaded a second time: with `astroConfigFile` Astro
+      // loads the config's integrations itself, and `plugins` may already
+      // compile the framework's files.
+      const toLoad = allIntegrations.filter(
+        (integration) =>
+          !integration.fromAstroConfig ||
+          (!astroConfigFile && !hasFrameworkVitePlugin(integration, userPluginNames))
+      );
+
+      return Promise.all([
+        importAstroConfig(root),
+        Promise.all(toLoad.map((integration) => integration.loadIntegration(root)))
+      ]);
+    })
     .then(([astroConfigModule, resolvedIntegrations]) =>
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       astroConfigModule.getViteConfig(vitestConfig as any, {

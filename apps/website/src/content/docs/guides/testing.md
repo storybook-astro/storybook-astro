@@ -81,7 +81,7 @@ test('Card Default renders', async () => {
 
 ## Vitest configuration
 
-Use `defineConfig` from `@storybook-astro/framework/vitest` and pass the same integrations you use in Storybook:
+Use `defineConfig` from `@storybook-astro/framework/vitest`. Like Storybook, it uses the UI framework integrations in your `astro.config`, so most projects pass none. Pass `integrations` only to override one, as you would in `.storybook/main.*`:
 
 ```typescript
 import { defineConfig } from '@storybook-astro/framework/vitest';
@@ -96,6 +96,8 @@ export default defineConfig({
 ```
 
 `defineConfig` wires the required internals automatically.
+
+With `astroConfigFile`, it takes the integrations from that file instead of `astro.config.*`. If `plugins` already has a framework's Vite plugin (`@vitejs/plugin-react` and so on), `defineConfig` doesn't add the `astro.config` integration's copy of it, so files aren't compiled twice.
 
 ## Testing helpers
 

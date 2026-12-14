@@ -91,11 +91,11 @@ The framework isn't properly configured or the middleware isn't running.
 
 **Cause:**
 
-Framework integration may not be configured or glob patterns are too restrictive.
+The framework's integration may be missing from `astro.config` (and from `framework.options.integrations`), or its glob patterns are too restrictive.
 
 **Solution:**
 
-1. Add integrations to your `.storybook/main.js`:
+1. Add the framework's integration to `astro.config`, where Storybook picks it up, or to `.storybook/main.js` to give Storybook its own options:
    ```javascript
    import { react, vue, svelte } from '@storybook-astro/framework/integrations';
 

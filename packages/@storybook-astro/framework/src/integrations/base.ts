@@ -29,6 +29,13 @@ export abstract class Integration {
   // the preview is running and reload the page to optimize them — harmless in
   // Storybook dev, but fatal mid-collection under `@storybook/addon-vitest`.
   readonly clientOptimizeDeps?: string[];
+  // Set on an integration Storybook added for a UI framework in the
+  // project's `astro.config` (`astroConfigIntegrations.ts`).
+  readonly fromAstroConfig?: boolean;
+  // Why the Storybook renderer for this framework can't load, for the stub
+  // `viteStorybookRendererFallbackPlugin` puts in its place. Only set with
+  // `fromAstroConfig`.
+  readonly storybookRendererError?: string;
 
   abstract resolveClient(moduleName: string): string | undefined;
   abstract loadIntegration(resolveFrom?: string): Promise<AstroIntegration>;

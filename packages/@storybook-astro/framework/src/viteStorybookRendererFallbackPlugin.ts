@@ -7,14 +7,53 @@ export function viteStorybookRendererFallbackPlugin(integrations: Integration[])
   return createVirtualModule({
     pluginName: 'storybook-renderer-fallback',
     virtualModuleId: 'virtual:storybook-renderer-fallback',
-    load() {
-      return safeIntegrations
-        .filter((integration) => integration.storybookEntryPreview)
-        .map(
-          (integration) =>
-            `export * as ${integration.name} from '${integration.storybookEntryPreview}';`
-        )
-        .join('\n');
+    async load() {
+      const exports: string[] = [];
+
+      for (const integration of safeIntegrations) {
+        const entry = integration.storybookEntryPreview;
+
+        if (!entry) {
+          if (integration.storybookRendererError) {
+            exports.push(missingRendererStub(integration.name, integration.storybookRendererError));
+          }
+          continue;
+        }
+
+        // A framework from `astro.config` may have islands but no Storybook
+        // renderer installed. Ask Vite, which resolves the export line, so a
+        // renderer it can't load fails only the stories delegated to it.
+        if (!integration.fromAstroConfig || (await this.resolve(entry))) {
+          exports.push(`export * as ${integration.name} from '${entry}';`);
+        } else {
+          exports.push(
+            missingRendererStub(
+              integration.name,
+              `Story uses parameters.renderer: '${integration.name}', but ${packageName(entry)} isn't installed. Install it to render this story.`
+            )
+          );
+        }
+      }
+
+      return exports.join('\n');
     }
   });
+}
+
+function missingRendererStub(name: string, message: string) {
+  const quoted = JSON.stringify(message);
+
+  return [
+    `export const ${name} = {`,
+    `  render() { throw new Error(${quoted}); },`,
+    `  renderToCanvas() { throw new Error(${quoted}); }`,
+    '};'
+  ].join('\n');
+}
+
+// `@storybook/react/entry-preview` → `@storybook/react`.
+function packageName(specifier: string) {
+  const parts = specifier.split('/');
+
+  return parts.slice(0, specifier.startsWith('@') ? 2 : 1).join('/');
 }

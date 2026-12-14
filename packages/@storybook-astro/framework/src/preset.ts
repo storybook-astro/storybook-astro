@@ -26,6 +26,7 @@ import { vitePluginAstroToolbarFallback } from './vitePluginAstroToolbarFallback
 import { resolveSanitizationOptions } from './lib/sanitization.ts';
 import { projectFrameworkRuntimePackages } from './lib/frameworkRuntimePackages.ts';
 import { mergeWithAstroConfig } from './vitePluginAstro.ts';
+import { withAstroConfigIntegrations } from './integrations/astroConfigIntegrations.ts';
 import { vitePluginAstroOptimizeDeps } from './vitePluginAstroOptimizeDeps.ts';
 import { vitePluginSkipNativeReactRefresh } from './vitePluginSkipNativeReactRefresh.ts';
 import {
@@ -94,7 +95,8 @@ export const viteFinal: StorybookConfigVite['viteFinal'] = async (config, storyb
   const options = {
     ...frameworkOptions,
     resolveFrom,
-    fonts
+    fonts,
+    integrations: await withAstroConfigIntegrations(frameworkOptions.integrations, resolveFrom)
   } satisfies FrameworkOptions;
 
   if (!config.plugins) {
