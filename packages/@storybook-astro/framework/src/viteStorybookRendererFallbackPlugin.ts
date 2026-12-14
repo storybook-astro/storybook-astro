@@ -26,10 +26,10 @@ export function viteStorybookRendererFallbackPlugin(integrations: Integration[])
         }
 
         // A framework from `astro.config` may have islands but no Storybook
-        // renderer installed, or an old one without this entry (Vite throws
-        // then). Ask Vite, which resolves the export line, so a renderer it
-        // can't load fails only the stories delegated to it: this module is
-        // imported by every story.
+        // renderer installed, an old one without this entry (Vite throws
+        // then), or one that fails to load. Every story imports this module,
+        // so such a renderer must fail only the stories delegated to it: ask
+        // Vite whether it resolves, and import it only when a story needs it.
         let problem: string | undefined;
 
         try {
@@ -41,9 +41,7 @@ export function viteStorybookRendererFallbackPlugin(integrations: Integration[])
         }
 
         exports.push(
-          problem
-            ? missingRendererStub(integration.name, problem)
-            : `export * as ${integration.name} from '${entry}';`
+          problem ? missingRendererStub(integration.name, problem) : lazyRenderer(integration.name, entry)
         );
       }
 
@@ -59,6 +57,27 @@ function missingRendererStub(name: string, message: string) {
     `export const ${name} = {`,
     `  render() { throw new Error(${quoted}); },`,
     `  renderToCanvas() { throw new Error(${quoted}); }`,
+    '};'
+  ].join('\n');
+}
+
+// Loads the renderer when a story first delegates to it. Storybook calls
+// `renderToCanvas` first (`render.tsx`), which calls `render` through
+// `storyFn`, so `render` can stay synchronous.
+function lazyRenderer(name: string, entry: string) {
+  const failure = JSON.stringify(`Story uses parameters.renderer: '${name}', but ${entry} failed to load: `);
+
+  return [
+    `let ${name}Renderer;`,
+    `export const ${name} = {`,
+    `  render(args, context) { return ${name}Renderer.render(args, context); },`,
+    '  async renderToCanvas(context, canvasElement) {',
+    `    ${name}Renderer ??= await import('${entry}').catch((error) => {`,
+    `      throw new Error(${failure} + error.message, { cause: error });`,
+    '    });',
+    '',
+    `    return ${name}Renderer.renderToCanvas(context, canvasElement);`,
+    '  }',
     '};'
   ].join('\n');
 }

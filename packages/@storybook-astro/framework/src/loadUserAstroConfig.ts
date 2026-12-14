@@ -2,6 +2,7 @@ import { loadConfigFromFile, type Plugin, type PluginOption } from 'vite';
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { AstroIntegration } from 'astro';
+import type { Integration } from './integrations/base.ts';
 import type { StorybookFontFamily } from './vitePluginAstroFonts.ts';
 
 // The order Astro searches in (`configPaths` in astro/dist/core/config/config.js),
@@ -191,6 +192,27 @@ export async function loadUserAstroIntegrations(
   configFileName?: string
 ): Promise<AstroIntegration[]> {
   return (await loadUserAstroConfigData(resolveFrom, configFileName)).integrations;
+}
+
+/**
+ * The Astro integrations a render pipeline runs, in the order a server build
+ * runs them (`withFrameworkIntegrations` in `serverApp/build.ts`): those
+ * `framework.options.integrations` lists first, then the project's
+ * `astro.config` integrations in its order, less the frameworks listed. A
+ * framework Storybook took from `astro.config` loads the project's own
+ * instance, so it keeps its place there, after an integration it may depend
+ * on.
+ */
+export async function loadRenderIntegrations(
+  integrations: Integration[],
+  resolveFrom: string
+): Promise<AstroIntegration[]> {
+  const loaded = await Promise.all(integrations.map((integration) => integration.loadIntegration(resolveFrom)));
+  const userIntegrations = await loadUserAstroIntegrations(resolveFrom);
+  const listed = loaded.filter((integration) => !userIntegrations.includes(integration));
+  const listedNames = new Set(listed.map((integration) => integration.name));
+
+  return [...listed, ...userIntegrations.filter((integration) => !listedNames.has(integration.name))];
 }
 
 /**

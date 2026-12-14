@@ -1,14 +1,16 @@
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { loadRenderIntegrations } from '../loadUserAstroConfig.ts';
 import { viteStorybookRendererFallbackPlugin } from '../viteStorybookRendererFallbackPlugin.ts';
 import {
   registerTestingIntegrationsForRoot,
   resolveTestingIntegrationsForRoot
 } from '../testing/integration-config.ts';
 import { hasFrameworkVitePlugin, withAstroConfigIntegrations } from './astroConfigIntegrations.ts';
-import { react } from './index.ts';
+import { react, vue } from './index.ts';
 import { SolidIntegration } from './solid.ts';
 
 let projectDir: string;
@@ -102,6 +104,22 @@ describe('withAstroConfigIntegrations', () => {
     expect(await withAstroConfigIntegrations([configured], projectDir)).toEqual([configured]);
   });
 
+  test('render pipelines run them at their astro.config position, as server builds do', async () => {
+    await writeAstroConfig(['tailwind', '@astrojs/react', '@astrojs/mdx', '@astrojs/vue']);
+    const listedVue = { ...vue(), loadIntegration: async () => ({ name: '@astrojs/vue', hooks: {} }) };
+
+    const integrations = await withAstroConfigIntegrations([listedVue], projectDir);
+    const loaded = await loadRenderIntegrations(integrations, projectDir);
+
+    expect(loaded.map((integration) => integration.name)).toEqual([
+      '@astrojs/vue',
+      'tailwind',
+      '@astrojs/react',
+      '@astrojs/mdx'
+    ]);
+    expect(loaded[2]).toMatchObject({ fromProject: true });
+  });
+
   test('a named config file is read in place of the default astro.config', async () => {
     await writeAstroConfig(['@astrojs/vue']);
     await writeAstroConfig(['@astrojs/react'], 'astro.config.test.mjs');
@@ -136,13 +154,38 @@ describe('withAstroConfigIntegrations', () => {
 });
 
 describe('Storybook renderers for frameworks found in astro.config', () => {
-  test('a Storybook renderer Vite resolves is offered for delegated stories', async () => {
-    await writeAstroConfig(['@astrojs/react']);
+  test('a Storybook renderer Vite resolves loads when a story first delegates to it', async () => {
+    const entryFile = join(projectDir, 'entry-preview.mjs');
+    const entry = pathToFileURL(entryFile).href;
 
-    const integrations = await withAstroConfigIntegrations([], projectDir);
+    await writeFile(
+      entryFile,
+      `globalThis.rendererLoaded = true;
+       export const render = (args) => ({ rendered: args });
+       export const renderToCanvas = async (context) => context.storyFn();`
+    );
+    const integration = { ...react(), storybookEntryPreview: entry, fromAstroConfig: true };
 
-    expect(await loadFallbackModule(integrations, ['@storybook/react/entry-preview'])).toBe(
-      "export * as react from '@storybook/react/entry-preview';"
+    const { react: lazy } = await importModule(await loadFallbackModule([integration], [entry]));
+
+    expect(globalThis).not.toHaveProperty('rendererLoaded');
+    expect(await lazy.renderToCanvas({ storyFn: () => lazy.render({ label: 'Hi' }) })).toEqual({
+      rendered: { label: 'Hi' }
+    });
+    expect(globalThis).toHaveProperty('rendererLoaded', true);
+  });
+
+  test('a Storybook renderer that fails to load fails only the stories delegated to it', async () => {
+    const entryFile = join(projectDir, 'entry-preview.mjs');
+    const entry = pathToFileURL(entryFile).href;
+
+    await writeFile(entryFile, "throw new Error('needs react-dom 20');");
+    const integration = { ...react(), storybookEntryPreview: entry, fromAstroConfig: true };
+
+    const { react: lazy } = await importModule(await loadFallbackModule([integration], [entry]));
+
+    await expect(lazy.renderToCanvas({}, {})).rejects.toThrow(
+      `Story uses parameters.renderer: 'react', but ${entry} failed to load: needs react-dom 20`
     );
   });
 
