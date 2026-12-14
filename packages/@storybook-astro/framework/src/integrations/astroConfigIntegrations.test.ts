@@ -3,6 +3,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { viteStorybookRendererFallbackPlugin } from '../viteStorybookRendererFallbackPlugin.ts';
+import {
+  registerTestingIntegrationsForRoot,
+  resolveTestingIntegrationsForRoot
+} from '../testing/integration-config.ts';
 import { hasFrameworkVitePlugin, withAstroConfigIntegrations } from './astroConfigIntegrations.ts';
 import { react } from './index.ts';
 import { SolidIntegration } from './solid.ts';
@@ -26,14 +30,24 @@ async function writeAstroConfig(names: string[], fileName = 'astro.config.mjs') 
   await writeFile(join(projectDir, fileName), `export default { integrations: [${integrations.join(', ')}] };`);
 }
 
-// Loads the fallback module with a Vite that resolves only `resolvable`.
+// Loads the fallback module with a Vite that resolves only `resolvable`, and
+// throws for `unexported` as it does for a subpath a package doesn't export.
 async function loadFallbackModule(
   integrations: Parameters<typeof viteStorybookRendererFallbackPlugin>[0],
-  resolvable: string[] = []
+  resolvable: string[] = [],
+  unexported: string[] = []
 ) {
   const plugin = viteStorybookRendererFallbackPlugin(integrations);
   const load = plugin.load as (this: unknown, id: string) => Promise<string>;
-  const vite = { resolve: async (id: string) => (resolvable.includes(id) ? { id } : null) };
+  const vite = {
+    resolve: async (id: string) => {
+      if (unexported.includes(id)) {
+        throw new Error(`Missing "./entry-preview" specifier in "${id.split('/entry-preview')[0]}" package`);
+      }
+
+      return resolvable.includes(id) ? { id } : null;
+    }
+  };
 
   return load.call(vite, '\0virtual:storybook-renderer-fallback');
 }
@@ -97,6 +111,19 @@ describe('withAstroConfigIntegrations', () => {
     expect(integrations.map((integration) => integration.name)).toEqual(['react']);
   });
 
+  test('the component test daemon loads the integration from the named config file too', async () => {
+    await writeAstroConfig(['@astrojs/vue']);
+    await writeAstroConfig(['@astrojs/react'], 'astro.config.test.mjs');
+
+    registerTestingIntegrationsForRoot(
+      projectDir,
+      await withAstroConfigIntegrations([], projectDir, './astro.config.test.mjs')
+    );
+    const [integration] = resolveTestingIntegrationsForRoot(projectDir);
+
+    expect(await integration.loadIntegration(projectDir)).toMatchObject({ name: '@astrojs/react', fromProject: true });
+  });
+
   test('knows a framework’s Vite plugin by name, so Vitest doesn’t add a second one', async () => {
     await writeAstroConfig(['@astrojs/react', '@astrojs/vue']);
 
@@ -129,6 +156,18 @@ describe('Storybook renderers for frameworks found in astro.config', () => {
       "Story uses parameters.renderer: 'react', but @storybook/react isn't installed. Install it to render this story."
     );
     expect(() => stub.renderToCanvas()).toThrow('@storybook/react');
+  });
+
+  test('a renderer without the entry Vite asks for fails only the stories delegated to it', async () => {
+    await writeAstroConfig(['@astrojs/react']);
+
+    const integrations = await withAstroConfigIntegrations([], projectDir);
+    const fallbackModule = await loadFallbackModule(integrations, [], ['@storybook/react/entry-preview']);
+    const { react: stub } = await importModule(fallbackModule);
+
+    expect(() => stub.render()).toThrow(
+      "Story uses parameters.renderer: 'react', but @storybook/react/entry-preview can't be loaded: Missing"
+    );
   });
 
   test('a Solid renderer the adapter can’t use fails only the stories delegated to Solid', async () => {

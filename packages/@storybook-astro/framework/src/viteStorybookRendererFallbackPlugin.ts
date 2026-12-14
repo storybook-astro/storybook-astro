@@ -20,19 +20,31 @@ export function viteStorybookRendererFallbackPlugin(integrations: Integration[])
           continue;
         }
 
-        // A framework from `astro.config` may have islands but no Storybook
-        // renderer installed. Ask Vite, which resolves the export line, so a
-        // renderer it can't load fails only the stories delegated to it.
-        if (!integration.fromAstroConfig || (await this.resolve(entry))) {
+        if (!integration.fromAstroConfig) {
           exports.push(`export * as ${integration.name} from '${entry}';`);
-        } else {
-          exports.push(
-            missingRendererStub(
-              integration.name,
-              `Story uses parameters.renderer: '${integration.name}', but ${packageName(entry)} isn't installed. Install it to render this story.`
-            )
-          );
+          continue;
         }
+
+        // A framework from `astro.config` may have islands but no Storybook
+        // renderer installed, or an old one without this entry (Vite throws
+        // then). Ask Vite, which resolves the export line, so a renderer it
+        // can't load fails only the stories delegated to it: this module is
+        // imported by every story.
+        let problem: string | undefined;
+
+        try {
+          if (!(await this.resolve(entry))) {
+            problem = `Story uses parameters.renderer: '${integration.name}', but ${packageName(entry)} isn't installed. Install it to render this story.`;
+          }
+        } catch (error) {
+          problem = `Story uses parameters.renderer: '${integration.name}', but ${entry} can't be loaded: ${error instanceof Error ? error.message : String(error)}`;
+        }
+
+        exports.push(
+          problem
+            ? missingRendererStub(integration.name, problem)
+            : `export * as ${integration.name} from '${entry}';`
+        );
       }
 
       return exports.join('\n');

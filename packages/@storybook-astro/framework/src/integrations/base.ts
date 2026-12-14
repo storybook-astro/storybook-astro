@@ -32,6 +32,9 @@ export abstract class Integration {
   // Set on an integration Storybook added for a UI framework in the
   // project's `astro.config` (`astroConfigIntegrations.ts`).
   readonly fromAstroConfig?: boolean;
+  // The config file it came from when that isn't the default
+  // `astro.config.*` (Vitest's `astroConfigFile`). Only set with `fromAstroConfig`.
+  readonly astroConfigFileName?: string;
   // Why the Storybook renderer for this framework can't load, for the stub
   // `viteStorybookRendererFallbackPlugin` puts in its place. Only set with
   // `fromAstroConfig`.

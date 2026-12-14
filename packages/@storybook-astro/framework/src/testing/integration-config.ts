@@ -16,6 +16,7 @@ type SerializedIntegration = {
   name: string;
   options: unknown;
   fromAstroConfig?: boolean;
+  astroConfigFileName?: string;
 };
 
 type SerializedIntegrationMap = Record<string, SerializedIntegration[]>;
@@ -80,13 +81,16 @@ function serializeIntegration(integration: Integration): SerializedIntegration {
   return {
     name: integration.name,
     options: integration.options,
-    fromAstroConfig: integration.fromAstroConfig
+    fromAstroConfig: integration.fromAstroConfig,
+    astroConfigFileName: integration.astroConfigFileName
   };
 }
 
 function deserializeIntegration(integration: SerializedIntegration, root: string): Integration {
   if (integration.fromAstroConfig) {
-    return astroConfigIntegration(integration.name, root);
+    // The daemon loads the project's integration from the same file
+    // `defineConfig` found it in, with its `include` and `exclude`.
+    return astroConfigIntegration(integration.name, root, integration.astroConfigFileName);
   }
 
   switch (integration.name) {

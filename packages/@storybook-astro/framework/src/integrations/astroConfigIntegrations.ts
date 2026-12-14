@@ -54,7 +54,7 @@ export async function withAstroConfigIntegrations(
 
     if (name && !names.has(name)) {
       names.add(name);
-      fromAstroConfig.push(astroConfigIntegration(name, resolveFrom));
+      fromAstroConfig.push(astroConfigIntegration(name, resolveFrom, configFileName));
     }
   }
 
@@ -77,7 +77,11 @@ export function hasFrameworkVitePlugin(integration: Integration, pluginNames: Se
  * optional: `viteStorybookRendererFallbackPlugin` offers it only when Vite
  * resolves it, and otherwise a stub that fails the stories delegated to it.
  */
-export function astroConfigIntegration(name: string, resolveFrom: string): Integration {
+export function astroConfigIntegration(
+  name: string,
+  resolveFrom: string,
+  configFileName?: string
+): Integration {
   const { astroName, createAdapter } = FRAMEWORKS[name];
   const adapter = createAdapter();
   let storybookEntryPreview: string | undefined;
@@ -99,13 +103,16 @@ export function astroConfigIntegration(name: string, resolveFrom: string): Integ
     renderer: adapter.renderer,
     clientOptimizeDeps: adapter.clientOptimizeDeps,
     fromAstroConfig: true,
+    astroConfigFileName: configFileName,
     storybookEntryPreview,
     storybookRendererError,
     // The adapter's own method, not a wrapper: `viteAstroContainerRenderersPlugin`
     // copies its source text into a generated module.
     resolveClient: adapter.resolveClient,
     async loadIntegration(from = resolveFrom) {
-      const own = (await loadUserAstroIntegrations(from)).find((integration) => integration.name === astroName);
+      const own = (await loadUserAstroIntegrations(from, configFileName)).find(
+        (integration) => integration.name === astroName
+      );
 
       return own ?? adapter.loadIntegration(from);
     }
