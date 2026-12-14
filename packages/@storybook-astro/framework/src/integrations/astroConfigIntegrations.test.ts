@@ -9,7 +9,7 @@ import {
   registerTestingIntegrationsForRoot,
   resolveTestingIntegrationsForRoot
 } from '../testing/integration-config.ts';
-import { hasFrameworkVitePlugin, withAstroConfigIntegrations } from './astroConfigIntegrations.ts';
+import { withAstroConfigIntegrations } from './astroConfigIntegrations.ts';
 import { react, vue } from './index.ts';
 import { SolidIntegration } from './solid.ts';
 
@@ -140,16 +140,6 @@ describe('withAstroConfigIntegrations', () => {
     const [integration] = resolveTestingIntegrationsForRoot(projectDir);
 
     expect(await integration.loadIntegration(projectDir)).toMatchObject({ name: '@astrojs/react', fromProject: true });
-  });
-
-  test('knows a framework’s Vite plugin by name, so Vitest doesn’t add a second one', async () => {
-    await writeAstroConfig(['@astrojs/react', '@astrojs/vue']);
-
-    const [reactIntegration, vueIntegration] = await withAstroConfigIntegrations([], projectDir);
-    const userPlugins = new Set(['vite:react-babel', 'vite:react-refresh']);
-
-    expect(hasFrameworkVitePlugin(reactIntegration, userPlugins)).toBe(true);
-    expect(hasFrameworkVitePlugin(vueIntegration, userPlugins)).toBe(false);
   });
 });
 

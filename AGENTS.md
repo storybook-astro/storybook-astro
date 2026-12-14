@@ -156,7 +156,7 @@ Before finishing a change, ask whether every abstraction pays rent. If removing 
    - `clientOptimizeDeps` - Optional. Browser packages the Vite dependency scanner can't reach from the integration's client entrypoint
    - `resolveClient(moduleName)` - Maps the Astro renderer's client module to a browser URL, or returns `undefined`
    - `loadIntegration(resolveFrom)` - Imports the Astro integration package from the user's project with `importModule` and calls it with `options`
-3. Export a factory function from `integrations/index.ts`, and add the framework to `FRAMEWORKS` in `integrations/astroConfigIntegrations.ts` (the Astro integration's name and the names of the framework Vite plugin's plugins, so Vitest doesn't add it twice), so Storybook picks it up from a project's `astro.config` when `framework.options.integrations` doesn't list it
+3. Export a factory function from `integrations/index.ts`, and add the framework to `FRAMEWORKS` in `integrations/astroConfigIntegrations.ts` (keyed by `name`, with the name the Astro integration reports), so Storybook picks it up from a project's `astro.config` when `framework.options.integrations` doesn't list it
 4. Add the framework's packages to the framework `package.json` `peerDependencies`, marked optional in `peerDependenciesMeta`
 5. Add example components under `packages/components/src/<Component>/<framework>/`, and the framework's Vite plugin to `packages/components/vitest.config.ts` so their tests compile. Register the integration in `.storybook/main.js` and `vitest.config.ts` of `integration/astro6` and `astro7` with recursive `include` globs
 

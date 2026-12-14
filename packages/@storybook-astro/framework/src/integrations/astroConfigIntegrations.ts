@@ -5,30 +5,17 @@ import { alpinejs, preact, react, solid, svelte, vue } from './index.ts';
 type Framework = {
   /** The name the Astro integration reports. */
   astroName: string;
-  /**
-   * Names of the Vite plugins the framework's own Vite plugin package adds,
-   * so a Vitest config that already passes it doesn't get a second copy.
-   */
-  vitePlugins: string[];
   createAdapter: () => Integration;
 };
 
 // Keyed by our adapter's name, which stories use in `parameters.renderer`.
 const FRAMEWORKS: Record<string, Framework> = {
-  alpine: { astroName: '@astrojs/alpinejs', vitePlugins: [], createAdapter: () => alpinejs() },
-  preact: {
-    astroName: '@astrojs/preact',
-    vitePlugins: ['preact:config', 'vite:preact-jsx'],
-    createAdapter: () => preact()
-  },
-  react: {
-    astroName: '@astrojs/react',
-    vitePlugins: ['vite:react-babel', 'vite:react-refresh', 'vite:react-swc'],
-    createAdapter: () => react()
-  },
-  solid: { astroName: '@astrojs/solid-js', vitePlugins: ['solid'], createAdapter: () => solid() },
-  svelte: { astroName: '@astrojs/svelte', vitePlugins: ['vite-plugin-svelte'], createAdapter: () => svelte() },
-  vue: { astroName: '@astrojs/vue', vitePlugins: ['vite:vue'], createAdapter: () => vue() }
+  alpine: { astroName: '@astrojs/alpinejs', createAdapter: () => alpinejs() },
+  preact: { astroName: '@astrojs/preact', createAdapter: () => preact() },
+  react: { astroName: '@astrojs/react', createAdapter: () => react() },
+  solid: { astroName: '@astrojs/solid-js', createAdapter: () => solid() },
+  svelte: { astroName: '@astrojs/svelte', createAdapter: () => svelte() },
+  vue: { astroName: '@astrojs/vue', createAdapter: () => vue() }
 };
 
 /**
@@ -59,14 +46,6 @@ export async function withAstroConfigIntegrations(
   }
 
   return [...configured, ...fromAstroConfig];
-}
-
-/**
- * Whether `pluginNames` already holds the Vite plugin of the framework an
- * integration from `astro.config` is for.
- */
-export function hasFrameworkVitePlugin(integration: Integration, pluginNames: Set<string>) {
-  return FRAMEWORKS[integration.name].vitePlugins.some((name) => pluginNames.has(name));
 }
 
 /**

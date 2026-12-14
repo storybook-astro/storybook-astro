@@ -97,9 +97,7 @@ export default defineConfig({
 
 `defineConfig` wires the required internals automatically.
 
-With `astroConfigFile`, it takes the integrations from that file instead of `astro.config.*`. If `plugins` already has a framework's Vite plugin (`@vitejs/plugin-react` and so on), `defineConfig` doesn't add the `astro.config` integration's copy of it, so files aren't compiled twice.
-
-The framework integrations' Vite plugins apply to your tests as they do under Astro's own `getViteConfig`. `@astrojs/solid-js` is the one to know about: its plugin switches tests to `jsdom` and adds `@testing-library/jest-dom` when it's installed, unless your config sets `test.environment`. Set it to keep another environment.
+A UI framework integration in `astro.config` that `integrations` doesn't list still renders in `renderStory`: the render server registers it, so an Astro story with a React island works without `react()` here. Its Vite plugin doesn't join your test config, though, so a test that imports a framework's files itself, such as a story with `parameters.renderer: 'vue'`, needs the framework in `integrations`, as above. With `astroConfigFile`, the integrations come from that file instead of `astro.config.*`. Like Astro, `defineConfig` reads it relative to the directory Vitest runs in.
 
 ## Testing helpers
 
