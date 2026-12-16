@@ -63,7 +63,9 @@ function missingRendererStub(name: string, message: string) {
 
 // Loads the renderer when a story first delegates to it. Storybook calls
 // `renderToCanvas` first (`render.tsx`), which calls `render` through
-// `storyFn`, so `render` can stay synchronous.
+// `storyFn`, so `render` can stay synchronous. The first load can take
+// seconds in dev, so a story the user has left meanwhile (Storybook aborted
+// its render, #271) doesn't mount over the story they moved to.
 function lazyRenderer(name: string, entry: string) {
   const failure = JSON.stringify(`Story uses parameters.renderer: '${name}', but ${entry} failed to load: `);
 
@@ -75,6 +77,10 @@ function lazyRenderer(name: string, entry: string) {
     `    ${name}Renderer ??= await import('${entry}').catch((error) => {`,
     `      throw new Error(${failure} + error.message, { cause: error });`,
     '    });',
+    '',
+    '    if (context.storyContext?.abortSignal?.aborted) {',
+    '      return;',
+    '    }',
     '',
     `    return ${name}Renderer.renderToCanvas(context, canvasElement);`,
     '  }',

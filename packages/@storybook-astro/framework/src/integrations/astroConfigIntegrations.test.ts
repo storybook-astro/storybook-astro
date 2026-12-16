@@ -165,6 +165,25 @@ describe('Storybook renderers for frameworks found in astro.config', () => {
     expect(globalThis).toHaveProperty('rendererLoaded', true);
   });
 
+  test('a story the user leaves while its Storybook renderer loads never mounts', async () => {
+    const entryFile = join(projectDir, 'slow-entry-preview.mjs');
+    const entry = pathToFileURL(entryFile).href;
+    const mounted = vi.fn();
+
+    await writeFile(entryFile, 'export const renderToCanvas = (context) => context.mount();');
+    const integration = { ...vue(), storybookEntryPreview: entry, fromAstroConfig: true };
+
+    const { vue: lazy } = await importModule(await loadFallbackModule([integration], [entry]));
+    const navigation = new AbortController();
+    const rendering = lazy.renderToCanvas({ storyContext: { abortSignal: navigation.signal }, mount: mounted }, {});
+
+    // The user opens another story before the renderer has loaded.
+    navigation.abort();
+
+    await expect(rendering).resolves.toBeUndefined();
+    expect(mounted).not.toHaveBeenCalled();
+  });
+
   test('a Storybook renderer that fails to load fails only the stories delegated to it', async () => {
     const entryFile = join(projectDir, 'entry-preview.mjs');
     const entry = pathToFileURL(entryFile).href;
