@@ -40,6 +40,48 @@ describe('readSlots', () => {
     ]);
   });
 
+  test('reads an @slot comment Prettier wrapped in its braces (issue #458)', () => {
+    const source = [
+      '<article>',
+      '  {',
+      '    /* @slot Content such as headings and body text. */',
+      '  }',
+      '  <slot />',
+      '  { /*',
+      '      @slot Actions shown under the body.',
+      '  */ }',
+      '  <slot name="actions" />',
+      '</article>'
+    ].join('\n');
+
+    expect(readSlots(source)).toEqual([
+      { name: 'default', description: 'Content such as headings and body text.' },
+      { name: 'actions', description: 'Actions shown under the body.' }
+    ]);
+  });
+
+  test('reads an @slot description wrapped across lines, without its indentation or leading stars (issue #458)', () => {
+    const source = [
+      '{',
+      '  /*',
+      '   * @slot Content such as headings',
+      '   * and body text.',
+      '   */',
+      '}',
+      '<slot />',
+      '{',
+      '  /* @slot The footer, under',
+      '     *always* the body. */',
+      '}',
+      '<slot name="footer" />'
+    ].join('\n');
+
+    expect(readSlots(source)).toEqual([
+      { name: 'default', description: 'Content such as headings\nand body text.' },
+      { name: 'footer', description: 'The footer, under\n*always* the body.' }
+    ]);
+  });
+
   test('ignores an @slot comment separated from the slot by other markup', () => {
     const source = ['{/* @slot Not this one */}', '<p>Intro</p>', '<slot />'].join('\n');
 

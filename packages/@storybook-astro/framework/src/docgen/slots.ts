@@ -6,8 +6,10 @@ import { findClosingFence } from './virtualFile.ts';
 // is consumed as part of its comment and never counts. The `{/* … */}` body
 // can't cross a `*/`: a comment that opens an expression
 // (`{/* rows */ items.map(…)}`) isn't a whole-expression comment, and letting it
-// run on to the next `*/}` would swallow every slot in between.
-const COMMENT_OR_SLOT = /\{\/\*((?:(?!\*\/)[\s\S])*)\*\/\}|<!--([\s\S]*?)-->|<slot\b([^>]*)>/g;
+// run on to the next `*/}` would swallow every slot in between. Whitespace
+// may sit between the braces and the comment, as Prettier writes a comment it
+// wraps (`{\n  /* @slot … */\n}`, issue #458).
+const COMMENT_OR_SLOT = /\{\s*\/\*((?:(?!\*\/)[\s\S])*)\*\/\s*\}|<!--([\s\S]*?)-->|<slot\b([^>]*)>/g;
 const SLOT_DESCRIPTION = /^\s*\*?\s*@slot\b\s*([\s\S]*?)\s*$/;
 const NAME_ATTRIBUTE = /\bname\s*=\s*(?:"([^"]*)"|'([^']*)'|(\{))/;
 const SLOTS_API_CALL = /\bAstro\.slots\.(?:render|has)\(\s*(?:'([^']+)'|"([^"]+)"|`([^`$]+)`)/g;
@@ -42,7 +44,7 @@ export function readSlots(astroSource: string): AstroDocgenSlot[] {
     const [whole, astroComment, htmlComment, slotAttributes] = match;
 
     if (slotAttributes === undefined) {
-      const text = (astroComment ?? htmlComment).match(SLOT_DESCRIPTION)?.[1];
+      const text = unwrapLines((astroComment ?? htmlComment).match(SLOT_DESCRIPTION)?.[1]);
 
       pendingDescription = text === undefined ? undefined : { text, end: match.index + whole.length };
       continue;
@@ -70,6 +72,18 @@ export function readSlots(astroSource: string): AstroDocgenSlot[] {
   }
 
   return [...slots.values()];
+}
+
+/**
+ * A description wrapped across lines, without each line's indentation or
+ * JSDoc `*` (not a `*` that starts Markdown emphasis). Line breaks stay:
+ * Markdown joins them, and a blank line still starts a paragraph.
+ */
+function unwrapLines(text: string | undefined) {
+  return text
+    ?.split('\n')
+    .map((line) => line.replace(/^\s*(?:\*(?:\s+|$))?/, '').trimEnd())
+    .join('\n');
 }
 
 function splitFrontmatter(source: string) {
