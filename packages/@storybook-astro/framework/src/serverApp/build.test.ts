@@ -120,6 +120,21 @@ describe('withFrameworkIntegrations', () => {
 
     expect(integrations).toEqual([frameworkSolid, frameworkVue, configMdx]);
   });
+
+  test("a framework Storybook took from astro.config keeps its place in astro.config's list", async () => {
+    const configTailwind: AstroIntegration = { name: 'tailwind', hooks: {} };
+    const configReact: AstroIntegration = { name: '@astrojs/react', hooks: {} };
+    const devReact: AstroIntegration = { name: '@astrojs/react', hooks: { 'astro:config:done': vi.fn() } };
+    const fromAstroConfig = { fromAstroConfig: true, loadIntegration: async () => devReact };
+
+    const integrations = await withFrameworkIntegrations(
+      [configTailwind, configReact],
+      { renderMode: 'static', integrations: [fromAstroConfig] } as never,
+      '/project'
+    );
+
+    expect(integrations).toEqual([configTailwind, configReact]);
+  });
 });
 
 describe('groupStoriesByFile', () => {

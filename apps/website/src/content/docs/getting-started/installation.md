@@ -45,24 +45,7 @@ export const Default = {
 };
 ```
 
-**Integrations for UI framework components.** If your stories render React, Vue, Svelte, Preact, Solid or Alpine.js components, add their [integrations](/reference/configuration/#integrations) to `framework.options`, with recursive `include` globs for frameworks that share a file extension, and install the [integration packages](#optional-framework-integration-packages). Change the `framework` string into an object to do it:
-
-```ts
-// .storybook/main.ts
-import { defineMain } from '@storybook-astro/framework/node';
-import { react, vue } from '@storybook-astro/framework/integrations';
-
-export default defineMain({
-  stories: ['../src/**/*.mdx', '../src/**/*.stories.@(js|jsx|mjs|ts|tsx)'],
-  addons: ['@storybook/addon-a11y', '@storybook/addon-docs'],
-  framework: {
-    name: '@storybook-astro/framework',
-    options: {
-      integrations: [react({ include: ['**/react/**'] }), vue()],
-    },
-  },
-});
-```
+**UI framework components.** Islands of React, Vue, Svelte, Preact, Solid or Alpine.js components need nothing in `.storybook/`: Storybook uses the integrations in your `astro.config`, with their `include` and `exclude` options, in dev, builds and component tests. Install the [integration packages](#optional-framework-integration-packages) for each framework your stories use. To give Storybook different options than your site, list the integration in [`integrations`](/reference/configuration/#integrations), which overrides the one in `astro.config`.
 
 Then continue with [Optional: server mode](#optional-server-mode) if you want it, and run `npm run storybook`. [Configuration](/getting-started/configuration/) covers the other options you can add to the files init wrote.
 
@@ -82,7 +65,7 @@ Storybook Astro 2.x supports Astro 6 and 7. For an Astro 5 project, install 1.x 
 
 ## Optional: framework integration packages
 
-To use non-Astro framework components (React, Vue, Svelte, etc.) in your stories, also install the corresponding Astro integrations and Storybook renderers. They are optional peer dependencies, so npm doesn't install them for you, and `storybook build` fails without them:
+To use non-Astro framework components (React, Vue, Svelte, etc.) in your stories, also install the corresponding Astro integrations and Storybook renderers. They are optional peer dependencies, so npm doesn't install them for you. The Storybook renderer (`@storybook/react` and so on) renders [stories that set `parameters.renderer`](/writing-stories/framework-components/). For an integration Storybook takes from `astro.config`, it's needed only by those stories, which fail with a message naming the package if it's missing; for one listed in `framework.options.integrations`, `storybook build` fails without it:
 
 ```bash
 # React

@@ -1,5 +1,6 @@
 import { resolve as resolvePath } from 'node:path';
 import type { Integration } from '../integrations/base.ts';
+import { astroConfigIntegration } from '../integrations/astroConfigIntegrations.ts';
 import {
   alpinejs,
   preact,
@@ -14,6 +15,8 @@ const TESTING_INTEGRATIONS_ENV = 'STORYBOOK_ASTRO_TESTING_INTEGRATIONS';
 type SerializedIntegration = {
   name: string;
   options: unknown;
+  fromAstroConfig?: boolean;
+  astroConfigFileName?: string;
 };
 
 type SerializedIntegrationMap = Record<string, SerializedIntegration[]>;
@@ -77,11 +80,19 @@ function writeIntegrationMapToEnv(value: SerializedIntegrationMap) {
 function serializeIntegration(integration: Integration): SerializedIntegration {
   return {
     name: integration.name,
-    options: integration.options
+    options: integration.options,
+    fromAstroConfig: integration.fromAstroConfig,
+    astroConfigFileName: integration.astroConfigFileName
   };
 }
 
-function deserializeIntegration(integration: SerializedIntegration): Integration {
+function deserializeIntegration(integration: SerializedIntegration, root: string): Integration {
+  if (integration.fromAstroConfig) {
+    // The daemon loads the project's integration from the same file
+    // `defineConfig` found it in, with its `include` and `exclude`.
+    return astroConfigIntegration(integration.name, root, integration.astroConfigFileName);
+  }
+
   switch (integration.name) {
     case 'react':
       return react(integration.options as Parameters<typeof react>[0]);
@@ -117,5 +128,5 @@ export function resolveTestingIntegrationsForRoot(root: string): Integration[] {
     return [];
   }
 
-  return integrations.map(deserializeIntegration);
+  return integrations.map((integration) => deserializeIntegration(integration, normalizedRoot));
 }

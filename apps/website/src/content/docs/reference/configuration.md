@@ -25,7 +25,11 @@ The `options` object accepts the following properties:
 
 #### `integrations`
 
-An array of framework integration instances. Each integration configures a UI framework (React, Vue, etc.) to work within Storybook alongside Astro components.
+Optional. An array of framework integration instances. Each integration configures a UI framework (React, Vue, etc.) to work within Storybook alongside Astro components.
+
+Without it, Storybook uses the UI framework integrations in your `astro.config` (`@astrojs/react`, `@astrojs/vue`, `@astrojs/svelte`, `@astrojs/preact`, `@astrojs/solid-js` and `@astrojs/alpinejs`), with their `include` and `exclude` options, in `storybook dev`, `storybook build` and component tests. List an integration here to give Storybook different options: it replaces the `astro.config` integration for the same framework, and the others still come from `astro.config`.
+
+A story that sets `parameters.renderer` needs that framework's Storybook renderer (`@storybook/react` and so on). For an integration taken from `astro.config`, a missing renderer fails only those stories, with a message naming the package to install.
 
 ```javascript
 import { react, vue, svelte, preact, solid, alpinejs } from '@storybook-astro/framework/integrations';

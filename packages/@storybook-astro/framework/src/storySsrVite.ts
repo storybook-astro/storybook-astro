@@ -5,8 +5,8 @@ import { importAstroConfig } from './importAstroConfig.ts';
 import type { Integration } from './integrations/index.ts';
 import {
   appendUserVitePlugins,
+  loadRenderIntegrations,
   loadUserAstroCompileOptions,
-  loadUserAstroIntegrations,
   loadUserAstroVitePlugins
 } from './loadUserAstroConfig.ts';
 import type { FrameworkOptions } from './types.ts';
@@ -26,17 +26,10 @@ export async function createStorySsrViteServer(options: {
   fonts?: FrameworkOptions['fonts'];
 }) {
   const { getViteConfig } = await importAstroConfig(options.resolveFrom);
-  const frameworkIntegrations = await Promise.all(
-    options.integrations.map((integration) => integration.loadIntegration(options.resolveFrom))
-  );
-
   // The project's own integrations too, as dev's server loads them, so one
   // that adds Vite or PostCSS config (`@astrojs/tailwind`, `astro-icon`)
   // renders the same in a build as in dev (issue #226).
-  const frameworkNames = new Set(frameworkIntegrations.map((integration) => integration.name));
-  const userIntegrations = (await loadUserAstroIntegrations(options.resolveFrom)).filter(
-    (integration) => !frameworkNames.has(integration.name)
-  );
+  const renderIntegrations = await loadRenderIntegrations(options.integrations, options.resolveFrom);
 
   const compileOptions = await loadUserAstroCompileOptions(options.resolveFrom);
 
@@ -57,7 +50,7 @@ export async function createStorySsrViteServer(options: {
     return typeof astroNaming === 'function' && astroNaming.toString() === generateScopedName.toString();
   };
 
-  const startServer = async (integrations: typeof frameworkIntegrations) => {
+  const startServer = async (integrations: typeof renderIntegrations) => {
     const astroConfig = await getViteConfig(
       { root: options.resolveFrom },
       {
@@ -148,7 +141,7 @@ export async function createStorySsrViteServer(options: {
     return viteServer;
   };
 
-  return await startServer([...frameworkIntegrations, ...userIntegrations]);
+  return await startServer(renderIntegrations);
 }
 
 function createProjectAstroResolutionPlugin(resolveFrom: string): Plugin {

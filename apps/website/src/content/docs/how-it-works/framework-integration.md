@@ -55,7 +55,7 @@ To add a new framework integration:
 
 1. Create an integration file in `packages/@storybook-astro/framework/src/integrations/`
 2. Implement `Integration` (see the list above)
-3. Export a factory function in `integrations/index.ts`
+3. Export a factory function in `integrations/index.ts`, and add the framework to `FRAMEWORKS` in `integrations/astroConfigIntegrations.ts` so Storybook picks it up from `astro.config`
 4. Add the framework's packages to the framework `package.json` as optional `peerDependencies`
 5. Add example components, and register the integration in the `integration/astro6` and `integration/astro7` example apps with recursive `include` globs
 
