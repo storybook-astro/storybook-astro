@@ -103,11 +103,15 @@ export function readSlots(astroSource: string): AstroDocgenSlot[] {
  * say so: apps/website/src/content/docs/writing-stories/controls.md).
  *
  * Without a gutter, continuation lines lose the indentation of the lines that
- * continue the `@slot` line's paragraph, but no more than the column the
- * description starts in: the text after `@slot`, or `@slot` itself when it's
+ * continue the first paragraph, but no more than the column the description
+ * starts in: the text after `@slot`, or the first line after it when `@slot` is
  * alone on its line. A line after a blank line doesn't count, so a code block
- * keeps its indentation; when only such lines follow, they lose the indentation
- * up to `@slot`'s column.
+ * keeps its indentation. When the first paragraph is one line, a later line
+ * indented to the description's column loses that much, and a line left of it
+ * loses the indentation up to `@slot`'s column.
+ *
+ * The description never starts with whitespace, as the first line of a
+ * Markdown description can't be a code block.
  */
 function readSlotDescription(body: string, comment: { bodyColumn: number; canHaveGutter: boolean }) {
   const slotComment = body.match(SLOT_DESCRIPTION);
@@ -133,27 +137,33 @@ function readSlotDescription(body: string, comment: { bodyColumn: number; canHav
     continuation = rest.map((line) => line.replace(GUTTER_LINE, ''));
   } else {
     const indentOf = (line: string) => line.match(/^[ \t]*/)![0].length;
-    const tagIndex = body.indexOf('@slot');
-    const descriptionIndex = firstLine ? tagIndex + '@slot'.length + indentOf(body.slice(tagIndex + '@slot'.length)) : tagIndex;
     const columnOf = (index: number) => {
       const lineStart = body.lastIndexOf('\n', index - 1) + 1;
 
       return index - lineStart + (lineStart === 0 ? comment.bodyColumn : 0);
     };
+    const tagIndex = body.indexOf('@slot');
+    const descriptionColumn = firstLine
+      ? columnOf(tagIndex + '@slot'.length + indentOf(body.slice(tagIndex + '@slot'.length)))
+      : indentOf(written[0] ?? '');
     // The line before `rest[0]` is the `@slot` line, never blank.
     const paragraphLines = rest.filter((line, index) => line.trim() && (index === 0 || rest[index - 1].trim()));
-    const sharedIndent = paragraphLines.length
-      ? Math.min(...paragraphLines.map(indentOf))
-      : columnOf(tagIndex);
-    const indent = Math.min(columnOf(descriptionIndex), sharedIndent);
+    const sharedIndent = Math.min(descriptionColumn, ...paragraphLines.map(indentOf));
+    const removedIndent = (lineIndent: number) => {
+      if (paragraphLines.length || lineIndent >= descriptionColumn) {
+        return Math.min(sharedIndent, lineIndent);
+      }
 
-    continuation = rest.map((line) => line.slice(Math.min(indent, indentOf(line))));
+      return Math.min(columnOf(tagIndex), lineIndent);
+    };
+
+    continuation = rest.map((line) => line.slice(removedIndent(indentOf(line))));
   }
 
   return [firstLine, ...continuation]
     .map((line) => line.trimEnd())
     .join('\n')
-    .replace(/^\n+|\n+$/g, '');
+    .replace(/^\s+|\n+$/g, '');
 }
 
 function splitFrontmatter(source: string) {

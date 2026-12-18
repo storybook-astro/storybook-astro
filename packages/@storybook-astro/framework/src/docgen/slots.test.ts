@@ -247,6 +247,48 @@ describe('readSlots', () => {
     expect(readSlots(source)).toEqual([{ name: 'default', description: 'Content such as headings.\n\nA second paragraph.' }]);
   });
 
+  test('reads an indented description under an @slot tag alone on its line', () => {
+    const source = [
+      '{/* @slot',
+      '          Body text */}',
+      '<slot />',
+      '<!-- @slot',
+      '        Body text',
+      '-->',
+      '<slot name="html" />',
+      '{/**',
+      ' * @slot',
+      ' *     Body text',
+      ' */}',
+      '<slot name="gutter" />',
+      '{/* @slot\u00a0Body text */}',
+      '<slot name="nbsp" />'
+    ].join('\n');
+
+    expect(readSlots(source)).toEqual([
+      { name: 'default', description: 'Body text' },
+      { name: 'html', description: 'Body text' },
+      { name: 'gutter', description: 'Body text' },
+      { name: 'nbsp', description: 'Body text' }
+    ]);
+  });
+
+  test('reads a second paragraph aligned under a one-line first paragraph', () => {
+    const source = [
+      '{/* @slot Content.',
+      '',
+      '          A second paragraph, then code:',
+      '',
+      '              <Card />',
+      '*/}',
+      '<slot />'
+    ].join('\n');
+
+    expect(readSlots(source)).toEqual([
+      { name: 'default', description: 'Content.\n\nA second paragraph, then code:\n\n    <Card />' }
+    ]);
+  });
+
   test('ignores an @slot comment separated from the slot by other markup', () => {
     const source = ['{/* @slot Not this one */}', '<p>Intro</p>', '<slot />'].join('\n');
 
