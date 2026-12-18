@@ -289,6 +289,35 @@ describe('readSlots', () => {
     ]);
   });
 
+  test('keeps the indentation of code and nested lists that follow a one-line first paragraph', () => {
+    const source = [
+      '{/* @slot Example:',
+      '',
+      '        <Card />',
+      '        <Card />',
+      '*/}',
+      '<slot />',
+      '  {/* @slot Variants:',
+      '',
+      '        - primary',
+      '          - with icon',
+      '  */}',
+      '  <slot name="variants" />',
+      '{/* @slot Content.',
+      '',
+      '          A second paragraph',
+      '          over two lines.',
+      '*/}',
+      '<slot name="content" />'
+    ].join('\n');
+
+    expect(readSlots(source)).toEqual([
+      { name: 'default', description: 'Example:\n\n    <Card />\n    <Card />' },
+      { name: 'variants', description: 'Variants:\n\n  - primary\n    - with icon' },
+      { name: 'content', description: 'Content.\n\nA second paragraph\nover two lines.' }
+    ]);
+  });
+
   test('ignores an @slot comment separated from the slot by other markup', () => {
     const source = ['{/* @slot Not this one */}', '<p>Intro</p>', '<slot />'].join('\n');
 

@@ -146,8 +146,9 @@ function readSlotDescription(body: string, comment: { bodyColumn: number; canHav
     const descriptionColumn = firstLine
       ? columnOf(tagIndex + '@slot'.length + indentOf(body.slice(tagIndex + '@slot'.length)))
       : indentOf(written[0] ?? '');
-    // The line before `rest[0]` is the `@slot` line, never blank.
-    const paragraphLines = rest.filter((line, index) => line.trim() && (index === 0 || rest[index - 1].trim()));
+    // The first paragraph runs from the `@slot` line to the first blank line.
+    const firstBlank = rest.findIndex((line) => !line.trim());
+    const paragraphLines = firstBlank === -1 ? rest : rest.slice(0, firstBlank);
     const sharedIndent = Math.min(descriptionColumn, ...paragraphLines.map(indentOf));
     const removedIndent = (lineIndent: number) => {
       if (paragraphLines.length || lineIndent >= descriptionColumn) {
