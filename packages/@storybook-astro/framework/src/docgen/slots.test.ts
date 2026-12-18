@@ -82,6 +82,34 @@ describe('readSlots', () => {
     ]);
   });
 
+  test('keeps a wrapped description\'s Markdown bullets and nesting', () => {
+    const source = [
+      '{/* @slot Accepts:',
+      '  * a heading',
+      '  * body text */}',
+      '<slot />',
+      '{/* @slot Variants:',
+      '  - primary',
+      '    - with icon',
+      '  - secondary */}',
+      '<slot name="variant" />',
+      '{',
+      '  /*',
+      '   * @slot Actions:',
+      '   *   * save',
+      '   *   * cancel',
+      '   */',
+      '}',
+      '<slot name="actions" />'
+    ].join('\n');
+
+    expect(readSlots(source)).toEqual([
+      { name: 'default', description: 'Accepts:\n* a heading\n* body text' },
+      { name: 'variant', description: 'Variants:\n- primary\n  - with icon\n- secondary' },
+      { name: 'actions', description: 'Actions:\n* save\n* cancel' }
+    ]);
+  });
+
   test('ignores an @slot comment separated from the slot by other markup', () => {
     const source = ['{/* @slot Not this one */}', '<p>Intro</p>', '<slot />'].join('\n');
 

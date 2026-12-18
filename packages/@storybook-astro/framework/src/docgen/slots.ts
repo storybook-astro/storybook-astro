@@ -10,7 +10,7 @@ import { findClosingFence } from './virtualFile.ts';
 // may sit between the braces and the comment, as Prettier writes a comment it
 // wraps (`{\n  /* @slot … */\n}`, issue #458).
 const COMMENT_OR_SLOT = /\{\s*\/\*((?:(?!\*\/)[\s\S])*)\*\/\s*\}|<!--([\s\S]*?)-->|<slot\b([^>]*)>/g;
-const SLOT_DESCRIPTION = /^\s*\*?\s*@slot\b\s*([\s\S]*?)\s*$/;
+const SLOT_DESCRIPTION = /^\s*(\*)?\s*@slot\b\s*([\s\S]*?)\s*$/;
 const NAME_ATTRIBUTE = /\bname\s*=\s*(?:"([^"]*)"|'([^']*)'|(\{))/;
 const SLOTS_API_CALL = /\bAstro\.slots\.(?:render|has)\(\s*(?:'([^']+)'|"([^"]+)"|`([^`$]+)`)/g;
 
@@ -44,7 +44,8 @@ export function readSlots(astroSource: string): AstroDocgenSlot[] {
     const [whole, astroComment, htmlComment, slotAttributes] = match;
 
     if (slotAttributes === undefined) {
-      const text = unwrapLines((astroComment ?? htmlComment).match(SLOT_DESCRIPTION)?.[1]);
+      const slotComment = (astroComment ?? htmlComment).match(SLOT_DESCRIPTION);
+      const text = slotComment ? unwrapLines(slotComment[2], Boolean(slotComment[1])) : undefined;
 
       pendingDescription = text === undefined ? undefined : { text, end: match.index + whole.length };
       continue;
@@ -75,14 +76,21 @@ export function readSlots(astroSource: string): AstroDocgenSlot[] {
 }
 
 /**
- * A description wrapped across lines, without each line's indentation or
- * JSDoc `*` (not a `*` that starts Markdown emphasis). Line breaks stay:
- * Markdown joins them, and a blank line still starts a paragraph.
+ * A description wrapped across lines, without the indentation its continuation
+ * lines share. A JSDoc comment (a `*` before `@slot`) also loses each line's
+ * gutter `*`; without one, a line's leading `*` is a Markdown bullet and stays.
+ * Line breaks and deeper indentation stay, so Markdown still sees paragraphs,
+ * lists, nested lists and indented code.
  */
-function unwrapLines(text: string | undefined) {
-  return text
-    ?.split('\n')
-    .map((line) => line.replace(/^\s*(?:\*(?:\s+|$))?/, '').trimEnd())
+function unwrapLines(text: string, hasStarGutter: boolean) {
+  const [firstLine, ...rest] = text.split('\n');
+  const continuation = hasStarGutter ? rest.map((line) => line.replace(/^\s*\*(?: |$)/, '')) : rest;
+  const sharedIndent = Math.min(
+    ...continuation.filter((line) => line.trim()).map((line) => line.match(/^\s*/)![0].length)
+  );
+
+  return [firstLine, ...continuation.map((line) => line.slice(sharedIndent))]
+    .map((line) => line.trimEnd())
     .join('\n');
 }
 
