@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - Props tables, the components manifest and the Astro story snippets AI agents read keep working on Storybook 11.0.8 and later, whose docgen and story docs providers take a list of stories files (storybookjs/storybook#38356). Without this, the Docgen Server, on by default on Storybook 11, failed every component in a request, framework components included (#460). Earlier Storybook versions work as before.
+- `@types/sanitize-html` is a dependency of `@storybook-astro/framework`, since its published types import `sanitize-html` for the `sanitizeHtml` option. Without it, a project with `skipLibCheck: false` and `noImplicitAny` got TS7016, and the option was typed as `any` otherwise (#405).
 - Storybook's dependency optimizer leaves `virtual:astro:app-entrypoint/@astrojs/vue` external, as it does `virtual:astro:vue-app`. `@astrojs/vue` 7.1.3 and later import their app module under that name, and Vite 7's esbuild optimizer can't resolve it, so Vue stories could fail to load in an Astro 7 project whose Storybook runs Vite 7.
 
 ## [2.0.0] - 2026-12-05
