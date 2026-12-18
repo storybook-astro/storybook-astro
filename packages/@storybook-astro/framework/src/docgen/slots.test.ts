@@ -110,6 +110,29 @@ describe('readSlots', () => {
     ]);
   });
 
+  test('reads an @slot description from a JSDoc block opened with /**', () => {
+    const source = [
+      '{/** @slot One line */}',
+      '<slot name="one" />',
+      '{/**',
+      ' * @slot Content such as headings',
+      ' * and body text.',
+      ' */}',
+      '<slot />',
+      '{',
+      '  /** @slot The footer, under',
+      '   * the body. */',
+      '}',
+      '<slot name="footer" />'
+    ].join('\n');
+
+    expect(readSlots(source)).toEqual([
+      { name: 'one', description: 'One line' },
+      { name: 'default', description: 'Content such as headings\nand body text.' },
+      { name: 'footer', description: 'The footer, under\nthe body.' }
+    ]);
+  });
+
   test('ignores an @slot comment separated from the slot by other markup', () => {
     const source = ['{/* @slot Not this one */}', '<p>Intro</p>', '<slot />'].join('\n');
 

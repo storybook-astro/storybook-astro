@@ -10,7 +10,9 @@ import { findClosingFence } from './virtualFile.ts';
 // may sit between the braces and the comment, as Prettier writes a comment it
 // wraps (`{\n  /* @slot … */\n}`, issue #458).
 const COMMENT_OR_SLOT = /\{\s*\/\*((?:(?!\*\/)[\s\S])*)\*\/\s*\}|<!--([\s\S]*?)-->|<slot\b([^>]*)>/g;
-const SLOT_DESCRIPTION = /^\s*(\*)?\s*@slot\b\s*([\s\S]*?)\s*$/;
+// The comment's body after `/*`: a JSDoc block's own `*` (`/** @slot`), its
+// first gutter `*` (`/*\n * @slot`), or both (`/**\n * @slot`) may come first.
+const SLOT_DESCRIPTION = /^\s*(\*)?\s*(\*)?\s*@slot\b\s*([\s\S]*?)\s*$/;
 const NAME_ATTRIBUTE = /\bname\s*=\s*(?:"([^"]*)"|'([^']*)'|(\{))/;
 const SLOTS_API_CALL = /\bAstro\.slots\.(?:render|has)\(\s*(?:'([^']+)'|"([^"]+)"|`([^`$]+)`)/g;
 
@@ -45,7 +47,7 @@ export function readSlots(astroSource: string): AstroDocgenSlot[] {
 
     if (slotAttributes === undefined) {
       const slotComment = (astroComment ?? htmlComment).match(SLOT_DESCRIPTION);
-      const text = slotComment ? unwrapLines(slotComment[2], Boolean(slotComment[1])) : undefined;
+      const text = slotComment ? unwrapLines(slotComment[3], Boolean(slotComment[1] ?? slotComment[2])) : undefined;
 
       pendingDescription = text === undefined ? undefined : { text, end: match.index + whole.length };
       continue;
