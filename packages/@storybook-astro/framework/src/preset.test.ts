@@ -125,7 +125,9 @@ vi.mock('storybook/internal/common', async (importOriginal) => {
 const storyDocsBuilder = vi.hoisted(() => ({
   error: undefined as Error | undefined,
   loadError: undefined as Error | undefined,
-  payload: undefined as StoryDocsPayload | undefined
+  payload: undefined as StoryDocsPayload | undefined,
+  /** Payloads by stories file, for a request that lists several. */
+  payloadByImportPath: {} as Record<string, StoryDocsPayload>
 }));
 
 vi.mock('./docgen/story-docs-payload.ts', async (importOriginal) => {
@@ -148,6 +150,12 @@ vi.mock('./docgen/story-docs-payload.ts', async (importOriginal) => {
           return Promise.resolve(storyDocsBuilder.payload);
         }
 
+        const importPath = (args[0].entry as { importPath?: string }).importPath;
+
+        if (importPath && storyDocsBuilder.payloadByImportPath[importPath]) {
+          return Promise.resolve(storyDocsBuilder.payloadByImportPath[importPath]);
+        }
+
         return actual.buildStoryDocsPayload(...args);
       };
     }
@@ -168,6 +176,7 @@ afterEach(() => {
   storybook11.typescriptResolvedTo = undefined;
   storyDocsBuilder.error = undefined;
   storyDocsBuilder.payload = undefined;
+  storyDocsBuilder.payloadByImportPath = {};
   storyDocsBuilder.loadError = undefined;
 });
 
@@ -650,6 +659,105 @@ describe('story docs on Storybook 11, where providers are objects (issue #420)',
     const provider = await experimental_storyDocsProvider(next);
 
     expect(await extractOf(provider)({ entry: reactEntry })).toBe(theirs);
+  });
+});
+
+describe('story docs on Storybook 11.0.8, where extract takes a list (issue #460)', () => {
+  const entryFor = (name: string) =>
+    ({
+      type: 'story',
+      subtype: 'story',
+      id: `components-${name.toLowerCase()}--default`,
+      name: 'Default',
+      title: `Components/${name}`,
+      importPath: `./src/${name}.stories.jsx`
+    }) as IndexEntry;
+
+  const cardEntry = entryFor('Card');
+  const widgetEntry = entryFor('Widget');
+
+  const ours: StoryDocsPayload = {
+    id: 'components-card',
+    name: 'Card',
+    path: './src/Card.stories.jsx',
+    stories: {
+      'components-card--default': { id: 'components-card--default', name: 'Default', snippet: '<Card />' }
+    }
+  };
+
+  const widget: StoryDocsPayload = {
+    id: 'components-widget',
+    name: 'Widget',
+    path: './src/Widget.stories.jsx',
+    stories: {
+      'components-widget--default': {
+        id: 'components-widget--default',
+        name: 'Default',
+        snippet: 'const Default = () => <Widget />;',
+        template: ['const Default = () => <Widget', { kind: 'attrs', spread: true, except: [], text: '' }, ' />;']
+      }
+    }
+  } as StoryDocsPayload;
+
+  test('settles one result per stories file, in order, asking the next provider for the whole list in one call', async () => {
+    storyDocsBuilder.payloadByImportPath = { './src/Card.stories.jsx': ours };
+
+    const next = {
+      extract: vi.fn(async (inputs: readonly { entry: IndexEntry }[]) =>
+        inputs.map((input) => ({
+          status: 'fulfilled' as const,
+          value: input.entry === widgetEntry ? widget : { ...ours, stories: {}, import: "import { Card } from './Card';" }
+        }))
+      )
+    };
+    const provider = await experimental_storyDocsProvider(next);
+    const inputs = [{ entry: widgetEntry }, { entry: cardEntry }];
+
+    expect(await extractOf(provider)(inputs)).toEqual([
+      {
+        status: 'fulfilled',
+        value: {
+          ...widget,
+          stories: {
+            'components-widget--default': {
+              id: 'components-widget--default',
+              name: 'Default',
+              snippet: 'const Default = () => <Widget />;'
+            }
+          }
+        }
+      },
+      { status: 'fulfilled', value: { ...ours, import: undefined } }
+    ]);
+    expect(next.extract).toHaveBeenCalledTimes(1);
+    expect(next.extract).toHaveBeenCalledWith(inputs);
+  });
+
+  test('a stories file the next provider failed on stays failed, and the others still resolve', async () => {
+    storyDocsBuilder.payloadByImportPath = { './src/Card.stories.jsx': ours };
+
+    const failure = new Error('Widget could not be read');
+    const next = {
+      extract: vi.fn(async () => [
+        { status: 'rejected' as const, reason: failure },
+        { status: 'fulfilled' as const, value: undefined }
+      ])
+    };
+    const provider = await experimental_storyDocsProvider(next);
+
+    expect(await extractOf(provider)([{ entry: widgetEntry }, { entry: cardEntry }])).toEqual([
+      { status: 'rejected', reason: failure },
+      { status: 'fulfilled', value: { ...ours, import: undefined } }
+    ]);
+  });
+
+  test('a stories file the builder throws on passes on to the next provider\'s result', async () => {
+    storyDocsBuilder.error = new Error('Unexpected stories file');
+
+    const next = { extract: vi.fn(async () => [{ status: 'fulfilled' as const, value: undefined }]) };
+    const provider = await experimental_storyDocsProvider(next);
+
+    expect(await extractOf(provider)([{ entry: cardEntry }])).toEqual([{ status: 'fulfilled', value: undefined }]);
   });
 });
 
