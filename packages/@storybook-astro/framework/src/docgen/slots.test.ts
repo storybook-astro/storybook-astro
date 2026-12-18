@@ -141,9 +141,10 @@ describe('readSlots', () => {
 
   test('keeps an indented code block in a wrapped description', () => {
     const source = [
-      '{/* @slot Content, such as:',
+      '{/* @slot Content, such as',
+      '   a card:',
       '',
-      '        <Card />',
+      '       <Card />',
       '*/}',
       '<slot />',
       '{/**',
@@ -155,7 +156,7 @@ describe('readSlots', () => {
     ].join('\n');
 
     expect(readSlots(source)).toEqual([
-      { name: 'default', description: 'Content, such as:\n\n    <Card />' },
+      { name: 'default', description: 'Content, such as\na card:\n\n    <Card />' },
       { name: 'actions', description: 'Actions, such as:\n\n    <Button />' }
     ]);
   });
@@ -182,6 +183,49 @@ describe('readSlots', () => {
       { name: 'default', description: 'Content such as headings.' },
       { name: 'footer', description: 'The footer.' }
     ]);
+  });
+
+  test('reads a comment of nothing but spaces without stalling', () => {
+    const spaces = ' '.repeat(20_000);
+    const source = [`{/*${spaces}*/}`, `{/* @slot The body.${spaces}*/}`, '<slot />'].join('\n');
+    const started = performance.now();
+
+    expect(readSlots(source)).toEqual([{ name: 'default', description: 'The body.' }]);
+    expect(performance.now() - started).toBeLessThan(500);
+  });
+
+  test('keeps a code block under an @slot tag alone on a deeper line', () => {
+    const source = ['{/*', '        @slot', '        Content, such as:', '', '            <Card />', '*/}', '<slot />'].join(
+      '\n'
+    );
+
+    expect(readSlots(source)).toEqual([{ name: 'default', description: 'Content, such as:\n\n    <Card />' }]);
+  });
+
+  test('reads continuation lines aligned under the description text', () => {
+    const source = [
+      '{/* @slot Content such as headings',
+      '          and body text.',
+      '',
+      '          A second paragraph. */}',
+      '<slot />'
+    ].join('\n');
+
+    expect(readSlots(source)).toEqual([
+      { name: 'default', description: 'Content such as headings\nand body text.\n\nA second paragraph.' }
+    ]);
+  });
+
+  test('keeps the bullets of a /* comment that closes under them', () => {
+    const source = ['{/* @slot Accepts:', '    * a heading', '    * body text', '    */}', '<slot />'].join('\n');
+
+    expect(readSlots(source)).toEqual([{ name: 'default', description: 'Accepts:\n* a heading\n* body text' }]);
+  });
+
+  test('reads a /** comment written without a gutter', () => {
+    const source = ['{/** @slot Content such as headings.', '', '     A second paragraph. */}', '<slot />'].join('\n');
+
+    expect(readSlots(source)).toEqual([{ name: 'default', description: 'Content such as headings.\n\nA second paragraph.' }]);
   });
 
   test('ignores an @slot comment separated from the slot by other markup', () => {
