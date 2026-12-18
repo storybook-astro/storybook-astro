@@ -59,8 +59,7 @@ export function readSlots(astroSource: string): AstroDocgenSlot[] {
       const body = (astroComment ?? htmlComment).replace(/\r\n?/g, '\n');
       const text = readSlotDescription(body, {
         bodyColumn: openerColumn + opener.length,
-        // A JSDoc gutter lines its stars up under the `*` of `/*`.
-        gutterColumn: astroComment === undefined ? undefined : openerColumn + 1
+        canHaveGutter: astroComment !== undefined
       });
 
       pendingDescription = text === undefined ? undefined : { text, end: match.index + whole.length };
@@ -96,18 +95,21 @@ export function readSlots(astroSource: string): AstroDocgenSlot[] {
  * Line breaks stay, so Markdown still sees paragraphs, lists and code.
  *
  * In a JSDoc comment each continuation line loses its gutter `*` and the space
- * after it, and keeps the rest of its indentation. A comment has a gutter when
- * every continuation line starts with a `*` and a space, and either a `*` comes
- * before `@slot` or the stars and the closing `*\/`, on its own line, sit under
- * the `*` of `/*`. Otherwise a line's leading `*` is a Markdown bullet.
+ * after it, and keeps the rest of its indentation. A `/*` comment has a gutter
+ * when every continuation line starts with a `*` and a space, and either a `*`
+ * comes before `@slot` or the comment closes with `*\/` alone on its line, under
+ * the stars. Otherwise a line's leading `*` is a Markdown bullet. A list in a
+ * comment with a gutter, or one written like it, uses `-` bullets (the docs
+ * say so: apps/website/src/content/docs/writing-stories/controls.md).
  *
- * Without a gutter, continuation lines lose their shared indentation, but no
- * more than the column the description starts in: the text after `@slot`, or
- * `@slot` itself when it's alone on its line. Text wrapped under that column or
- * further left loses all of it, and a deeper list level or code block keeps
- * its extra indentation.
+ * Without a gutter, continuation lines lose the indentation of the lines that
+ * continue the `@slot` line's paragraph, but no more than the column the
+ * description starts in: the text after `@slot`, or `@slot` itself when it's
+ * alone on its line. A line after a blank line doesn't count, so a code block
+ * keeps its indentation; when only such lines follow, they lose the indentation
+ * up to `@slot`'s column.
  */
-function readSlotDescription(body: string, columns: { bodyColumn: number; gutterColumn?: number }) {
+function readSlotDescription(body: string, comment: { bodyColumn: number; canHaveGutter: boolean }) {
   const slotComment = body.match(SLOT_DESCRIPTION);
 
   if (!slotComment) {
@@ -119,9 +121,9 @@ function readSlotDescription(body: string, columns: { bodyColumn: number; gutter
   const closingLine = body.slice(body.lastIndexOf('\n') + 1);
   const opensWithStar = Boolean(slotComment[1] ?? slotComment[2]);
   const closesInGutter =
+    comment.canHaveGutter &&
     !closingLine.trim() &&
-    closingLine.length === columns.gutterColumn &&
-    written.every((line) => line.indexOf('*') === columns.gutterColumn);
+    written.every((line) => line.indexOf('*') === closingLine.length);
   const hasStarGutter =
     written.length > 0 && written.every((line) => GUTTER_LINE.test(line)) && (opensWithStar || closesInGutter);
 
@@ -133,9 +135,17 @@ function readSlotDescription(body: string, columns: { bodyColumn: number; gutter
     const indentOf = (line: string) => line.match(/^[ \t]*/)![0].length;
     const tagIndex = body.indexOf('@slot');
     const descriptionIndex = firstLine ? tagIndex + '@slot'.length + indentOf(body.slice(tagIndex + '@slot'.length)) : tagIndex;
-    const lineStart = body.lastIndexOf('\n', descriptionIndex - 1) + 1;
-    const descriptionColumn = descriptionIndex - lineStart + (lineStart === 0 ? columns.bodyColumn : 0);
-    const indent = Math.min(descriptionColumn, ...written.map(indentOf));
+    const columnOf = (index: number) => {
+      const lineStart = body.lastIndexOf('\n', index - 1) + 1;
+
+      return index - lineStart + (lineStart === 0 ? comment.bodyColumn : 0);
+    };
+    // The line before `rest[0]` is the `@slot` line, never blank.
+    const paragraphLines = rest.filter((line, index) => line.trim() && (index === 0 || rest[index - 1].trim()));
+    const sharedIndent = paragraphLines.length
+      ? Math.min(...paragraphLines.map(indentOf))
+      : columnOf(tagIndex);
+    const indent = Math.min(columnOf(descriptionIndex), sharedIndent);
 
     continuation = rest.map((line) => line.slice(Math.min(indent, indentOf(line))));
   }

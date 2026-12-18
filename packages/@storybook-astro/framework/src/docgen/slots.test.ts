@@ -216,10 +216,29 @@ describe('readSlots', () => {
     ]);
   });
 
-  test('keeps the bullets of a /* comment that closes under them', () => {
-    const source = ['{/* @slot Accepts:', '    * a heading', '    * body text', '    */}', '<slot />'].join('\n');
+  test('reads stars lined up over a closing */ on its own line as a gutter, in any column', () => {
+    const source = [
+      '{/* @slot Content such as headings',
+      ' * and body text.',
+      ' */}',
+      '<slot />',
+      '{/* @slot Accepts:',
+      '    * - a heading',
+      '    * - body text',
+      '    */}',
+      '<slot name="list" />'
+    ].join('\n');
 
-    expect(readSlots(source)).toEqual([{ name: 'default', description: 'Accepts:\n* a heading\n* body text' }]);
+    expect(readSlots(source)).toEqual([
+      { name: 'default', description: 'Content such as headings\nand body text.' },
+      { name: 'list', description: 'Accepts:\n- a heading\n- body text' }
+    ]);
+  });
+
+  test('keeps a code block that is the only text after the @slot line', () => {
+    const source = ['{/* @slot Example:', '', '        <Card />', '*/}', '<slot />'].join('\n');
+
+    expect(readSlots(source)).toEqual([{ name: 'default', description: 'Example:\n\n    <Card />' }]);
   });
 
   test('reads a /** comment written without a gutter', () => {
