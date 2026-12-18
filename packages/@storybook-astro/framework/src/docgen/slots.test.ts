@@ -106,7 +106,7 @@ describe('readSlots', () => {
     expect(readSlots(source)).toEqual([
       { name: 'default', description: 'Accepts:\n* a heading\n* body text' },
       { name: 'variant', description: 'Variants:\n- primary\n  - with icon\n- secondary' },
-      { name: 'actions', description: 'Actions:\n* save\n* cancel' }
+      { name: 'actions', description: 'Actions:\n  * save\n  * cancel' }
     ]);
   });
 
@@ -130,6 +130,57 @@ describe('readSlots', () => {
       { name: 'one', description: 'One line' },
       { name: 'default', description: 'Content such as headings\nand body text.' },
       { name: 'footer', description: 'The footer, under\nthe body.' }
+    ]);
+  });
+
+  test('reads a JSDoc comment the same with CRLF line endings', () => {
+    const source = ['{/*', ' * @slot First paragraph.', ' *', ' * Second paragraph.', ' */}', '<slot />'].join('\r\n');
+
+    expect(readSlots(source)).toEqual([{ name: 'default', description: 'First paragraph.\n\nSecond paragraph.' }]);
+  });
+
+  test('keeps an indented code block in a wrapped description', () => {
+    const source = [
+      '{/* @slot Content, such as:',
+      '',
+      '        <Card />',
+      '*/}',
+      '<slot />',
+      '{/**',
+      ' * @slot Actions, such as:',
+      ' *',
+      ' *     <Button />',
+      ' */}',
+      '<slot name="actions" />'
+    ].join('\n');
+
+    expect(readSlots(source)).toEqual([
+      { name: 'default', description: 'Content, such as:\n\n    <Card />' },
+      { name: 'actions', description: 'Actions, such as:\n\n    <Button />' }
+    ]);
+  });
+
+  test('reads a /* comment with a * gutter that closes in the gutter column as JSDoc', () => {
+    const source = ['{/* @slot Content such as headings', '  * and body text.', '  */}', '<slot />'].join('\n');
+
+    expect(readSlots(source)).toEqual([{ name: 'default', description: 'Content such as headings\nand body text.' }]);
+  });
+
+  test('reads an @slot tag alone on its line', () => {
+    const source = [
+      '{/*',
+      ' * @slot',
+      ' * Content such as headings.',
+      ' */}',
+      '<slot />',
+      '{/* @slot',
+      '    The footer. */}',
+      '<slot name="footer" />'
+    ].join('\n');
+
+    expect(readSlots(source)).toEqual([
+      { name: 'default', description: 'Content such as headings.' },
+      { name: 'footer', description: 'The footer.' }
     ]);
   });
 

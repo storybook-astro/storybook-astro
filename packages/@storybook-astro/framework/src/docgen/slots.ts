@@ -12,7 +12,9 @@ import { findClosingFence } from './virtualFile.ts';
 const COMMENT_OR_SLOT = /\{\s*\/\*((?:(?!\*\/)[\s\S])*)\*\/\s*\}|<!--([\s\S]*?)-->|<slot\b([^>]*)>/g;
 // The comment's body after `/*`: a JSDoc block's own `*` (`/** @slot`), its
 // first gutter `*` (`/*\n * @slot`), or both (`/**\n * @slot`) may come first.
-const SLOT_DESCRIPTION = /^\s*(\*)?\s*(\*)?\s*@slot\b\s*([\s\S]*?)\s*$/;
+// Only spaces follow `@slot` on its line, so an `@slot` alone on its line
+// leaves the next line, gutter and all, to the continuation lines.
+const SLOT_DESCRIPTION = /^\s*(\*)?\s*(\*)?\s*@slot\b[ \t]*([\s\S]*?)\s*$/;
 const NAME_ATTRIBUTE = /\bname\s*=\s*(?:"([^"]*)"|'([^']*)'|(\{))/;
 const SLOTS_API_CALL = /\bAstro\.slots\.(?:render|has)\(\s*(?:'([^']+)'|"([^"]+)"|`([^`$]+)`)/g;
 
@@ -46,8 +48,12 @@ export function readSlots(astroSource: string): AstroDocgenSlot[] {
     const [whole, astroComment, htmlComment, slotAttributes] = match;
 
     if (slotAttributes === undefined) {
-      const slotComment = (astroComment ?? htmlComment).match(SLOT_DESCRIPTION);
-      const text = slotComment ? unwrapLines(slotComment[3], Boolean(slotComment[1] ?? slotComment[2])) : undefined;
+      const opener = astroComment === undefined ? '<!--' : '/*';
+      const openerIndex = match.index + whole.indexOf(opener);
+      const openerColumn = openerIndex - template.lastIndexOf('\n', openerIndex - 1) - 1;
+      // A file checked out with CRLF line endings reads as if it had LF.
+      const body = (astroComment ?? htmlComment).replace(/\r\n?/g, '\n');
+      const text = readSlotDescription(body, openerColumn + opener.length + 1);
 
       pendingDescription = text === undefined ? undefined : { text, end: match.index + whole.length };
       continue;
@@ -78,22 +84,49 @@ export function readSlots(astroSource: string): AstroDocgenSlot[] {
 }
 
 /**
- * A description wrapped across lines, without the indentation its continuation
- * lines share. A JSDoc comment (a `*` before `@slot`) also loses each line's
- * gutter `*`; without one, a line's leading `*` is a Markdown bullet and stays.
- * Line breaks and deeper indentation stay, so Markdown still sees paragraphs,
- * lists, nested lists and indented code.
+ * The description of an `@slot` comment, or `undefined` for any other comment.
+ * Line breaks stay, so Markdown still sees paragraphs, lists and code.
+ *
+ * In a JSDoc comment each continuation line loses its gutter `*` and the space
+ * after it, and keeps the rest of its indentation. A comment is JSDoc when a
+ * `*` comes before `@slot`, or when every continuation line starts with a `*`
+ * in the column of the `*\/` that closes the comment on its own line. Without
+ * a gutter, a line's leading `*` is a Markdown bullet. Then each continuation
+ * line loses the indentation up to the comment's text column (`textColumn`,
+ * where text after the opener and a space starts), or less when the lines are
+ * all indented less, so deeper levels and code blocks keep their shape.
  */
-function unwrapLines(text: string, hasStarGutter: boolean) {
-  const [firstLine, ...rest] = text.split('\n');
-  const continuation = hasStarGutter ? rest.map((line) => line.replace(/^\s*\*(?: |$)/, '')) : rest;
-  const sharedIndent = Math.min(
-    ...continuation.filter((line) => line.trim()).map((line) => line.match(/^\s*/)![0].length)
-  );
+function readSlotDescription(body: string, textColumn: number) {
+  const slotComment = body.match(SLOT_DESCRIPTION);
 
-  return [firstLine, ...continuation.map((line) => line.slice(sharedIndent))]
+  if (!slotComment) {
+    return undefined;
+  }
+
+  const [firstLine, ...rest] = slotComment[3].split('\n');
+  const written = rest.filter((line) => line.trim());
+  const closingLine = body.slice(body.lastIndexOf('\n') + 1);
+  const closesInGutter =
+    body.includes('\n') &&
+    !closingLine.trim() &&
+    written.length > 0 &&
+    written.every((line) => line.indexOf('*') === closingLine.length && !line.slice(0, closingLine.length).trim());
+  const hasStarGutter = Boolean(slotComment[1] ?? slotComment[2]) || closesInGutter;
+
+  let continuation: string[];
+
+  if (hasStarGutter) {
+    continuation = rest.map((line) => line.replace(/^[ \t]*\*(?: |$)/, ''));
+  } else {
+    const indent = Math.min(textColumn, ...written.map((line) => line.match(/^[ \t]*/)![0].length));
+
+    continuation = rest.map((line) => line.slice(Math.min(indent, line.match(/^[ \t]*/)![0].length)));
+  }
+
+  return [firstLine, ...continuation]
     .map((line) => line.trimEnd())
-    .join('\n');
+    .join('\n')
+    .replace(/^\n+|\n+$/g, '');
 }
 
 function splitFrontmatter(source: string) {
