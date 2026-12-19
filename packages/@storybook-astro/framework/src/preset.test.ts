@@ -792,6 +792,23 @@ describe('story docs on Storybook 11.0.8, where extract takes a list (issue #460
     ]);
   });
 
+  test.each([
+    ['nothing', undefined],
+    ['a single payload, as on the single-file contract', { stories: {} }],
+    ['fewer results than stories files', [{ status: 'fulfilled' as const, value: undefined }]]
+  ])('when the next provider returns %s, each file fails alone and Astro stories files keep their snippets', async (_, returned) => {
+    storyDocsBuilder.payloadByImportPath = { './src/Card.stories.jsx': ours };
+
+    const next = { extract: vi.fn(async () => returned) };
+    const provider = await experimental_storyDocsProvider(next);
+    const results = await extractOf(provider)([{ entry: widgetEntry }, { entry: cardEntry }]);
+
+    expect(results).toEqual([
+      { status: 'rejected', reason: expect.any(Error) },
+      { status: 'fulfilled', value: { ...ours, import: undefined } }
+    ]);
+  });
+
   test('a stories file the builder throws on passes on to the next provider\'s result', async () => {
     storyDocsBuilder.error = new Error('Unexpected stories file');
 
