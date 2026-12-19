@@ -483,9 +483,9 @@ export const experimental_storyDocsProvider = async (
     // The next provider failing on the whole list fails each file in it, so
     // the files this provider documents still get their snippets. Calling it
     // inside then() also catches a synchronous throw, and accepts a provider
-    // that returns its results without a promise. Anything but one result per
-    // file, such as what a provider still on the single-file contract
-    // returns, counts as a failure on the whole list.
+    // that returns its results without a promise. Anything but one settled
+    // result per file, such as what a provider still on the single-file
+    // contract returns, counts as a failure on the whole list.
     const allTheirs = Promise.resolve()
       .then(async () => {
         const results = await (next.extract as ExtractStoryDocsList)(inputs);
@@ -494,6 +494,13 @@ export const experimental_storyDocsProvider = async (
           throw new Error(
             `The next story docs provider returned ${Array.isArray(results) ? `${results.length} results` : 'no list'} for ${inputs.length} stories files`
           );
+        }
+
+        const isSettled = (result: StoryDocsResult | undefined) =>
+          result?.status === 'fulfilled' || result?.status === 'rejected';
+
+        if (!results.every(isSettled)) {
+          throw new Error('The next story docs provider returned a result that is neither fulfilled nor rejected');
         }
 
         return results;
