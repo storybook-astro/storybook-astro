@@ -480,11 +480,20 @@ export const experimental_storyDocsProvider = async (
 
       return ours;
     };
-    const [ours, theirs] = await Promise.all([buildAllOurs(), (next.extract as ExtractStoryDocsList)(inputs)]);
-
-    return theirs.map((result, index) =>
-      result.status === 'rejected' ? result : { status: 'fulfilled', value: overTheirs(result.value, ours[index]) }
+    // The next provider failing on the whole list fails each file in it, so
+    // the files this provider documents still get their snippets.
+    const allTheirs = (next.extract as ExtractStoryDocsList)(inputs).catch((reason: unknown) =>
+      inputs.map((): StoryDocsResult => ({ status: 'rejected', reason }))
     );
+    const [ours, theirs] = await Promise.all([buildAllOurs(), allTheirs]);
+
+    return theirs.map((result, index): StoryDocsResult => {
+      if (result.status === 'fulfilled') {
+        return { status: 'fulfilled', value: overTheirs(result.value, ours[index]) };
+      }
+
+      return ours[index] ? { status: 'fulfilled', value: overTheirs(undefined, ours[index]) } : result;
+    });
   }) as ExtractStoryDocsEitherWay;
 
   return printHole ? { ...next, extract, printHole } : { ...next, extract };
