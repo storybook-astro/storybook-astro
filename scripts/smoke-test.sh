@@ -13,7 +13,7 @@
 #   bash scripts/smoke-test.sh both upgrade
 #
 # The upgrade scenario installs the current 1.x release from npm first
-# (@latest-1 once 2.x is @latest, @latest until then), verifies it works,
+# (the newest 1.x on npm, since 2.x is @latest), verifies it works,
 # then upgrades to the local tarball and verifies again.
 # It requires the packages to already be published on npm (use after a beta publish).
 
@@ -120,11 +120,8 @@ run_fresh() {
 run_upgrade() {
   local astro_ver="$1"
   local work_dir="$WORK_ROOT/upgrade-astro${astro_ver}"
-  # This is the 1.x branch: once 2.x is @latest, the 1.x line is @latest-1.
-  local baseline=latest
-  if [ -n "$(npm view @storybook-astro/framework dist-tags.latest-1 2>/dev/null)" ]; then
-    baseline=latest-1
-  fi
+  # This is the 1.x branch, and 2.x is @latest: upgrade from the newest 1.x.
+  local baseline=1
 
   header "Upgrade from @$baseline / Astro $astro_ver"
   mkdir -p "$work_dir"
@@ -133,7 +130,7 @@ run_upgrade() {
   cp -r "$REPO_ROOT/smoke/templates/common/." "$work_dir/"
   cp -r "$REPO_ROOT/smoke/templates/astro${astro_ver}/." "$work_dir/"
 
-  # Phase 1: install from npm @latest
+  # Phase 1: install the newest 1.x from npm
   log "Generating package.json (npm @$baseline)..."
   sed \
     -e "s|file:__FRAMEWORK_TGZ__|@storybook-astro/framework@$baseline|g" \
