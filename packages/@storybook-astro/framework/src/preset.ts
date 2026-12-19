@@ -399,10 +399,12 @@ export const experimental_storyDocsProvider = async (
       return ours;
     };
     // The next provider failing on the whole list fails each file in it, so
-    // the files this provider documents still get their snippets.
-    const allTheirs = (next.extract as ExtractStoryDocsList)(inputs).catch((reason: unknown) =>
-      inputs.map((): StoryDocsResult => ({ status: 'rejected', reason }))
-    );
+    // the files this provider documents still get their snippets. Calling it
+    // inside then() also catches a synchronous throw, and accepts a provider
+    // that returns its results without a promise.
+    const allTheirs = Promise.resolve()
+      .then(() => (next.extract as ExtractStoryDocsList)(inputs))
+      .catch((reason: unknown) => inputs.map((): StoryDocsResult => ({ status: 'rejected', reason })));
     const [ours, theirs] = await Promise.all([buildAllOurs(), allTheirs]);
 
     return theirs.map((result, index): StoryDocsResult => {
