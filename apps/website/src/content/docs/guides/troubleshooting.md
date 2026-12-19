@@ -264,6 +264,11 @@ open an issue so it can be handled by default.
 - **Static builds** (the default) pre-render each Astro story with its args, so its Controls are disabled. Use [server mode](/reference/configuration/#rendermode) for Controls that re-render Astro stories in a deployed Storybook.
 - Builds use your whole `astro.config` except the settings Storybook controls: where and how the app is built (`srcDir`, `outDir`, `publicDir`, `output`, `adapter`, `build.assets`, `build.assetsPrefix`, `build.client`, `build.server` and `build.serverEntry`, plus `build.format` and `build.concurrency` in static builds, and `vite.experimental.renderBuiltUrl`), how it's served (`base`, `trailingSlash`, `redirects`, and `i18n` apart from its locales and default locale), `devToolbar`, and `image.service`, which Storybook replaces with a passthrough service.
 - Under a subpath, server islands, actions and root-relative paths to `public/` files still point at the root of the host. See [Serving under a subpath](/reference/configuration/#serving-under-a-subpath).
+- With `@astrojs/mdx` in `astro.config`, as Starlight adds it, `storybook build` fails with `MDXError` on Storybook's own `.mdx` docs pages. Removing those pages doesn't get a Starlight project through: its built preview then fails with `__PREFETCH_PREFETCH_ALL__ is not defined` ([Issue #422](https://github.com/storybook-astro/storybook-astro/issues/422)).
+
+### Astro actions
+
+A project that defines actions (`src/actions/index.ts`) can't run `storybook dev` or `storybook build` yet: both fail while building the preview with `ActionsWithoutServerOutputError`, though `astro build` works for the site ([Issue #437](https://github.com/storybook-astro/storybook-astro/issues/437)).
 
 ---
 
