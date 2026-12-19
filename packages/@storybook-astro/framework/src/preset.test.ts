@@ -834,6 +834,79 @@ describe('story docs on Storybook 11.0.8, where extract takes a list (issue #460
     ]);
   });
 
+  test('an Astro stories file keeps its snippet when the next provider fails on it', async () => {
+    storyDocsBuilder.payloadByImportPath = { './src/Card.stories.jsx': ours };
+
+    const next = {
+      extract: vi.fn(async () => [{ status: 'rejected' as const, reason: new Error('Card could not be read') }])
+    };
+    const provider = await experimental_storyDocsProvider(next);
+
+    expect(await extractOf(provider)([{ entry: cardEntry }])).toEqual([
+      { status: 'fulfilled', value: { ...ours, import: undefined } }
+    ]);
+  });
+
+  test('when the next provider fails on the whole list, each file fails alone and Astro stories files keep their snippets', async () => {
+    storyDocsBuilder.payloadByImportPath = { './src/Card.stories.jsx': ours };
+
+    const failure = new Error('The barrel file could not be read');
+    const next = { extract: vi.fn(async () => Promise.reject(failure)) };
+    const provider = await experimental_storyDocsProvider(next);
+
+    expect(await extractOf(provider)([{ entry: widgetEntry }, { entry: cardEntry }])).toEqual([
+      { status: 'rejected', reason: failure },
+      { status: 'fulfilled', value: { ...ours, import: undefined } }
+    ]);
+  });
+
+  test('when the next provider throws before returning a promise, each file fails alone and Astro stories files keep their snippets', async () => {
+    storyDocsBuilder.payloadByImportPath = { './src/Card.stories.jsx': ours };
+
+    const failure = new Error('The barrel file could not be read');
+    const next = {
+      extract: vi.fn(() => {
+        throw failure;
+      })
+    };
+    const provider = await experimental_storyDocsProvider(next);
+
+    expect(await extractOf(provider)([{ entry: widgetEntry }, { entry: cardEntry }])).toEqual([
+      { status: 'rejected', reason: failure },
+      { status: 'fulfilled', value: { ...ours, import: undefined } }
+    ]);
+  });
+
+  test('a next provider that returns its results without a promise still has them merged', async () => {
+    storyDocsBuilder.payloadByImportPath = { './src/Card.stories.jsx': ours };
+
+    const next = { extract: vi.fn(() => [{ status: 'fulfilled' as const, value: undefined }]) };
+    const provider = await experimental_storyDocsProvider(next);
+
+    expect(await extractOf(provider)([{ entry: cardEntry }])).toEqual([
+      { status: 'fulfilled', value: { ...ours, import: undefined } }
+    ]);
+  });
+
+  test.each([
+    ['nothing', undefined],
+    ['a single payload, as on the single-file contract', { stories: {} }],
+    ['fewer results than stories files', [{ status: 'fulfilled' as const, value: undefined }]],
+    ['a list with an empty entry', [undefined, { status: 'fulfilled' as const, value: undefined }]],
+    ['a list of payloads instead of settled results', [{ stories: {} }, { stories: {} }]]
+  ])('when the next provider returns %s, each file fails alone and Astro stories files keep their snippets', async (_, returned) => {
+    storyDocsBuilder.payloadByImportPath = { './src/Card.stories.jsx': ours };
+
+    const next = { extract: vi.fn(async () => returned) };
+    const provider = await experimental_storyDocsProvider(next);
+    const results = await extractOf(provider)([{ entry: widgetEntry }, { entry: cardEntry }]);
+
+    expect(results).toEqual([
+      { status: 'rejected', reason: expect.any(Error) },
+      { status: 'fulfilled', value: { ...ours, import: undefined } }
+    ]);
+  });
+
   test('a stories file the builder throws on passes on to the next provider\'s result', async () => {
     storyDocsBuilder.error = new Error('Unexpected stories file');
 

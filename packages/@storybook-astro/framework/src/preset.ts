@@ -480,11 +480,41 @@ export const experimental_storyDocsProvider = async (
 
       return ours;
     };
-    const [ours, theirs] = await Promise.all([buildAllOurs(), (next.extract as ExtractStoryDocsList)(inputs)]);
+    // The next provider failing on the whole list fails each file in it, so
+    // the files this provider documents still get their snippets. Calling it
+    // inside then() also catches a synchronous throw, and accepts a provider
+    // that returns its results without a promise. Anything but one settled
+    // result per file, such as what a provider still on the single-file
+    // contract returns, counts as a failure on the whole list.
+    const allTheirs = Promise.resolve()
+      .then(async () => {
+        const results = await (next.extract as ExtractStoryDocsList)(inputs);
 
-    return theirs.map((result, index) =>
-      result.status === 'rejected' ? result : { status: 'fulfilled', value: overTheirs(result.value, ours[index]) }
-    );
+        if (!Array.isArray(results) || results.length !== inputs.length) {
+          throw new Error(
+            `The next story docs provider returned ${Array.isArray(results) ? `${results.length} results` : 'no list'} for ${inputs.length} stories files`
+          );
+        }
+
+        const isSettled = (result: StoryDocsResult | undefined) =>
+          result?.status === 'fulfilled' || result?.status === 'rejected';
+
+        if (!results.every(isSettled)) {
+          throw new Error('The next story docs provider returned a result that is neither fulfilled nor rejected');
+        }
+
+        return results;
+      })
+      .catch((reason: unknown) => inputs.map((): StoryDocsResult => ({ status: 'rejected', reason })));
+    const [ours, theirs] = await Promise.all([buildAllOurs(), allTheirs]);
+
+    return theirs.map((result, index): StoryDocsResult => {
+      if (result.status === 'fulfilled') {
+        return { status: 'fulfilled', value: overTheirs(result.value, ours[index]) };
+      }
+
+      return ours[index] ? { status: 'fulfilled', value: overTheirs(undefined, ours[index]) } : result;
+    });
   }) as ExtractStoryDocsEitherWay;
 
   return printHole ? { ...next, extract, printHole } : { ...next, extract };
