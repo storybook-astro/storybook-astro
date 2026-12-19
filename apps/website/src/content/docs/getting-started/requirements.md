@@ -26,7 +26,7 @@ These docs cover Storybook Astro 2.x. Version 1.x is still available. It gets se
 - **Astro 5 and Vite 6.** 2.x supports Astro 6 and 7 only.
 - **A render server on another origin.** In 1.x, server mode's render server can run separately from the Storybook UI (`server.serverUrl`). In 2.x, the render API is built into the same Astro app as the Storybook UI and always runs on its origin.
 
-On Storybook 11, keep 1.x projects below Storybook 11.0.8 (`storybook@~11.0.7` with `@storybook/builder-vite` at the same version). Storybook 11.0.8 changes the docgen API, and 1.x's props tables, components manifest and story snippets fail with it.
+On Storybook 11.0.8 and later, use 1.19.2 or later. Storybook 11.0.8 changes the docgen API, and earlier 1.x releases lose props tables, the components manifest and story snippets with it.
 
 Install the latest 1.x release with:
 
