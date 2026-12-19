@@ -6,7 +6,7 @@ description: Version requirements for using Storybook Astro.
 Before installing, ensure your project meets these requirements:
 
 - **Node.js**: 22.19.0+ or 24+. Storybook 10 needs 22.19.0+ on Node 22, and recent Astro 7 releases need 22.23.4+, so check the `engines` field of the Astro version you use. On Node 20, stay on [Storybook Astro 1.x](#storybook-astro-1x)
-- **Storybook**: 10.x or 11.x. Install `@storybook/builder-vite` at the same version as `storybook`. Storybook 10 support ends in Storybook Astro 3.0 (see the [version support policy](/reference/version-support/))
+- **Storybook**: 10.x or 11.x. Install `@storybook/builder-vite` at the same version as `storybook`. Storybook 11.0.8 and later need Storybook Astro 2.1.0 or later: with 2.0.x, props tables, the components manifest and story snippets fail there. Storybook 10 support ends in Storybook Astro 3.0 (see the [version support policy](/reference/version-support/))
 - **Astro**: 6.x or 7.x (Astro 5 projects: use [Storybook Astro 1.x](#storybook-astro-1x))
 - **Vite**: 7.x (Astro 6) or 8.x (Astro 7)
 

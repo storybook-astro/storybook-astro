@@ -41,7 +41,18 @@ On Storybook 11, an Astro story's snippet in the Code panel, Show code and `<Sou
 
 ## 2.1
 
-2.1 is a fixes release, plus a server-mode Live Demo. The [2.1 milestone](https://github.com/storybook-astro/storybook-astro/milestone/5) lists the work.
+✅ **Done** · [2.1 milestone](https://github.com/storybook-astro/storybook-astro/milestone/5)
+
+2.1 is a fixes release, shipped early so projects keep working on Storybook 11.0.8.
+
+- **Integrations from `astro.config` in dev** ([Issue #456](https://github.com/storybook-astro/storybook-astro/issues/456)): `storybook dev` and component tests use the UI framework integrations in your `astro.config`, as builds already did, so `framework.options.integrations` is optional. A project set up with `npm create storybook` renders React, Vue, Svelte, Preact, Solid and Alpine.js islands with no Storybook-side setup.
+- **Storybook 11.0.8** ([Issue #460](https://github.com/storybook-astro/storybook-astro/issues/460)): props tables, the components manifest and story snippets keep working with Storybook 11.0.8's new docgen provider API.
+- **Wrapped `@slot` comments** ([Issue #458](https://github.com/storybook-astro/storybook-astro/issues/458)): the props table reads an `@slot` description that Prettier wrapped in its braces, or that runs across several lines.
+- **Public types** ([Issue #405](https://github.com/storybook-astro/storybook-astro/issues/405)): the framework's published types no longer need `@types/sanitize-html` installed in your project.
+
+## 2.2
+
+The [2.2 milestone](https://github.com/storybook-astro/storybook-astro/milestone/12) lists the work.
 
 ### Server-mode Live Demo on Cloudflare
 
@@ -56,9 +67,12 @@ The website's Live Demo moves to the Astro 7 server-mode app on Storybook 11, de
 - **Astro actions** ([Issue #437](https://github.com/storybook-astro/storybook-astro/issues/437)): `storybook dev` and `storybook build` work in a project that defines actions.
 - **`@astrojs/mdx` and Starlight** ([Issue #422](https://github.com/storybook-astro/storybook-astro/issues/422)): `storybook build` works when `astro.config` includes `@astrojs/mdx`, as Starlight does.
 - **Server-mode CSS** ([Issue #438](https://github.com/storybook-astro/storybook-astro/issues/438)): in server mode, a story ships only the CSS of the components it renders, as in dev and static builds.
-- **Public types** ([Issue #405](https://github.com/storybook-astro/storybook-astro/issues/405)): the framework's published types no longer need `@types/sanitize-html` installed in your project.
 
-## 2.2
+### A starter story after `npm create storybook`
+
+📋 **Planned** · [Issue #157](https://github.com/storybook-astro/storybook-astro/issues/157)
+
+`npm create storybook` sets up Astro projects but writes no example story for them. Since 2.1 the UI framework integrations need no setup, so a starter story is what's left.
 
 ### Astro Panel Addon
 
@@ -70,23 +84,17 @@ An "Astro" tab in the Storybook panel that shows, for the selected story, the HT
 
 These are planned without a release yet.
 
-### Settings from `astro.config`
+### Settings from `astro.config` in dev
 
 📋 **Planned** · [Issue #424](https://github.com/storybook-astro/storybook-astro/issues/424)
 
-Storybook Astro reads your integrations from `astro.config`, so you no longer repeat them in `.storybook/main.js` (`framework.options.integrations` becomes an optional override). In dev, the rest of the config applies too, such as aliases, `vite.css`, markdown and image settings, instead of the handful of fields read today. (Static and server builds already use your whole `astro.config`.)
+Since 2.1, Storybook uses the UI framework integrations in your `astro.config`. In dev, the rest of the config is still read only in part: this work applies it all, such as aliases, `vite.css`, markdown and image settings. (Static and server builds already use your whole `astro.config`.)
 
 ### Faster, cancellable renders in dev
 
 📋 **Planned** · [Issue #425](https://github.com/storybook-astro/storybook-astro/issues/425), [Issue #426](https://github.com/storybook-astro/storybook-astro/issues/426)
 
 Dev renders move from Vite's HMR channel to an HTTP request, so a render you navigate away from is cancelled and errors report clearly. Dev, tests and `@storybook/addon-vitest` share one internal Vite server.
-
-### Setup after `npm create storybook`
-
-📋 **Planned** · [Issue #157](https://github.com/storybook-astro/storybook-astro/issues/157)
-
-`npm create storybook` sets up Astro projects but adds no integrations and no starter story. This work adds `integrations` for the UI frameworks your project uses, with the right `include` globs, and a first story.
 
 ### Render Performance
 
