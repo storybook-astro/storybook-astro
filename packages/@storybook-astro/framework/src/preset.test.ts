@@ -693,11 +693,10 @@ describe('story docs on Storybook 11.0.8, where extract takes a list (issue #460
       'components-widget--default': {
         id: 'components-widget--default',
         name: 'Default',
-        snippet: 'const Default = () => <Widget />;',
-        template: ['const Default = () => <Widget', { kind: 'attrs', spread: true, except: [], text: '' }, ' />;']
+        snippet: 'const Default = () => <Widget />;'
       }
     }
-  } as StoryDocsPayload;
+  };
 
   test('settles one result per stories file, in order, asking the next provider for the whole list in one call', async () => {
     storyDocsBuilder.payloadByImportPath = { './src/Card.stories.jsx': ours };
@@ -714,19 +713,7 @@ describe('story docs on Storybook 11.0.8, where extract takes a list (issue #460
     const inputs = [{ entry: widgetEntry }, { entry: cardEntry }];
 
     expect(await extractOf(provider)(inputs)).toEqual([
-      {
-        status: 'fulfilled',
-        value: {
-          ...widget,
-          stories: {
-            'components-widget--default': {
-              id: 'components-widget--default',
-              name: 'Default',
-              snippet: 'const Default = () => <Widget />;'
-            }
-          }
-        }
-      },
+      { status: 'fulfilled', value: widget },
       { status: 'fulfilled', value: { ...ours, import: undefined } }
     ]);
     expect(next.extract).toHaveBeenCalledTimes(1);
