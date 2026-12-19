@@ -15,7 +15,7 @@ This page lists what's planned for Storybook Astro. Each item links to the GitHu
 
 `storybook build` now builds Astro stories with a real Astro build of a generated app, in both static and server mode: one page per story file in server mode, and one page per set of components the stories render in static mode. Astro handles what Storybook Astro used to reimplement: component CSS, `url()` assets, islands, scripts, fonts and images, the way your own site gets them. In server mode the render app deploys with Astro's own adapters (`@astrojs/node`, `@astrojs/vercel` and so on), and Controls stay live for Astro stories in the deployed Storybook. A server build also runs on Cloudflare Workers with `@astrojs/cloudflare`, as far as `wrangler dev` and a `wrangler deploy --dry-run` show ([Deploying to Cloudflare](/reference/configuration/#deploying-to-cloudflare)).
 
-A built Storybook also works under a subpath (in server mode, except for server islands and actions).
+A built Storybook also works under a subpath (in server mode, except for server islands and actions). A project that defines actions can't run Storybook yet ([#437](https://github.com/storybook-astro/storybook-astro/issues/437)).
 
 ### Supported versions
 
@@ -187,7 +187,7 @@ This table tracks compatibility of Astro's built-in framework features with Stor
 | Middleware | ❌ Not Supported | Astro's middleware system for request/response handling |
 | API Routes | ❌ Not Supported | Server endpoints (`/pages/api/*` routes) |
 | Server Islands | 🚧 Partial | `server:defer` works in server builds (not under a subpath) and renders in place in static builds |
-| Actions | 🚧 Partial | `astro:actions` works in server builds (not under a subpath) |
+| Actions | ❌ Not Supported | A project that defines actions can't run `storybook dev` or `storybook build` yet ([#437](https://github.com/storybook-astro/storybook-astro/issues/437)). Server builds read your actions file, so `astro:actions` is meant to work there, not under a subpath, once that's fixed |
 | Environment Variables | ❌ Not Supported | `astro:env` module for managing environment variables |
 | Database Integration | ❌ Not Supported | Astro DB and database utilities |
 | Internationalization (i18n) | 🚧 Partial | `astro:i18n` helpers work in static and server builds, with your locales; no i18n routing |
@@ -208,7 +208,7 @@ This table tracks compatibility of Storybook's built-in features when used with 
 | Args & Controls | ✅ Supported | Interactive controls for component props, and a text control for each slot (dev and server builds for Astro components; pre-rendered in static builds) |
 | Actions | ✅ Supported | Log user interactions and events |
 | Docs (Autodocs) | ✅ Supported | Automatic documentation pages, with props tables generated from frontmatter JSDoc and a Slots section listing each slot |
-| Docs (MDX) | ✅ Supported | Custom documentation pages with MDX |
+| Docs (MDX) | ✅ Supported | Custom documentation pages with MDX. With `@astrojs/mdx` in `astro.config`, as Starlight adds it, `storybook build` fails ([#422](https://github.com/storybook-astro/storybook-astro/issues/422)) |
 | Docs Blocks | ✅ Supported | Pre-built documentation components (Description, Primary, Controls, Stories, etc.) |
 | Viewports | ✅ Supported | Responsive design testing with different viewport sizes |
 | Backgrounds | ✅ Supported | Test components against different background colors |
