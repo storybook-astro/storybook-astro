@@ -738,6 +738,32 @@ describe('story docs on Storybook 11.0.8, where extract takes a list (issue #460
     ]);
   });
 
+  test('an Astro stories file keeps its snippet when the next provider fails on it', async () => {
+    storyDocsBuilder.payloadByImportPath = { './src/Card.stories.jsx': ours };
+
+    const next = {
+      extract: vi.fn(async () => [{ status: 'rejected' as const, reason: new Error('Card could not be read') }])
+    };
+    const provider = await experimental_storyDocsProvider(next);
+
+    expect(await extractOf(provider)([{ entry: cardEntry }])).toEqual([
+      { status: 'fulfilled', value: { ...ours, import: undefined } }
+    ]);
+  });
+
+  test('when the next provider fails on the whole list, each file fails alone and Astro stories files keep their snippets', async () => {
+    storyDocsBuilder.payloadByImportPath = { './src/Card.stories.jsx': ours };
+
+    const failure = new Error('The barrel file could not be read');
+    const next = { extract: vi.fn(async () => Promise.reject(failure)) };
+    const provider = await experimental_storyDocsProvider(next);
+
+    expect(await extractOf(provider)([{ entry: widgetEntry }, { entry: cardEntry }])).toEqual([
+      { status: 'rejected', reason: failure },
+      { status: 'fulfilled', value: { ...ours, import: undefined } }
+    ]);
+  });
+
   test('a stories file the builder throws on passes on to the next provider\'s result', async () => {
     storyDocsBuilder.error = new Error('Unexpected stories file');
 
