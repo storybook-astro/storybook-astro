@@ -345,40 +345,124 @@ export const experimental_docgenProvider = async (
  * functions. From 11.0.0-rc.2 they're objects that carry the function as
  * `extract` (storybookjs/storybook#37205, #420). This checks the shape it was
  * given rather than the Storybook version, and hands back the same shape.
+ * From 11.0.8 the object's `extract` takes a list of stories files and settles
+ * one result per file, in the same order (storybookjs/storybook#38356, #460).
+ * Again this checks what it's called with, not the version: given a list, it
+ * passes the whole list to the next provider in one call, so a provider that
+ * reads its files together (React's, behind a barrel file) still does.
  */
 // eslint-disable-next-line camelcase -- the preset key Storybook core reads.
 export const experimental_storyDocsProvider = async (
   next: StoryDocsProviderOnAnyVersion
-): Promise<StoryDocsProviderOnAnyVersion> => {
-  const extractNext = typeof next === 'function' ? next : next.extract;
-
-  const extract: ExtractStoryDocs = async (input) => {
-    let ours: StoryDocsPayload | undefined;
-
+): Promise<ExtractStoryDocs | { extract: ExtractStoryDocsEitherWay }> => {
+  const buildOurs = async (input: StoryDocsProviderInput): Promise<StoryDocsPayload | undefined> => {
     try {
       const { buildStoryDocsPayload } = await import('./docgen/story-docs-payload.ts');
 
-      ours = await buildStoryDocsPayload(input);
+      return await buildStoryDocsPayload(input);
     } catch {
       // A stories file this provider can't handle, or a module that fails to
       // load on this Storybook version, shouldn't fail the request: the rest
       // of the chain may still document it, as `@storybook/vue3` does.
-      return extractNext(input);
+      return undefined;
     }
-
-    // Merged over the rest of the chain, as `@storybook/react` merges its own.
-    // Our snippets each import their component, so another provider's `import`
-    // (which core prints above every snippet) is dropped.
-    return ours ? { ...(await extractNext(input)), ...ours, import: undefined } : extractNext(input);
   };
 
-  return typeof next === 'function' ? extract : { ...next, extract };
+  // Merged over the rest of the chain, as `@storybook/react` merges its own.
+  // Our snippets each import their component, so another provider's `import`
+  // (which core prints above every snippet) is dropped.
+  const overTheirs = (
+    theirs: StoryDocsPayload | undefined,
+    ours: StoryDocsPayload | undefined
+  ): StoryDocsPayload | undefined => (ours ? { ...theirs, ...ours, import: undefined } : theirs);
+
+  if (typeof next === 'function') {
+    return async (input: StoryDocsProviderInput) => overTheirs(await next(input), await buildOurs(input));
+  }
+
+  const extract = (async (inputs: StoryDocsProviderInput | readonly StoryDocsProviderInput[]) => {
+    if (!isStoryDocsInputList(inputs)) {
+      const ours = await buildOurs(inputs);
+
+      return overTheirs(await (next.extract as ExtractStoryDocs)(inputs), ours);
+    }
+
+    // One file at a time: parsing a stories file is synchronous work on this
+    // thread, so building them side by side wouldn't finish any sooner.
+    const buildAllOurs = async () => {
+      const ours: (StoryDocsPayload | undefined)[] = [];
+
+      for (const input of inputs) {
+        ours.push(await buildOurs(input));
+      }
+
+      return ours;
+    };
+    // The next provider failing on the whole list fails each file in it, so
+    // the files this provider documents still get their snippets. Calling it
+    // inside then() also catches a synchronous throw, and accepts a provider
+    // that returns its results without a promise. Anything but one settled
+    // result per file, such as what a provider still on the single-file
+    // contract returns, counts as a failure on the whole list.
+    const allTheirs = Promise.resolve()
+      .then(async () => {
+        const results = await (next.extract as ExtractStoryDocsList)(inputs);
+
+        if (!Array.isArray(results) || results.length !== inputs.length) {
+          throw new Error(
+            `The next story docs provider returned ${Array.isArray(results) ? `${results.length} results` : 'no list'} for ${inputs.length} stories files`
+          );
+        }
+
+        const isSettled = (result: StoryDocsResult | undefined) =>
+          result?.status === 'fulfilled' || result?.status === 'rejected';
+
+        if (!results.every(isSettled)) {
+          throw new Error('The next story docs provider returned a result that is neither fulfilled nor rejected');
+        }
+
+        return results;
+      })
+      .catch((reason: unknown) => inputs.map((): StoryDocsResult => ({ status: 'rejected', reason })));
+    const [ours, theirs] = await Promise.all([buildAllOurs(), allTheirs]);
+
+    return theirs.map((result, index): StoryDocsResult => {
+      if (result.status === 'fulfilled') {
+        return { status: 'fulfilled', value: overTheirs(result.value, ours[index]) };
+      }
+
+      return ours[index] ? { status: 'fulfilled', value: overTheirs(undefined, ours[index]) } : result;
+    });
+  }) as ExtractStoryDocsEitherWay;
+
+  return { ...next, extract };
 };
 
 type ExtractStoryDocs = (input: StoryDocsProviderInput) => Promise<StoryDocsPayload | undefined>;
 
-/** Before Storybook 11.0.0-rc.2 the provider is the function; from rc.2 it's an object holding it. */
-type StoryDocsProviderOnAnyVersion = ExtractStoryDocs | { extract: ExtractStoryDocs, printHole?: string };
+/** What a provider has for one stories file from Storybook 11.0.8, or why it failed. */
+type StoryDocsResult = PromiseSettledResult<StoryDocsPayload | undefined>;
+
+/** From Storybook 11.0.8: one settled result per stories file, in the order of the inputs. */
+type ExtractStoryDocsList = (inputs: readonly StoryDocsProviderInput[]) => Promise<StoryDocsResult[]>;
+
+/**
+ * Before Storybook 11.0.0-rc.2 the provider is the function; from rc.2 it's an
+ * object holding it, and from 11.0.8 that function takes a list.
+ */
+type StoryDocsProviderOnAnyVersion =
+  | ExtractStoryDocs
+  | { extract: ExtractStoryDocs | ExtractStoryDocsList, printHole?: string };
+
+/** Ours takes either shape, since only the call says which Storybook is running. */
+type ExtractStoryDocsEitherWay = ExtractStoryDocs & ExtractStoryDocsList;
+
+/** `Array.isArray` doesn't narrow a readonly array out of a union. */
+function isStoryDocsInputList(
+  inputs: StoryDocsProviderInput | readonly StoryDocsProviderInput[]
+): inputs is readonly StoryDocsProviderInput[] {
+  return Array.isArray(inputs);
+}
 
 /**
  * Declares which engine produced the Docgen Server's payloads. With the

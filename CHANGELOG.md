@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.19.2] - 2026-12-19
+
+### Fixed
+- Props tables, the components manifest and the Astro story snippets AI agents read keep working on Storybook 11.0.8 and later, whose docgen and story docs providers take a list of stories files (storybookjs/storybook#38356). Without this, the Docgen Server, on by default on Storybook 11, failed every component in a request, framework components included (#460). Earlier Storybook versions work as before.
+
 ## [1.19.1] - 2026-11-30
 
 ### Fixed
