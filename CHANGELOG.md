@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [2.1.0] - 2026-12-19
+## [2.1.0] - 2026-12-20
 
 ### Added
 - Storybook uses the UI framework integrations in the project's `astro.config` (`@astrojs/react`, `@astrojs/vue`, `@astrojs/svelte`, `@astrojs/preact`, `@astrojs/solid-js` and `@astrojs/alpinejs`) in `storybook dev` and component tests, as builds already did, so `framework.options.integrations` is optional. A project set up with `npm create storybook`, which lists none, no longer fails in dev with `NoMatchingRenderer` for an island or "Renderer 'react' not found" for a delegated story (#456). Each integration keeps its `include` and `exclude` options from `astro.config`. One listed in `framework.options.integrations` or Vitest's `defineConfig` replaces the `astro.config` one for the same framework. For a framework taken from `astro.config`, a missing Storybook renderer (`@storybook/react` and so on) fails only the stories that set `parameters.renderer`, with a message naming the package to install. In component tests, `renderStory` renders them too, but their Vite plugins don't join the Vitest config, so the test run doesn't change (`@astrojs/solid-js`'s plugin would switch it to jsdom); a test that imports a framework's files itself still needs the framework in `defineConfig`'s `integrations`. With `astroConfigFile`, they come from that file, read relative to the working directory as Astro reads it.
