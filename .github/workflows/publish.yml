@@ -108,6 +108,16 @@ jobs:
             echo "promote_latest=true" >> "$GITHUB_OUTPUT"
           fi
 
+      # Promotion still uses NPM_TOKEN (see "Promote to latest"). Check it
+      # before publishing, so an expired token fails the release before
+      # anything reaches npm, not after both packages are out under `beta`.
+      - name: Check the npm token for promotion
+        if: steps.channel.outputs.promote_latest == 'true'
+        run: yarn npm whoami --publish
+        env:
+          YARN_NPM_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          YARN_NPM_PUBLISH_REGISTRY: https://registry.npmjs.org
+
       # Both packages publish through npm trusted publishing (#467): with no
       # npm token configured, Yarn exchanges this job's GitHub OIDC token
       # (`id-token: write`) for a short-lived npm token. Setting
