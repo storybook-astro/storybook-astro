@@ -5,12 +5,23 @@ on:
     tags:
       - 'v*'
 
+# One release at a time: the promotion token check rewrites `latest`, so an
+# overlapping run could move it back.
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
 jobs:
-  publish:
+  # Lints, builds and tests the release. It can't publish: only the publish job
+  # gets an OIDC token, so install scripts, tests and the smoke test's npm
+  # installs never hold a credential npm accepts.
+  build:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      id-token: write
+    outputs:
+      dist_tag: ${{ steps.channel.outputs.dist_tag }}
+      promote_latest: ${{ steps.channel.outputs.promote_latest }}
 
     steps:
       - name: Checkout code
@@ -108,13 +119,57 @@ jobs:
             echo "promote_latest=true" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Upload the built packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: |
+            packages/@storybook-astro/renderer/dist
+            packages/@storybook-astro/framework/dist
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          check-latest: true
+
+      - name: Enable Corepack
+        run: corepack enable
+
+      # Yarn needs the project installed to publish a workspace. Skipping
+      # build scripts keeps dependency code from running in a job that can
+      # get a publish token.
+      - name: Install dependencies (no install scripts)
+        run: yarn install --immutable --mode=skip-build
+
+      # The build job's tested output. Yarn 4 runs `prepublish` and `prepack`
+      # on publish, not `prepublishOnly`, and neither package has those, so
+      # this is what gets published.
+      - name: Download the built packages
+        uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: packages/@storybook-astro
+
       # Promotion still uses NPM_TOKEN (see "Promote to latest"). Check it
       # before publishing, so a token that's expired or can't change dist-tags
       # fails the release before anything reaches npm, not after both packages
       # are out under `beta`. Setting `latest` to the version it already points
       # at changes nothing but needs the same permission as the promotion.
       - name: Check the npm token for promotion
-        if: steps.channel.outputs.promote_latest == 'true'
+        if: needs.build.outputs.promote_latest == 'true'
         run: |
           for package in @storybook-astro/renderer @storybook-astro/framework; do
             yarn npm tag add "$package@$(npm view "$package" dist-tags.latest)" latest
@@ -128,19 +183,19 @@ jobs:
       # (`id-token: write`) for a short-lived npm token. Setting
       # YARN_NPM_AUTH_TOKEN here would take precedence over it.
       - name: Publish renderer
-        run: yarn workspace @storybook-astro/renderer npm publish --tag ${{ steps.channel.outputs.dist_tag }} --access public
+        run: yarn workspace @storybook-astro/renderer npm publish --tag ${{ needs.build.outputs.dist_tag }} --access public
         env:
           YARN_NPM_PUBLISH_REGISTRY: https://registry.npmjs.org
 
       - name: Publish framework
-        run: yarn workspace @storybook-astro/framework npm publish --tag ${{ steps.channel.outputs.dist_tag }} --access public
+        run: yarn workspace @storybook-astro/framework npm publish --tag ${{ needs.build.outputs.dist_tag }} --access public
         env:
           YARN_NPM_PUBLISH_REGISTRY: https://registry.npmjs.org
 
       # `yarn npm tag add` doesn't use trusted publishing, so moving
       # `latest` still needs the NPM_TOKEN secret.
       - name: Promote to latest
-        if: steps.channel.outputs.promote_latest == 'true'
+        if: needs.build.outputs.promote_latest == 'true'
         run: |
           yarn npm tag add @storybook-astro/renderer@$(node -p "require('./packages/@storybook-astro/renderer/package.json').version") latest
           yarn npm tag add @storybook-astro/framework@$(node -p "require('./packages/@storybook-astro/framework/package.json').version") latest

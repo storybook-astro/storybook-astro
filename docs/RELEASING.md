@@ -138,13 +138,19 @@ git tag v1.0.4
 git push origin v1.0.4
 ```
 
-This triggers the **Publish to npm** workflow (`.github/workflows/publish.yml`), which:
+This triggers the **Publish to npm** workflow (`.github/workflows/publish.yml`). Its `build` job:
 
 1. Lints and clean-builds both packages
 2. Runs the Astro 7 and 6 integration tests
 3. Runs smoke tests — tarball install on Astro 6 and 7, storybook build + vitest
-4. Publishes renderer then framework with the `beta` dist-tag
-5. Promotes both to `latest`
+
+Then its `publish` job, the only one npm's trusted publishing accepts, installs without dependency scripts and takes the `build` job's `dist` folders. It:
+
+4. Checks that `NPM_TOKEN` can still move `latest`
+5. Publishes renderer then framework with the `beta` dist-tag
+6. Promotes both to `latest`
+
+Only one run of the workflow goes at a time; a second tag waits for the first.
 
 A stable release of an older major than `latest` (a [1.x hotfix](#1x-hotfix-astro-5) once 2.x is out) is published under `latest-<major>` instead (`<label>-<major>`, such as `beta-1` or `rc-1`, for a pre-release), and `latest` stays where it is. A stable or beta release that isn't newer than `latest` under semver (a late beta of a version already out, say) fails the workflow before anything is published.
 

@@ -115,12 +115,18 @@ git push origin v1.16.0
 
 Only tag on `main`: the publish workflow runs on any `v*` tag, whatever branch it's on.
 
-The tag runs `.github/workflows/publish.yml`, which:
+The tag runs `.github/workflows/publish.yml`. Its `build` job, which can't publish:
 1. Lints and clean-builds both packages
 2. Runs the Astro 7 and 6 integration tests
 3. Runs the smoke test (`scripts/smoke-test.sh both fresh`: tarball install on Astro 6 and 7, `storybook build` and vitest)
-4. Publishes the renderer, then the framework, under the dist-tag from the table above
-5. Promotes both to `latest` for stable and beta versions, unless their major is older than `latest`'s
+
+Its `publish` job, the only one with `id-token: write`, installs without dependency scripts, takes the `build` job's `dist` folders and:
+
+4. Checks that `NPM_TOKEN` can move `latest` (stable and beta only)
+5. Publishes the renderer, then the framework, under the dist-tag from the table above
+6. Promotes both to `latest` for stable and beta versions, unless their major is older than `latest`'s
+
+Runs don't overlap (`concurrency: publish`).
 
 **7. Verify the publish** — `docs/RELEASING.md#8-verify-the-publish`
 
