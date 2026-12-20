@@ -14,9 +14,9 @@
  */
 import { createLazyDocgenMiddleware } from 'storybook/internal/common';
 import { logger } from 'storybook/internal/node-logger';
-import type { DocgenMiddleware } from 'storybook/internal/types';
+import type { DocgenMiddleware, DocgenPayload, DocgenProviderInput } from 'storybook/internal/types';
 import { buildDocgenPayload } from './docgen-payload.ts';
-import { createAstroDocgen } from './index.ts';
+import { createAstroDocgen, type AstroDocgen } from './index.ts';
 
 /**
  * The slice of the framework's `docgen` option that survives the trip to the
@@ -38,6 +38,13 @@ export interface AstroDocgenWorkerOptions {
  * The extractor is created on the first story request rather than at import
  * time, so a Storybook whose stories are all framework components never pays
  * for a TypeScript program it has no `.astro` file to read.
+ *
+ * From Storybook 11.0.8, core's `createLazyDocgenMiddleware` calls `extract`
+ * with a list of inputs and wants one settled result per input, in the same
+ * order (storybookjs/storybook#38356, #460). Before, it passes one input and
+ * wants its payload. This checks what it's called with, not the version, so
+ * one build works on both. Each input is still extracted on its own: they
+ * share the extractor's one TypeScript program already.
  */
 export const createDocgenProvider = (options?: AstroDocgenWorkerOptions): DocgenMiddleware =>
   createLazyDocgenMiddleware({
@@ -56,6 +63,26 @@ export const createDocgenProvider = (options?: AstroDocgenWorkerOptions): Docgen
         warn: (message) => logger.warn(message)
       });
     },
-    extract: (docgen, input) =>
-      buildDocgenPayload(input, { docgen, prerendered: options?.prerendered })
+    // Storybook's types describe one shape, whichever version we build
+    // against, and this takes both, so it fits neither type.
+    extract: extractOneOrList(options) as never
   });
+
+function extractOneOrList(options: AstroDocgenWorkerOptions | undefined) {
+  return (
+    docgen: AstroDocgen,
+    inputs: DocgenProviderInput | readonly DocgenProviderInput[]
+  ): Promise<DocgenPayload | undefined | PromiseSettledResult<DocgenPayload | undefined>[]> => {
+    const extract = (input: DocgenProviderInput) =>
+      buildDocgenPayload(input, { docgen, prerendered: options?.prerendered });
+
+    return isInputList(inputs) ? Promise.allSettled(inputs.map(extract)) : extract(inputs);
+  };
+}
+
+/** `Array.isArray` doesn't narrow a readonly array out of a union. */
+function isInputList(
+  inputs: DocgenProviderInput | readonly DocgenProviderInput[]
+): inputs is readonly DocgenProviderInput[] {
+  return Array.isArray(inputs);
+}

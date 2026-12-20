@@ -362,14 +362,19 @@ async function loadProjectAstroConfig(projectDir: string): Promise<AstroInlineCo
  * astro.config they don't replace, as dev and static builds combine them: an
  * integration both list runs with the framework options (a Solid `include`
  * glob, say), so a story renders the same way in every mode.
+ *
+ * A framework Storybook took from astro.config (`fromAstroConfig`, which static
+ * builds receive with the rest of the framework options) isn't listed: it
+ * already runs from astro.config's own list, in its place there.
  */
 export async function withFrameworkIntegrations(
   configIntegrations: unknown[],
   frameworkOptions: FrameworkOptions,
   projectDir: string
 ) {
+  const listed = (frameworkOptions.integrations ?? []).filter((integration) => !integration.fromAstroConfig);
   const frameworkIntegrations = await Promise.all(
-    (frameworkOptions.integrations ?? []).map((integration) => integration.loadIntegration(projectDir))
+    listed.map((integration) => integration.loadIntegration(projectDir))
   );
   const names = new Set(frameworkIntegrations.map((integration) => integration.name));
   const otherIntegrations = (configIntegrations.flat().filter(Boolean) as AstroIntegration[]).filter(

@@ -155,7 +155,13 @@ To describe a slot, put a comment starting with `@slot` directly before it:
 </article>
 ```
 
-`{/* … */}` comments are removed from the rendered HTML. An HTML comment
+The comment can wrap across lines, as Prettier formats a long one
+(`{` and `}` on their own lines), or be a JSDoc-style `/** … */` block. A `*`
+at the start of every wrapped line is read as a JSDoc gutter and dropped when
+the comment opens with `/**` or `* @slot`, or closes with `*/` alone on its
+line under the stars, so write lists in a description with `-` bullets.
+`{/* … */}` comments are removed from the
+rendered HTML. An HTML comment
 (`<!-- @slot … -->`) works too, but Astro keeps it in the page.
 
 Astro slots are always optional, so none are marked **Required**. Pass slot

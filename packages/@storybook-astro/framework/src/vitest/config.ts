@@ -1,6 +1,7 @@
 import { defineConfig as defineVitestConfig } from 'vitest/config';
 import { createLogger } from 'vite';
 import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { InlineConfig, PluginOption } from 'vite';
 import type { Integration } from '../integrations/base.ts';
@@ -9,6 +10,7 @@ import { importAstroConfig } from '../importAstroConfig.ts';
 import { vitePluginAstroComponentMarker } from '../vitePluginAstroComponentMarker.ts';
 import { vitePluginAstroSvgComponentMarker } from '../vitePluginAstroSvgComponentMarker.ts';
 import { registerTestingIntegrationsForRoot } from '../testing/integration-config.ts';
+import { withAstroConfigIntegrations } from '../integrations/astroConfigIntegrations.ts';
 import { appendUserVitePlugins, loadUserAstroVitePlugins } from '../loadUserAstroConfig.ts';
 import { cjsInteropPlugin } from './vite-plugins.ts';
 
@@ -80,8 +82,6 @@ export function defineConfig(options: TestingDefineConfig) {
     ...rest
   } = options;
 
-  registerTestingIntegrationsForRoot(root, integrations);
-
   // In the workspace, import.meta.url points to src/vitest/config.ts so global-setup.ts exists.
   // In a compiled tarball install, import.meta.url points to dist/vitest/config.js so we fall
   // back to global-setup.js which is the tsup-compiled output.
@@ -115,11 +115,28 @@ export function defineConfig(options: TestingDefineConfig) {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
   } as any);
 
-  const astroConfigFactoryPromise = Promise
-    .all([
-      importAstroConfig(root),
-      Promise.all(integrations.map((integration) => integration.loadIntegration(root)))
-    ])
+  // Astro reads `configFile` relative to the working directory, not `root`
+  // (getViteConfig gets no `root`), so Storybook reads the same file.
+  const astroConfigPath = astroConfigFile ? join(process.cwd(), astroConfigFile) : undefined;
+
+  const astroConfigFactoryPromise = withAstroConfigIntegrations(integrations, root, astroConfigPath)
+    .then((allIntegrations) => {
+      // The render daemon reads them back from the environment (global-setup.ts),
+      // which Vitest runs after it has resolved this config.
+      registerTestingIntegrationsForRoot(root, allIntegrations);
+
+      // A framework Storybook took from astro.config only registers its
+      // renderer with the render daemon, which loads its Vite plugin itself.
+      // Loading the plugin here too would change the test run on upgrade:
+      // @astrojs/solid-js, say, switches tests to jsdom. Listing the framework
+      // in `integrations` loads it here, as before.
+      const toLoad = allIntegrations.filter((integration) => !integration.fromAstroConfig);
+
+      return Promise.all([
+        importAstroConfig(root),
+        Promise.all(toLoad.map((integration) => integration.loadIntegration(root)))
+      ]);
+    })
     .then(([astroConfigModule, resolvedIntegrations]) =>
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       astroConfigModule.getViteConfig(vitestConfig as any, {

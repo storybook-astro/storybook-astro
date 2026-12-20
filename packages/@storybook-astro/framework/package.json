@@ -1,6 +1,6 @@
 {
   "name": "@storybook-astro/framework",
-  "version": "2.0.0",
+  "version": "2.1.0-canary.1",
   "description": "Community-supported Storybook framework for Astro 6 & 7 components",
   "main": "./dist/index.js",
   "module": "./dist/index.js",
@@ -76,8 +76,9 @@
     "@storybook/vue3": "11.0.2",
     "@sveltejs/vite-plugin-svelte": "^5.0.3 || ^6.0.0",
     "@types/node": "^20.19.0",
-    "@types/sanitize-html": "^2.16.0",
     "@vitejs/plugin-react": "^5.1.4",
+    "@vitejs/plugin-vue": "^6.0.4",
+    "@vitejs/plugin-vue-jsx": "^5.1.6",
     "@vitest/coverage-v8": "4.1.9",
     "alpinejs": "^3.14.9",
     "astro": "^6.4.8",
@@ -164,6 +165,7 @@
   },
   "dependencies": {
     "@storybook-astro/renderer": "workspace:*",
+    "@types/sanitize-html": "^2.16.0",
     "get-tsconfig": "5.0.0-beta.4",
     "hono": "^4.11.12",
     "sanitize-html": "^2.17.0",

@@ -81,7 +81,7 @@ test('Card Default renders', async () => {
 
 ## Vitest configuration
 
-Use `defineConfig` from `@storybook-astro/framework/vitest` and pass the same integrations you use in Storybook:
+Use `defineConfig` from `@storybook-astro/framework/vitest`. Like Storybook, it uses the UI framework integrations in your `astro.config`, so most projects pass none. Pass `integrations` only to override one, as you would in `.storybook/main.*`:
 
 ```typescript
 import { defineConfig } from '@storybook-astro/framework/vitest';
@@ -96,6 +96,8 @@ export default defineConfig({
 ```
 
 `defineConfig` wires the required internals automatically.
+
+A UI framework integration in `astro.config` that `integrations` doesn't list still renders in `renderStory`: the render server registers it, so an Astro story with a React island works without `react()` here. Its Vite plugin doesn't join your test config, though, so a test that imports a framework's files itself, such as a story with `parameters.renderer: 'vue'`, needs the framework in `integrations`, as above. With `astroConfigFile`, the integrations come from that file instead of `astro.config.*`. Like Astro, `defineConfig` reads it relative to the directory Vitest runs in.
 
 ## Testing helpers
 

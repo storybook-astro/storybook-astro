@@ -35,6 +35,7 @@ vi.mock('./importAstroConfig.ts', () => ({
 vi.mock('./loadUserAstroConfig.ts', () => ({
   appendUserVitePlugins: () => {},
   loadUserAstroCompileOptions: async () => ({}),
+  loadRenderIntegrations: async () => [],
   loadUserAstroIntegrations: async () => [],
   loadUserAstroVitePlugins: async () => []
 }));

@@ -43,7 +43,9 @@ This tells the Storybook Astro renderer to delegate rendering to the specified f
 
 ## Configuring integrations
 
-Framework integrations are configured in `.storybook/main.js`:
+Storybook uses the UI framework integrations in your `astro.config`, with their `include` and `exclude` options, so a project whose site already renders these components needs no setup. A story that sets `parameters.renderer` also needs that framework's Storybook renderer installed (`@storybook/react`, `@storybook/vue3`, `@storybook/svelte`, `@storybook/preact` or `storybook-solidjs-vite`); without it, the story fails with a message naming the package.
+
+To give Storybook different options than your site, list integrations in `.storybook/main.js`. An integration listed there overrides the `astro.config` one for the same framework:
 
 ```javascript
 import { react, vue, svelte, preact, solid, alpinejs } from '@storybook-astro/framework/integrations';
