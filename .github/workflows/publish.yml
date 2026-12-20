@@ -108,18 +108,22 @@ jobs:
             echo "promote_latest=true" >> "$GITHUB_OUTPUT"
           fi
 
+      # Both packages publish through npm trusted publishing (#467): with no
+      # npm token configured, Yarn exchanges this job's GitHub OIDC token
+      # (`id-token: write`) for a short-lived npm token. Setting
+      # YARN_NPM_AUTH_TOKEN here would take precedence over it.
       - name: Publish renderer
         run: yarn workspace @storybook-astro/renderer npm publish --tag ${{ steps.channel.outputs.dist_tag }} --access public
         env:
-          YARN_NPM_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
           YARN_NPM_PUBLISH_REGISTRY: https://registry.npmjs.org
 
       - name: Publish framework
         run: yarn workspace @storybook-astro/framework npm publish --tag ${{ steps.channel.outputs.dist_tag }} --access public
         env:
-          YARN_NPM_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
           YARN_NPM_PUBLISH_REGISTRY: https://registry.npmjs.org
 
+      # `yarn npm tag add` doesn't use trusted publishing, so moving
+      # `latest` still needs the NPM_TOKEN secret.
       - name: Promote to latest
         if: steps.channel.outputs.promote_latest == 'true'
         run: |

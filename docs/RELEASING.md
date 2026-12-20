@@ -4,7 +4,7 @@ Step-by-step guide for publishing a new version of `@storybook-astro/framework` 
 
 ## Before you start
 
-**Who publishes**: Maintainers with access to the `NPM_TOKEN` secret in GitHub repo settings.
+**Who publishes**: Maintainers who can push a `v*` tag. The publish workflow publishes both packages through npm trusted publishing, which needs no stored token: npm trusts `publish.yml` in this repository for `@storybook-astro/framework` and `@storybook-astro/renderer` (#467). Moving `latest` after a stable release still uses the `NPM_TOKEN` secret, a granular npm token that expires after at most 90 days. If the "Promote to latest" step fails with `404 Not Found`, renew the token on npmjs.com and set it with `gh secret set NPM_TOKEN` in your own terminal (or `pbpaste | gh secret set NPM_TOKEN`), then rerun the failed job.
 
 **What gets published**: Only `packages/@storybook-astro/framework` and `packages/@storybook-astro/renderer`. The website, integration examples, and component library are not published.
 
@@ -385,6 +385,8 @@ Common causes:
 Run `yarn smoke 6 fresh` locally to reproduce.
 
 ### Publish step failed (after smoke passed)
+
+npm answers `404 Not Found` to a publish it won't authenticate. On a "Publish" step, check the trusted publisher settings of both packages on npmjs.com (GitHub Actions, `storybook-astro/storybook-astro`, workflow `publish.yml`, no environment), and that the step sets no `YARN_NPM_AUTH_TOKEN`, which Yarn would use instead. On "Promote to latest", the `NPM_TOKEN` secret has expired (see [Before you start](#before-you-start)).
 
 The packages may be in a partially published state (renderer published, framework not, or both published but not promoted to `latest`). Check npm before taking any action:
 

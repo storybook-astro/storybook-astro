@@ -237,7 +237,7 @@ Follow `docs/RELEASING.md#if-the-workflow-fails`. In short:
 
 Manual publishing always uses `yarn npm publish`, never `npm publish`: Yarn resolves the framework's `workspace:*` renderer dependency to a real version. Always `rm -rf dist` before building, and `grep` `dist/` for a recent string to confirm the build is current.
 
-The workflow authenticates with the `NPM_TOKEN` repository secret.
+The workflow publishes through npm trusted publishing (no stored token; #467). Only the "Promote to latest" step uses the `NPM_TOKEN` repository secret, because `yarn npm tag add` doesn't support trusted publishing. That token expires after at most 90 days: a `404 Not Found` from npm on that step means it needs renewing (see `docs/RELEASING.md#before-you-start`).
 
 ### Tagged the wrong commit
 
