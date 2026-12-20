@@ -8,6 +8,24 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.1.0] - 2026-12-19
+
+Storybook 11.0.8 and later need 2.1.0 or later.
+
+### Added
+- `storybook dev` and component tests use the UI framework integrations in your `astro.config`, as builds already did, so `framework.options.integrations` is optional and a project set up with `npm create storybook` renders islands and delegated stories in dev (#456).
+
+### Fixed
+- Props tables, the components manifest and the story snippets AI agents read keep working on Storybook 11.0.8 and later, which changed how docgen and story docs providers are called (#460). Earlier Storybook versions keep working. Thanks to @JReinhold for the report.
+- `@types/sanitize-html` ships as a dependency, so the published types compile with `skipLibCheck: false` (#405).
+- The Docs props table reads `@slot` descriptions that Prettier wraps across lines or that sit in a multi-line JSDoc-style block. Write lists in them with `-` bullets (#458).
+- Vue stories load in an Astro 7 project whose Storybook runs Vite 7, with `@astrojs/vue` 7.1.3 and later.
+
+## [1.19.2] - 2026-12-19
+
+### Fixed
+- Props tables, the components manifest and the story snippets AI agents read keep working on Storybook 11.0.8 and later, which changed how docgen and story docs providers are called (#460). Earlier Storybook versions keep working. Thanks to @JReinhold for the report.
+
 ## [2.0.0] - 2026-12-05
 
 ### Breaking changes
