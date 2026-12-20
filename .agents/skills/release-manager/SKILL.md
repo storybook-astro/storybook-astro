@@ -115,12 +115,18 @@ git push origin v1.16.0
 
 Only tag on `main`: the publish workflow runs on any `v*` tag, whatever branch it's on.
 
-The tag runs `.github/workflows/publish.yml`, which:
+The tag runs `.github/workflows/publish.yml`. Its `build` job, which can't publish:
 1. Lints and clean-builds both packages
 2. Runs the Astro 7 and 6 integration tests
 3. Runs the smoke test (`scripts/smoke-test.sh both fresh`: tarball install on Astro 6 and 7, `storybook build` and vitest)
-4. Publishes the renderer, then the framework, under the dist-tag from the table above
-5. Promotes both to `latest` for stable and beta versions, unless their major is older than `latest`'s
+
+Its `publish` job, the only one with `id-token: write`, installs without dependency scripts, takes the `build` job's `dist` folders and:
+
+4. Checks that `NPM_TOKEN` can move `latest` (stable and beta only)
+5. Publishes the renderer, then the framework, under the dist-tag from the table above
+6. Promotes both to `latest` for stable and beta versions, unless their major is older than `latest`'s
+
+Runs don't overlap (`concurrency: publish`). GitHub keeps only one waiting run, so a third tag pushed while one runs and one waits cancels the waiting one: rerun it after the others finish.
 
 **7. Verify the publish** — `docs/RELEASING.md#8-verify-the-publish`
 
@@ -237,7 +243,7 @@ Follow `docs/RELEASING.md#if-the-workflow-fails`. In short:
 
 Manual publishing always uses `yarn npm publish`, never `npm publish`: Yarn resolves the framework's `workspace:*` renderer dependency to a real version. Always `rm -rf dist` before building, and `grep` `dist/` for a recent string to confirm the build is current.
 
-The workflow authenticates with the `NPM_TOKEN` repository secret.
+The workflow publishes through npm trusted publishing (no stored token; #467). Only the "Promote to latest" step uses the `NPM_TOKEN` repository secret, because `yarn npm tag add` doesn't support trusted publishing. The "Check the npm token for promotion" step tests that token before anything is published, by adding and removing a `ci-token-check` dist-tag, which leaves `latest` alone. It expires after at most 90 days: a `401`, `403` or `404 Not Found` from npm on either step means it has expired or can't change dist-tags (see `docs/RELEASING.md#before-you-start`). A trusted publishing failure on a "Publish" step shows as `YN0033: No authentication configured for request`, since Yarn drops a failed token exchange: check the trusted publisher settings on npmjs.com and `id-token: write`. After a failed check, rerun the job once the token is renewed; after a failed "Promote to latest", don't rerun (the publish steps would hit versions npm already has), promote by hand with `npm dist-tag add`. `v1.*` tags run the `1.x` branch's `publish.yml`, which still publishes with `NPM_TOKEN`, so a 404 on a 1.x "Publish" step is the expired token, not the trusted publisher settings.
 
 ### Tagged the wrong commit
 

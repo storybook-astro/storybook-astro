@@ -4,7 +4,7 @@ Step-by-step guide for publishing a new version of `@storybook-astro/framework` 
 
 ## Before you start
 
-**Who publishes**: Maintainers with access to the `NPM_TOKEN` secret in GitHub repo settings.
+**Who publishes**: Maintainers who can push a `v*` tag. The publish workflow publishes both packages through npm trusted publishing, which needs no stored token: npm trusts `publish.yml` in this repository for `@storybook-astro/framework` and `@storybook-astro/renderer` (#467). Moving `latest` after a stable release still uses the `NPM_TOKEN` secret, a granular npm token that expires after at most 90 days. The workflow checks that token before it publishes anything, by adding and removing a `ci-token-check` dist-tag, so a token that has expired or can't change the packages' dist-tags fails the "Check the npm token for promotion" step with `401`, `403` or `404`. Renew the token on npmjs.com (a granular token with read and write access to both `@storybook-astro` packages) and set it with `gh secret set NPM_TOKEN` in your own terminal (or `pbpaste | gh secret set NPM_TOKEN`), then rerun the job, which is safe since nothing was published. If "Promote to latest" fails anyway, after both packages are out, don't rerun: promote by hand as in [Publish step failed](#publish-step-failed-after-smoke-passed). Tags on `1.x` still run the `1.x` branch's `publish.yml`, which publishes with `NPM_TOKEN` too, so an expired token fails a 1.x hotfix on "Publish renderer".
 
 **What gets published**: Only `packages/@storybook-astro/framework` and `packages/@storybook-astro/renderer`. The website, integration examples, and component library are not published.
 
@@ -138,13 +138,19 @@ git tag v1.0.4
 git push origin v1.0.4
 ```
 
-This triggers the **Publish to npm** workflow (`.github/workflows/publish.yml`), which:
+This triggers the **Publish to npm** workflow (`.github/workflows/publish.yml`). Its `build` job:
 
 1. Lints and clean-builds both packages
 2. Runs the Astro 7 and 6 integration tests
 3. Runs smoke tests — tarball install on Astro 6 and 7, storybook build + vitest
-4. Publishes renderer then framework with the `beta` dist-tag
-5. Promotes both to `latest`
+
+Then its `publish` job, the only one npm's trusted publishing accepts, installs without dependency scripts and takes the `build` job's `dist` folders. It:
+
+4. Checks that `NPM_TOKEN` can still move `latest`
+5. Publishes renderer then framework with the `beta` dist-tag
+6. Promotes both to `latest`
+
+Only one run of the workflow goes at a time, so an older tag can't move `latest` after a newer one; a second tag waits for the first. GitHub keeps only one waiting run, so a third tag pushed meanwhile cancels the waiting one: rerun that one from the Actions tab once the others finish.
 
 A stable release of an older major than `latest` (a [1.x hotfix](#1x-hotfix-astro-5) once 2.x is out) is published under `latest-<major>` instead (`<label>-<major>`, such as `beta-1` or `rc-1`, for a pre-release), and `latest` stays where it is. A stable or beta release that isn't newer than `latest` under semver (a late beta of a version already out, say) fails the workflow before anything is published.
 
@@ -385,6 +391,8 @@ Common causes:
 Run `yarn smoke 6 fresh` locally to reproduce.
 
 ### Publish step failed (after smoke passed)
+
+If trusted publishing fails, Yarn doesn't say so: it drops the failed token exchange and stops a "Publish" step with `YN0033: No authentication configured for request`, without contacting npm. Check the trusted publisher settings of both packages on npmjs.com (GitHub Actions, `storybook-astro/storybook-astro`, workflow `publish.yml`, no environment) and that the job still has `id-token: write`. A step that sets `YARN_NPM_AUTH_TOKEN` skips trusted publishing and uses that token instead. On "Check the npm token for promotion" or "Promote to latest", a `401`, `403` or `404` from npm means the `NPM_TOKEN` secret has expired or can't change dist-tags (see [Before you start](#before-you-start)). A `v1.*` tag runs the `1.x` branch's `publish.yml`, which publishes with `NPM_TOKEN`: there a 404 on a "Publish" step means that token has expired, not the trusted publisher settings.
 
 The packages may be in a partially published state (renderer published, framework not, or both published but not promoted to `latest`). Check npm before taking any action:
 
