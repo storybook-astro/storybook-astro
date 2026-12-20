@@ -2,6 +2,7 @@ import { loadConfigFromFile, type Plugin, type PluginOption } from 'vite';
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { AstroIntegration } from 'astro';
+import type { Integration } from './integrations/base.ts';
 import type { StorybookFontFamily } from './vitePluginAstroFonts.ts';
 
 // The order Astro searches in (`configPaths` in astro/dist/core/config/config.js),
@@ -40,23 +41,34 @@ const configCache = new Map<string, Promise<UserAstroConfigData>>();
 // Config files that already produced a load failure warning.
 const warnedConfigFiles = new Set<string>();
 
-async function loadUserAstroConfigData(resolveFrom: string): Promise<UserAstroConfigData> {
-  let cached = configCache.get(resolveFrom);
+async function loadUserAstroConfigData(
+  resolveFrom: string,
+  configFileName?: string
+): Promise<UserAstroConfigData> {
+  const cacheKey = configFileName ? resolve(resolveFrom, configFileName) : resolveFrom;
+  let cached = configCache.get(cacheKey);
 
   if (!cached) {
-    cached = readUserAstroConfig(resolveFrom);
-    configCache.set(resolveFrom, cached);
+    cached = readUserAstroConfig(resolveFrom, configFileName);
+    configCache.set(cacheKey, cached);
   }
 
   return cached;
 }
 
-async function readUserAstroConfig(resolveFrom: string): Promise<UserAstroConfigData> {
+/**
+ * Reads `configFileName` when given (relative to `resolveFrom`, as Astro
+ * resolves `configFile`), otherwise the `astro.config.*` Astro would find.
+ */
+async function readUserAstroConfig(
+  resolveFrom: string,
+  configFileName?: string
+): Promise<UserAstroConfigData> {
   // Vite's loadConfigFromFile resolves a relative configFile against
   // process.cwd(), not the configRoot argument, so we always hand it an
   // absolute path to make the lookup deterministic regardless of where
   // Storybook is invoked from.
-  const configFile = CONFIG_FILENAMES
+  const configFile = (configFileName ? [configFileName] : CONFIG_FILENAMES)
     .map((name) => resolve(resolveFrom, name))
     .find((path) => existsSync(path));
 
@@ -175,8 +187,32 @@ function extractVitePlugins(raw: unknown): Plugin[] {
  * server.  Returns an empty array on any failure so the calling code can
  * continue with only the framework-level integrations.
  */
-export async function loadUserAstroIntegrations(resolveFrom: string): Promise<AstroIntegration[]> {
-  return (await loadUserAstroConfigData(resolveFrom)).integrations;
+export async function loadUserAstroIntegrations(
+  resolveFrom: string,
+  configFileName?: string
+): Promise<AstroIntegration[]> {
+  return (await loadUserAstroConfigData(resolveFrom, configFileName)).integrations;
+}
+
+/**
+ * The Astro integrations a render pipeline runs, in the order a server build
+ * runs them (`withFrameworkIntegrations` in `serverApp/build.ts`): those
+ * `framework.options.integrations` lists first, then the project's
+ * `astro.config` integrations in its order, less the frameworks listed. A
+ * framework Storybook took from `astro.config` loads the project's own
+ * instance, so it keeps its place there, after an integration it may depend
+ * on.
+ */
+export async function loadRenderIntegrations(
+  integrations: Integration[],
+  resolveFrom: string
+): Promise<AstroIntegration[]> {
+  const loaded = await Promise.all(integrations.map((integration) => integration.loadIntegration(resolveFrom)));
+  const userIntegrations = await loadUserAstroIntegrations(resolveFrom);
+  const listed = loaded.filter((integration) => !userIntegrations.includes(integration));
+  const listedNames = new Set(listed.map((integration) => integration.name));
+
+  return [...listed, ...userIntegrations.filter((integration) => !listedNames.has(integration.name))];
 }
 
 /**

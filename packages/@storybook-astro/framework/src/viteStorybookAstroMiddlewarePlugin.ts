@@ -31,8 +31,8 @@ import { vitePluginCompiledStylesheets } from './lib/compiledStylesheets.ts';
 import { resolveRulesConfigFilePath } from './rules-options.ts';
 import {
   appendUserVitePlugins,
+  loadRenderIntegrations,
   loadUserAstroCompileOptions,
-  loadUserAstroIntegrations,
   loadUserAstroVitePlugins
 } from './loadUserAstroConfig.ts';
 import { projectFrameworkRuntimePackages } from './lib/frameworkRuntimePackages.ts';
@@ -220,20 +220,14 @@ export async function createViteServer(
   const safeIntegrations = integrations ?? [];
   const projectAstroResolutionPlugin = createProjectAstroResolutionPlugin(resolveFrom);
 
-  const frameworkIntegrations = await Promise.all(
-    safeIntegrations.map((integration) => integration.loadIntegration(resolveFrom))
-  );
-
-  const userIntegrations = await loadUserAstroIntegrations(resolveFrom);
-  const frameworkNames = new Set(frameworkIntegrations.map(i => i.name));
-  const extraIntegrations = userIntegrations.filter(i => !frameworkNames.has(i.name));
+  const renderIntegrations = await loadRenderIntegrations(safeIntegrations, resolveFrom);
 
   const config = await getViteConfig(
     { root: resolveFrom },
     {
       configFile: false,
       ...(await loadUserAstroCompileOptions(resolveFrom)),
-      integrations: [...frameworkIntegrations, ...extraIntegrations],
+      integrations: renderIntegrations,
       // Use the passthrough image service so nested components that use <Image>
       // from astro:assets render as plain <img> tags without triggering image
       // optimization (which fails in the Storybook SSR context).

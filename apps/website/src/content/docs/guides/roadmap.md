@@ -15,7 +15,7 @@ This page lists what's planned for Storybook Astro. Each item links to the GitHu
 
 `storybook build` now builds Astro stories with a real Astro build of a generated app, in both static and server mode: one page per story file in server mode, and one page per set of components the stories render in static mode. Astro handles what Storybook Astro used to reimplement: component CSS, `url()` assets, islands, scripts, fonts and images, the way your own site gets them. In server mode the render app deploys with Astro's own adapters (`@astrojs/node`, `@astrojs/vercel` and so on), and Controls stay live for Astro stories in the deployed Storybook. A server build also runs on Cloudflare Workers with `@astrojs/cloudflare`, as far as `wrangler dev` and a `wrangler deploy --dry-run` show ([Deploying to Cloudflare](/reference/configuration/#deploying-to-cloudflare)).
 
-A built Storybook also works under a subpath (in server mode, except for server islands and actions).
+A built Storybook also works under a subpath (in server mode, except for server islands and actions). A project that defines actions can't run Storybook yet ([#437](https://github.com/storybook-astro/storybook-astro/issues/437)).
 
 ### Supported versions
 
@@ -41,7 +41,18 @@ On Storybook 11, an Astro story's snippet in the Code panel, Show code and `<Sou
 
 ## 2.1
 
-2.1 is a fixes release, plus a server-mode Live Demo. The [2.1 milestone](https://github.com/storybook-astro/storybook-astro/milestone/5) lists the work.
+✅ **Done** · [2.1 milestone](https://github.com/storybook-astro/storybook-astro/milestone/5)
+
+2.1 is a fixes release, shipped early so projects keep working on Storybook 11.0.8.
+
+- **Integrations from `astro.config` in dev** ([Issue #456](https://github.com/storybook-astro/storybook-astro/issues/456)): `storybook dev` and component tests use the UI framework integrations in your `astro.config`, as builds already did, so `framework.options.integrations` is optional. A project set up with `npm create storybook` renders React, Vue, Svelte, Preact, Solid and Alpine.js islands with no Storybook-side setup.
+- **Storybook 11.0.8** ([Issue #460](https://github.com/storybook-astro/storybook-astro/issues/460)): props tables, the components manifest and story snippets keep working with Storybook 11.0.8's new docgen provider API.
+- **Wrapped `@slot` comments** ([Issue #458](https://github.com/storybook-astro/storybook-astro/issues/458)): the props table reads an `@slot` description that Prettier wrapped in its braces, or that runs across several lines.
+- **Public types** ([Issue #405](https://github.com/storybook-astro/storybook-astro/issues/405)): the framework's published types no longer need `@types/sanitize-html` installed in your project.
+
+## 2.2
+
+The [2.2 milestone](https://github.com/storybook-astro/storybook-astro/milestone/12) lists the work.
 
 ### Server-mode Live Demo on Cloudflare
 
@@ -56,9 +67,12 @@ The website's Live Demo moves to the Astro 7 server-mode app on Storybook 11, de
 - **Astro actions** ([Issue #437](https://github.com/storybook-astro/storybook-astro/issues/437)): `storybook dev` and `storybook build` work in a project that defines actions.
 - **`@astrojs/mdx` and Starlight** ([Issue #422](https://github.com/storybook-astro/storybook-astro/issues/422)): `storybook build` works when `astro.config` includes `@astrojs/mdx`, as Starlight does.
 - **Server-mode CSS** ([Issue #438](https://github.com/storybook-astro/storybook-astro/issues/438)): in server mode, a story ships only the CSS of the components it renders, as in dev and static builds.
-- **Public types** ([Issue #405](https://github.com/storybook-astro/storybook-astro/issues/405)): the framework's published types no longer need `@types/sanitize-html` installed in your project.
 
-## 2.2
+### A starter story after `npm create storybook`
+
+📋 **Planned** · [Issue #157](https://github.com/storybook-astro/storybook-astro/issues/157)
+
+`npm create storybook` sets up Astro projects but writes no example story for them. Since 2.1 the UI framework integrations need no setup, so a starter story is what's left.
 
 ### Astro Panel Addon
 
@@ -70,23 +84,17 @@ An "Astro" tab in the Storybook panel that shows, for the selected story, the HT
 
 These are planned without a release yet.
 
-### Settings from `astro.config`
+### Settings from `astro.config` in dev
 
 📋 **Planned** · [Issue #424](https://github.com/storybook-astro/storybook-astro/issues/424)
 
-Storybook Astro reads your integrations from `astro.config`, so you no longer repeat them in `.storybook/main.js` (`framework.options.integrations` becomes an optional override). In dev, the rest of the config applies too, such as aliases, `vite.css`, markdown and image settings, instead of the handful of fields read today. (Static and server builds already use your whole `astro.config`.)
+Since 2.1, Storybook uses the UI framework integrations in your `astro.config`. In dev, the rest of the config is still read only in part: this work applies it all, such as aliases, `vite.css`, markdown and image settings. (Static and server builds already use your whole `astro.config`.)
 
 ### Faster, cancellable renders in dev
 
 📋 **Planned** · [Issue #425](https://github.com/storybook-astro/storybook-astro/issues/425), [Issue #426](https://github.com/storybook-astro/storybook-astro/issues/426)
 
 Dev renders move from Vite's HMR channel to an HTTP request, so a render you navigate away from is cancelled and errors report clearly. Dev, tests and `@storybook/addon-vitest` share one internal Vite server.
-
-### Setup after `npm create storybook`
-
-📋 **Planned** · [Issue #157](https://github.com/storybook-astro/storybook-astro/issues/157)
-
-`npm create storybook` sets up Astro projects but adds no integrations and no starter story. This work adds `integrations` for the UI frameworks your project uses, with the right `include` globs, and a first story.
 
 ### Render Performance
 
@@ -179,7 +187,7 @@ This table tracks compatibility of Astro's built-in framework features with Stor
 | Middleware | ❌ Not Supported | Astro's middleware system for request/response handling |
 | API Routes | ❌ Not Supported | Server endpoints (`/pages/api/*` routes) |
 | Server Islands | 🚧 Partial | `server:defer` works in server builds (not under a subpath) and renders in place in static builds |
-| Actions | 🚧 Partial | `astro:actions` works in server builds (not under a subpath) |
+| Actions | ❌ Not Supported | A project that defines actions can't run `storybook dev` or `storybook build` yet ([#437](https://github.com/storybook-astro/storybook-astro/issues/437)). Server builds read your actions file, so `astro:actions` is meant to work there, not under a subpath, once that's fixed |
 | Environment Variables | ❌ Not Supported | `astro:env` module for managing environment variables |
 | Database Integration | ❌ Not Supported | Astro DB and database utilities |
 | Internationalization (i18n) | 🚧 Partial | `astro:i18n` helpers work in static and server builds, with your locales; no i18n routing |
@@ -200,7 +208,7 @@ This table tracks compatibility of Storybook's built-in features when used with 
 | Args & Controls | ✅ Supported | Interactive controls for component props, and a text control for each slot (dev and server builds for Astro components; pre-rendered in static builds) |
 | Actions | ✅ Supported | Log user interactions and events |
 | Docs (Autodocs) | ✅ Supported | Automatic documentation pages, with props tables generated from frontmatter JSDoc and a Slots section listing each slot |
-| Docs (MDX) | ✅ Supported | Custom documentation pages with MDX |
+| Docs (MDX) | ✅ Supported | Custom documentation pages with MDX. With `@astrojs/mdx` in `astro.config`, as Starlight adds it, `storybook build` fails ([#422](https://github.com/storybook-astro/storybook-astro/issues/422)) |
 | Docs Blocks | ✅ Supported | Pre-built documentation components (Description, Primary, Controls, Stories, etc.) |
 | Viewports | ✅ Supported | Responsive design testing with different viewport sizes |
 | Backgrounds | ✅ Supported | Test components against different background colors |

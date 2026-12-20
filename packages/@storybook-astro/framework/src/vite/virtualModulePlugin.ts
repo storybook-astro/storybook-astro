@@ -1,9 +1,9 @@
-import type { Plugin } from 'vite';
+import type { Plugin, Rollup } from 'vite';
 
 type CreateVirtualModuleOptions = {
   pluginName: string;
   virtualModuleId: string;
-  load: (id: string) => string | Promise<string> | undefined;
+  load: (this: Rollup.PluginContext, id: string) => string | Promise<string> | undefined;
 };
 
 export function createVirtualModule(options: CreateVirtualModuleOptions): Plugin {
@@ -18,7 +18,7 @@ export function createVirtualModule(options: CreateVirtualModuleOptions): Plugin
     },
     async load(id) {
       if (id === resolvedVirtualModuleId) {
-        return options.load(id);
+        return options.load.call(this, id);
       }
     }
   } satisfies Plugin;

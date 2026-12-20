@@ -25,7 +25,11 @@ The `options` object accepts the following properties:
 
 #### `integrations`
 
-An array of framework integration instances. Each integration configures a UI framework (React, Vue, etc.) to work within Storybook alongside Astro components.
+Optional. An array of framework integration instances. Each integration configures a UI framework (React, Vue, etc.) to work within Storybook alongside Astro components.
+
+Without it, Storybook uses the UI framework integrations in your `astro.config` (`@astrojs/react`, `@astrojs/vue`, `@astrojs/svelte`, `@astrojs/preact`, `@astrojs/solid-js` and `@astrojs/alpinejs`), with their `include` and `exclude` options, in `storybook dev`, `storybook build` and component tests. List an integration here to give Storybook different options: it replaces the `astro.config` integration for the same framework, and the others still come from `astro.config`.
+
+A story that sets `parameters.renderer` needs that framework's Storybook renderer (`@storybook/react` and so on). For an integration taken from `astro.config`, a missing renderer fails only those stories, with a message naming the package to install.
 
 ```javascript
 import { react, vue, svelte, preact, solid, alpinejs } from '@storybook-astro/framework/integrations';
@@ -211,7 +215,7 @@ After the Storybook build, `storybook build` generates an Astro app with one ren
 - leaves out integrations' page scripts (`injectScript('page', …)`), as dev and static renders do, since the preview sets up Alpine and the other UI frameworks itself;
 - leaves out your site's routing settings: it's served from `/` with `trailingSlash: 'ignore'`, whatever `base` and `trailingSlash` say, serves its own files whatever `build.assetsPrefix` says and sets Vite's `experimental.renderBuiltUrl` itself (in static builds too), without your `redirects`, and with only your `i18n` locales and default locale, so `astro:i18n` works but adds no locale routes or redirects;
 - replaces your `session` setting with a memory driver (unless it is `false`, which stays), since stories rarely need a session store and an adapter such as `@astrojs/cloudflare` would otherwise add a `SESSION` KV binding to provision. An integration's own `session` change is ignored too. A component that calls `Astro.session` gets memory that lasts as long as the server process, not your session store. `@astrojs/cloudflare` also replaces the app's image service and by default adds an `IMAGES` binding to provision; pass `cloudflare({ imageService: 'passthrough' })` to leave it out, and `<Image>` then serves the original file from `/_image` (checked with `wrangler dev`, not a deploy);
-- reads your `content.config`, `live.config` and actions files, so components that call `getCollection()`, `getLiveCollection()` or an action find them;
+- reads your `content.config`, `live.config` and actions files, so components that call `getCollection()`, `getLiveCollection()` or an action find them (but a project that defines actions can't run `storybook dev` or `storybook build` yet, [Issue #437](https://github.com/storybook-astro/storybook-astro/issues/437));
 - doesn't run your `src/middleware` or middleware an integration adds, as dev and static renders don't, so `Astro.locals` starts empty;
 - serves the Storybook UI as its public directory, and the render API at `api/render` next to it.
 

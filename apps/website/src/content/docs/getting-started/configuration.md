@@ -23,7 +23,7 @@ export default {
 };
 ```
 
-To use framework components (React, Vue, Svelte, etc.), add integrations:
+Framework components (React, Vue, Svelte and so on) work with the integrations already in your `astro.config`: Storybook uses them, with their `include` and `exclude` options. To give Storybook different options than your site, list an integration here, and it overrides the `astro.config` one for that framework:
 
 ```javascript
 import { react, vue, svelte } from '@storybook-astro/framework/integrations';
