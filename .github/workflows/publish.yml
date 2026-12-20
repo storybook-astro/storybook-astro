@@ -109,11 +109,16 @@ jobs:
           fi
 
       # Promotion still uses NPM_TOKEN (see "Promote to latest"). Check it
-      # before publishing, so an expired token fails the release before
-      # anything reaches npm, not after both packages are out under `beta`.
+      # before publishing, so a token that's expired or can't change dist-tags
+      # fails the release before anything reaches npm, not after both packages
+      # are out under `beta`. Setting `latest` to the version it already points
+      # at changes nothing but needs the same permission as the promotion.
       - name: Check the npm token for promotion
         if: steps.channel.outputs.promote_latest == 'true'
-        run: yarn npm whoami --publish
+        run: |
+          for package in @storybook-astro/renderer @storybook-astro/framework; do
+            yarn npm tag add "$package@$(npm view "$package" dist-tags.latest)" latest
+          done
         env:
           YARN_NPM_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
           YARN_NPM_PUBLISH_REGISTRY: https://registry.npmjs.org
