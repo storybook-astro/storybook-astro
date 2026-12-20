@@ -5,8 +5,9 @@ on:
     tags:
       - 'v*'
 
-# One release at a time: the promotion token check rewrites `latest`, so an
-# overlapping run could move it back.
+# One release at a time, so an older tag's run can't move `latest` after a
+# newer one's. GitHub keeps only one waiting run per group: a third tag pushed
+# while one run goes and another waits cancels the waiting one.
 concurrency:
   group: publish
   cancel-in-progress: false
@@ -166,13 +167,14 @@ jobs:
       # Promotion still uses NPM_TOKEN (see "Promote to latest"). Check it
       # before publishing, so a token that's expired or can't change dist-tags
       # fails the release before anything reaches npm, not after both packages
-      # are out under `beta`. Setting `latest` to the version it already points
-      # at changes nothing but needs the same permission as the promotion.
+      # are out under `beta`. Adding and removing a dist-tag nobody installs
+      # needs the same permission as the promotion, and leaves `latest` alone.
       - name: Check the npm token for promotion
         if: needs.build.outputs.promote_latest == 'true'
         run: |
           for package in @storybook-astro/renderer @storybook-astro/framework; do
-            yarn npm tag add "$package@$(npm view "$package" dist-tags.latest)" latest
+            yarn npm tag add "$package@$(npm view "$package" dist-tags.latest)" ci-token-check
+            yarn npm tag remove "$package" ci-token-check
           done
         env:
           YARN_NPM_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
