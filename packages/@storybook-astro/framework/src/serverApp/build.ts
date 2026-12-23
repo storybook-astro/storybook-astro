@@ -14,7 +14,7 @@ import { vitePluginPostcssBrowserField } from '../vite/vitePluginPostcssBrowserF
 import { sanitizeConfigPlugin } from '../vite/sanitizeConfigPlugin.ts';
 import { serverAuthPlugin } from '../vite/serverAuthPlugin.ts';
 import { storyRulesPlugin } from '../vite/storyRulesPlugin.ts';
-import { apiRouteSource, renderPageSource, storyNodeSource } from './files.ts';
+import { apiRouteSource, refuseActionsMiddlewareSource, renderPageSource, storyNodeSource } from './files.ts';
 import type { RenderPages } from './renderRequest.ts';
 import { PROJECT_ANNOTATIONS_KEY, type StoryAstroImports } from './vitePluginStoryAstroImports.ts';
 
@@ -218,13 +218,19 @@ export async function buildStoryApp(options: {
     userConfig.i18n = localesOnly(userConfig.i18n);
   }
 
-  await linkSrcDirConfigs({
+  const { hasActions } = await linkSrcDirConfigs({
     projectDir,
     userSrcDir: userConfig.srcDir,
     srcDir,
     // Astro builds actions only with a server: a static build fails on them.
     actions: options.overrides.output === 'server'
   });
+
+  // Astro runs an action on any URL of the app, before a page or the render
+  // API's token check, so a public Storybook would run them for anyone.
+  if (hasActions && !(frameworkOptions.renderMode === 'server' && frameworkOptions.server.actions)) {
+    await writeFile(resolve(srcDir, 'middleware.js'), refuseActionsMiddlewareSource());
+  }
 
   const overrides: AstroInlineConfig = {
     root: projectDir,
@@ -233,6 +239,8 @@ export async function buildStoryApp(options: {
     base: '/',
     trailingSlash: 'ignore',
     devToolbar: { enabled: false },
+    // As in dev: links in a story lead nowhere in Storybook.
+    prefetch: false,
     // Story args carry images as the Storybook build emitted them; render
     // them as they are, like dev builds do, instead of through an `/_image`
     // endpoint that would look for them in the app's sources.
@@ -304,9 +312,9 @@ export async function buildStoryApp(options: {
  * Astro looks for some project files in `srcDir`, which the render app moves,
  * so the generated `src/` re-exports the project's: the content and live
  * collection configs, so `getCollection()` and `getLiveCollection()` find the
- * collections, and in server builds the actions, so `astro:actions` has them. Middleware isn't
- * linked, since it could answer the render API's requests itself; dev and
- * static renders don't run it either.
+ * collections, and in server builds the actions, so `astro:actions` has them.
+ * Middleware isn't linked, since it could answer the render API's requests
+ * itself; dev and static renders don't run it either.
  */
 async function linkSrcDirConfigs(options: {
   projectDir: string;
@@ -325,17 +333,25 @@ async function linkSrcDirConfigs(options: {
       ? [[...extensions.map((extension) => `actions/index.${extension}`), ...extensions.map((extension) => `actions.${extension}`)]]
       : [])
   ];
+  let hasActions = false;
 
   for (const candidates of configs) {
     const name = candidates.find((candidate) => existsSync(resolve(userSrcDir, candidate)));
 
     if (name) {
       const link = resolve(options.srcDir, name);
+      const isActions = name.startsWith('actions');
+      // Astro adds the `/_actions/` route only when it finds an export named
+      // `server` in the file, which it doesn't look for behind `export *`.
+      const exported = isActions ? '{ server }' : '*';
 
       await mkdir(dirname(link), { recursive: true });
-      await writeFile(link, `export * from ${JSON.stringify(importSpecifier(link, resolve(userSrcDir, name)))};\n`);
+      await writeFile(link, `export ${exported} from ${JSON.stringify(importSpecifier(link, resolve(userSrcDir, name)))};\n`);
+      hasActions ||= isActions;
     }
   }
+
+  return { hasActions };
 }
 
 /** The project's astro.config.*, loaded the way Astro loads it (through Vite). */
@@ -384,8 +400,9 @@ export async function withFrameworkIntegrations(
  * An integration as the render app runs it: its renderers, Vite plugins and
  * config changes apply, but it adds no pages (Starlight's docs, a sitemap's
  * routes) and doesn't post-process the build output (sitemap files, Pagefind),
- * since the output is Storybook's. Integrations it adds through `updateConfig`
- * get the same treatment. With `dropSession` (server builds), its `session`
+ * since the output is Storybook's. Integrations it adds, through `updateConfig`
+ * or straight into the config's list as Starlight does, get the same
+ * treatment. Its `prefetch` change is dropped, as dev drops it. With `dropSession` (server builds), its `session`
  * change is dropped too, since the render app sets its own session driver.
  *
  * Its `page` and `head-inline` scripts are left out too, as dev and static
@@ -405,8 +422,10 @@ export function forStoryBuild(integration: unknown, { dropSession = false } = {}
     hooks: {
       ...otherHooks,
       ...(setup && {
-        'astro:config:setup': (params) =>
-          setup(Object.assign(copyWithHiddenProperties(params), {
+        'astro:config:setup': async (params) => {
+          const wrapSplicedIntegrations = splicedIntegrationsWrapper(params.config?.integrations, { dropSession });
+
+          await setup(Object.assign(copyWithHiddenProperties(params), {
             injectRoute: () => {},
             addMiddleware: () => {},
             injectScript: (stage, content) => {
@@ -415,9 +434,15 @@ export function forStoryBuild(integration: unknown, { dropSession = false } = {}
               }
             },
             updateConfig: (update) => {
+              // Astro copies the list here, so what was spliced in is wrapped first.
+              wrapSplicedIntegrations();
+
+              const { prefetch: _prefetch, ...rest } = update;
+
               // A server build's session driver is set in the inline config.
-              const { session: _session, ...withoutSession } = update;
-              const rest = dropSession ? withoutSession : { ...update };
+              if (dropSession) {
+                delete rest.session;
+              }
 
               // Starlight sets `i18n` from its own locales.
               if (rest.i18n) {
@@ -436,8 +461,26 @@ export function forStoryBuild(integration: unknown, { dropSession = false } = {}
                   : rest
               );
             }
-          } satisfies Partial<typeof params>))
+          } satisfies Partial<typeof params>));
+          wrapSplicedIntegrations();
+        }
       })
+    }
+  };
+}
+
+/** Wraps, in place, the integrations added to the config's list since this was called. */
+function splicedIntegrationsWrapper(integrations: AstroIntegration[] | undefined, options: { dropSession: boolean }) {
+  const known = new Set(integrations);
+
+  return () => {
+    for (const [index, integration] of (integrations ?? []).entries()) {
+      if (integration && !known.has(integration)) {
+        const wrapped = forStoryBuild(integration, options);
+
+        integrations![index] = wrapped;
+        known.add(wrapped);
+      }
     }
   };
 }

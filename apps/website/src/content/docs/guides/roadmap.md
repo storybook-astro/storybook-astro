@@ -187,7 +187,7 @@ This table tracks compatibility of Astro's built-in framework features with Stor
 | Middleware | ❌ Not Supported | Astro's middleware system for request/response handling |
 | API Routes | ❌ Not Supported | Server endpoints (`/pages/api/*` routes) |
 | Server Islands | 🚧 Partial | `server:defer` works in server builds (not under a subpath) and renders in place in static builds |
-| Actions | 🚧 Partial | Components that import `astro:actions` render in dev, static and server builds. Storybook doesn't run the actions themselves in dev or static builds |
+| Actions | 🚧 Partial | Components that import `astro:actions` render in dev, static and server builds. Calling one from the browser works only in server builds that set [`server.actions`](/reference/configuration/#server), and submitting a plain form to one doesn't work |
 | Environment Variables | ❌ Not Supported | `astro:env` module for managing environment variables |
 | Database Integration | ❌ Not Supported | Astro DB and database utilities |
 | Internationalization (i18n) | 🚧 Partial | `astro:i18n` helpers work in static and server builds, with your locales; no i18n routing |

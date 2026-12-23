@@ -185,6 +185,11 @@ Server-mode build settings. Only applies when `renderMode: 'server'`.
 - **`adapter`** — Required. The [Astro adapter](https://docs.astro.build/en/guides/on-demand-rendering/) the render app is built with, called as you would in `astro.config`: `node({ mode: 'standalone' })` from `@astrojs/node`, `vercel()` from `@astrojs/vercel`, and so on. Install the adapter version that matches your Astro version. The adapter in your `astro.config` isn't used, since it targets your site rather than Storybook.
 - **`authToken`** — Optional token the render API requires on every render request. The preview sends it, and it's in the built preview, so anyone who can open the Storybook can read it; use it to keep other sites from calling the API, not as a secret. To keep the Storybook and its render API private, protect the deployment at the host, such as with Vercel's Deployment Protection or basic auth in front of the Node server.
 - **`authHeader`** — Optional HTTP header name for the token. Defaults to `'authorization'`, where the token may also be sent as `Bearer <token>`.
+- **`actions`** — Optional. Set it to `true` to let the built Storybook run your project's [Astro actions](https://docs.astro.build/en/guides/actions/) when a component's script or island calls one from the browser. By default, a request that calls an action gets a 403 and the action doesn't run. Components that import `astro:actions`, or call an action with `Astro.callAction()` while they render, don't need it. A plain `<form action={actions.name}>` submit doesn't work in either case: it posts to Storybook's own page, which leaves the story without running the action.
+
+  :::caution
+  With `actions: true`, anyone who can open the Storybook can call every action in your project, with whatever database and API credentials the server has. `authToken` doesn't cover actions, and your site's middleware, including any auth in it, doesn't run first. Turn it on only for a Storybook that is protected at the host, or whose actions are safe for anyone to call.
+  :::
 
 ```javascript
 import node from '@astrojs/node';
@@ -215,7 +220,8 @@ After the Storybook build, `storybook build` generates an Astro app with one ren
 - leaves out integrations' page scripts (`injectScript('page', …)`), as dev and static renders do, since the preview sets up Alpine and the other UI frameworks itself;
 - leaves out your site's routing settings: it's served from `/` with `trailingSlash: 'ignore'`, whatever `base` and `trailingSlash` say, serves its own files whatever `build.assetsPrefix` says and sets Vite's `experimental.renderBuiltUrl` itself (in static builds too), without your `redirects`, and with only your `i18n` locales and default locale, so `astro:i18n` works but adds no locale routes or redirects;
 - replaces your `session` setting with a memory driver (unless it is `false`, which stays), since stories rarely need a session store and an adapter such as `@astrojs/cloudflare` would otherwise add a `SESSION` KV binding to provision. An integration's own `session` change is ignored too. A component that calls `Astro.session` gets memory that lasts as long as the server process, not your session store. `@astrojs/cloudflare` also replaces the app's image service and by default adds an `IMAGES` binding to provision; pass `cloudflare({ imageService: 'passthrough' })` to leave it out, and `<Image>` then serves the original file from `/_image` (checked with `wrangler dev`, not a deploy);
-- reads your `content.config`, `live.config` and actions files, so components that call `getCollection()`, `getLiveCollection()` or an action find them;
+- reads your `content.config`, `live.config` and actions files, so components that call `getCollection()`, `getLiveCollection()` or an action find them. Requests from the browser that call an action are refused unless you set [`actions`](#server);
+- turns off Astro's `prefetch`, as dev and static builds do;
 - doesn't run your `src/middleware` or middleware an integration adds, as dev and static renders don't, so `Astro.locals` starts empty;
 - serves the Storybook UI as its public directory, and the render API at `api/render` next to it.
 

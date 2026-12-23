@@ -864,13 +864,18 @@ function warnOnce(message: string) {
   console.warn(`[storybook-astro] ${message}`);
 }
 
-/** `@storybook/addon-docs` sets the `docs` preset; without the addon it's empty. */
-async function usesAddonDocs(
+/**
+ * Whether `@storybook/addon-docs` is loaded, and so compiles `.mdx` files: only
+ * the addon adds `mdx` to the `resolvedReact` preset. The `docs` preset doesn't
+ * tell, since a project's main config can set it without the addon, and the
+ * addon leaves it empty with `build.test.disableAutoDocs`.
+ */
+export async function usesAddonDocs(
   storybookOptions: Parameters<NonNullable<StorybookConfigVite['viteFinal']>>[1]
 ): Promise<boolean> {
-  const docsConfig = await storybookOptions.presets.apply('docs', {}, storybookOptions);
+  const resolvedReact = await storybookOptions.presets.apply<{ mdx?: string } | undefined>('resolvedReact', {});
 
-  return Object.keys(docsConfig ?? {}).length > 0;
+  return Boolean(resolvedReact?.mdx);
 }
 
 /**
