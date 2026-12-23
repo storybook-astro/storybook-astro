@@ -59,6 +59,23 @@ describe('forStoryBuild', () => {
     expect(addRenderer).toHaveBeenCalledWith({ name: 'docs-renderer', serverEntrypoint: 'docs/server.js' });
   });
 
+  test('an integration can call the hook functions Astro hides, as @astrojs/mdx does (issue #422)', async () => {
+    const addPageExtension = vi.fn();
+    const mdx: AstroIntegration = {
+      name: '@astrojs/mdx',
+      hooks: {
+        'astro:config:setup': (params) => {
+          (params as unknown as { addPageExtension: (extension: string) => void }).addPageExtension('.mdx');
+        }
+      }
+    };
+    const params = Object.defineProperty({}, 'addPageExtension', { value: addPageExtension, enumerable: false });
+
+    await forStoryBuild(mdx).hooks['astro:config:setup']?.(params as unknown as SetupParams);
+
+    expect(addPageExtension).toHaveBeenCalledWith('.mdx');
+  });
+
   test("an integration's page and head-inline scripts stay out of renders, but its other scripts don't", async () => {
     const alpine: AstroIntegration = {
       name: 'alpine',

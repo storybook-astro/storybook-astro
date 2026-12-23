@@ -18,6 +18,7 @@ import type { FrameworkOptions } from './types.ts';
 import type { Integration } from './integrations/index.ts';
 import { storybookImageServiceConfig } from './astroImageService.ts';
 import { importAstroConfig } from './importAstroConfig.ts';
+import { placeholderAstroAdapter } from './placeholderAstroAdapter.ts';
 import { viteAstroContainerRenderersPlugin } from './viteAstroContainerRenderersPlugin.ts';
 import { vitePluginAstroFonts, generateFontCss } from './vitePluginAstroFonts.ts';
 import { vitePluginAstroIntegrationOptsFallback } from './vitePluginAstroIntegrationOptsFallback.ts';
@@ -228,6 +229,7 @@ export async function createViteServer(
       configFile: false,
       ...(await loadUserAstroCompileOptions(resolveFrom)),
       integrations: renderIntegrations,
+      adapter: placeholderAstroAdapter,
       // Use the passthrough image service so nested components that use <Image>
       // from astro:assets render as plain <img> tags without triggering image
       // optimization (which fails in the Storybook SSR context).

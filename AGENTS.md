@@ -508,6 +508,8 @@ These are the key adaptations that keep Astro 6 and 7 working. If Astro's APIs c
 
 8. **The render apps (`serverApp/`)**: the generated pages of both build modes import `renderComponent`, `renderTemplate` and `maybeRenderHead` from `astro/runtime/server/index.js`, which Astro 7.4.10+ marks as internal, and server mode's render API hands a request to a page through `Astro.locals` and `context.rewrite`. If Astro moves those exports, server and static builds fail to compile; if a rewrite stops keeping `locals`, every render page answers 404. `@astrojs/runtime`'s `renderToResponse` could replace the page rewrite once it's stable.
 
+9. **`placeholderAstroAdapter.ts` and the plugin filter in `vitePluginAstro.ts`**: Astro throws `ActionsWithoutServerOutputError` for a project with `src/actions` and no adapter, so every `getViteConfig` call passes a placeholder adapter with no hooks (#437). If Astro starts requiring more of an adapter, those projects fail to start again. The preview's config also drops `@astrojs/mdx`'s Vite plugins by name (`@mdx-js/rolldown`, `@mdx-js/rollup` before version 8, `@astrojs/mdx-postprocess`), so addon-docs alone compiles `.mdx` docs pages, and sets `prefetch: false` (#422). If `@astrojs/mdx` renames its plugins, docs pages fail with `MDXError` again.
+
 ## Future Considerations
 
 - **Performance**: Current implementation makes network requests for each render

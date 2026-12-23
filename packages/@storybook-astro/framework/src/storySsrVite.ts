@@ -9,6 +9,7 @@ import {
   loadUserAstroCompileOptions,
   loadUserAstroVitePlugins
 } from './loadUserAstroConfig.ts';
+import { placeholderAstroAdapter } from './placeholderAstroAdapter.ts';
 import type { FrameworkOptions } from './types.ts';
 import { vitePluginAstroFonts } from './vitePluginAstroFonts.ts';
 import { vitePluginAstroIntegrationOptsFallback } from './vitePluginAstroIntegrationOptsFallback.ts';
@@ -43,7 +44,7 @@ export async function createStorySsrViteServer(options: {
 
     const astroOnly = await getViteConfig(
       { root: options.resolveFrom },
-      { configFile: false, integrations: [] }
+      { configFile: false, integrations: [], adapter: placeholderAstroAdapter }
     )({ mode: 'production', command: 'serve' });
     const astroNaming = astroOnly.css?.modules?.generateScopedName;
 
@@ -57,6 +58,7 @@ export async function createStorySsrViteServer(options: {
         configFile: false,
         ...compileOptions,
         integrations,
+        adapter: placeholderAstroAdapter,
         image: { service: storybookImageServiceConfig() }
       }
     )({

@@ -7,6 +7,7 @@ import type { InlineConfig, PluginOption } from 'vite';
 import type { Integration } from '../integrations/base.ts';
 import { storybookImageServiceConfig } from '../astroImageService.ts';
 import { importAstroConfig } from '../importAstroConfig.ts';
+import { placeholderAstroAdapter } from '../placeholderAstroAdapter.ts';
 import { vitePluginAstroComponentMarker } from '../vitePluginAstroComponentMarker.ts';
 import { vitePluginAstroSvgComponentMarker } from '../vitePluginAstroSvgComponentMarker.ts';
 import { registerTestingIntegrationsForRoot } from '../testing/integration-config.ts';
@@ -142,6 +143,8 @@ export function defineConfig(options: TestingDefineConfig) {
       astroConfigModule.getViteConfig(vitestConfig as any, {
         configFile: astroConfigFile,
         integrations: resolvedIntegrations,
+        // With `astroConfigFile` set, the project's own adapter is already there.
+        ...(!astroConfigFile && { adapter: placeholderAstroAdapter }),
         // Render images the way Storybook does (issue #196), not through the
         // project's image service and an /_image endpoint tests can't serve.
         image: { service: storybookImageServiceConfig() }

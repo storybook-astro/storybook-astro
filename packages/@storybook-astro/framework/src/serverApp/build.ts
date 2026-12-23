@@ -410,8 +410,7 @@ export function forStoryBuild(integration: unknown, { dropSession = false } = {}
       ...otherHooks,
       ...(setup && {
         'astro:config:setup': (params) =>
-          setup({
-            ...params,
+          setup(Object.assign(copyWithHiddenProperties(params), {
             injectRoute: () => {},
             addMiddleware: () => {},
             injectScript: (stage, content) => {
@@ -436,10 +435,19 @@ export function forStoryBuild(integration: unknown, { dropSession = false } = {}
                   : rest
               );
             }
-          })
+          } satisfies Partial<typeof params>))
       })
     }
   };
+}
+
+/**
+ * Astro hides the hook functions it doesn't document, such as the
+ * `addPageExtension` that `@astrojs/mdx` calls, by making them non-enumerable,
+ * so a spread would leave them out (issue #422).
+ */
+function copyWithHiddenProperties<T extends object>(source: T): T {
+  return Object.defineProperties({} as T, Object.getOwnPropertyDescriptors(source));
 }
 
 type StoryGroup = { storyIds: string[]; components: string[] };
