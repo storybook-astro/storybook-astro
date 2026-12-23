@@ -76,6 +76,33 @@ describe('forStoryBuild', () => {
     expect(addPageExtension).toHaveBeenCalledWith('.mdx');
   });
 
+  test("an integration's locales apply without its routing, as Starlight sets them (issue #422)", async () => {
+    const starlight: AstroIntegration = {
+      name: '@astrojs/starlight',
+      hooks: {
+        'astro:config:setup': ({ updateConfig }) => {
+          updateConfig({
+            i18n: {
+              defaultLocale: 'en',
+              locales: ['en', 'fr'],
+              routing: { prefixDefaultLocale: true, redirectToDefaultLocale: false, fallbackType: 'redirect' }
+            }
+          });
+        }
+      }
+    };
+
+    const { updateConfig } = await runSetup(forStoryBuild(starlight));
+
+    expect(updateConfig).toHaveBeenCalledWith({
+      i18n: {
+        defaultLocale: 'en',
+        locales: ['en', 'fr'],
+        routing: { prefixDefaultLocale: false, redirectToDefaultLocale: false }
+      }
+    });
+  });
+
   test("an integration's page and head-inline scripts stay out of renders, but its other scripts don't", async () => {
     const alpine: AstroIntegration = {
       name: 'alpine',

@@ -8,7 +8,6 @@ const ASTRO_PLUGINS_THAT_ARE_SUPPOSEDLY_NOT_NEEDED_IN_STORYBOOK = [
   '@astro/plugin-actions',
   '@astrojs/vite-plugin-astro-ssr-manifest',
   'astro-content-virtual-mod-plugin',
-  'astro:actions',
   'astro:build:normal',
   'astro:container',
   'astro:content-asset-propagation',
@@ -32,7 +31,8 @@ const ASTRO_PLUGINS_THAT_ARE_SUPPOSEDLY_NOT_NEEDED_IN_STORYBOOK = [
 // `@astrojs/mdx`, which Starlight adds too, compiles every `.mdx` file into an
 // Astro component. The `.mdx` files in Storybook's preview are docs pages that
 // `@storybook/addon-docs` compiles, and a file compiled twice fails to parse
-// (issue #422). The servers that render stories keep these plugins, for
+// (issue #422). Without that addon, `@astrojs/mdx` is what compiles an `.mdx`
+// file a story imports, so its plugins stay. The servers that render stories keep these plugins, for
 // components that import MDX.
 const ASTRO_MDX_PLUGINS = [
   '@astrojs/mdx-postprocess',
@@ -47,7 +47,8 @@ export async function mergeWithAstroConfig(
   integrations: Integration[] = [],
   resolveFrom = process.cwd(),
   mode = 'development',
-  command: 'build' | 'serve' = 'serve'
+  command: 'build' | 'serve' = 'serve',
+  addonDocsCompilesMdx = false
 ) {
   const { getViteConfig } = await importAstroConfig(resolveFrom);
   const renderIntegrations = await loadRenderIntegrations(integrations ?? [], resolveFrom);
@@ -73,11 +74,22 @@ export async function mergeWithAstroConfig(
       plugin != null &&
       plugin !== false &&
       !ASTRO_PLUGINS_THAT_ARE_SUPPOSEDLY_NOT_NEEDED_IN_STORYBOOK.includes(plugin.name) &&
-      !ASTRO_MDX_PLUGINS.includes(plugin.name)
-    );
+      !(addonDocsCompilesMdx && ASTRO_MDX_PLUGINS.includes(plugin.name))
+    )
+    .map((plugin) => (plugin.name === 'astro:actions' ? withoutServerRestart(plugin) : plugin));
 
   return mergeConfig(config, {
     ...astroConfig,
     plugins: filteredPlugins
   });
+}
+
+/**
+ * Astro's `astro:actions` plugin, which a UI framework component or a script
+ * imports its actions from in the browser. It also restarts the dev server when
+ * the project's actions file is added or removed, which is for Astro's own
+ * server, not Storybook's.
+ */
+function withoutServerRestart(plugin: Plugin): Plugin {
+  return { ...plugin, configureServer: undefined };
 }

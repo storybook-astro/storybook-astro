@@ -201,7 +201,8 @@ export const viteFinal: StorybookConfigVite['viteFinal'] = async (config, storyb
     integrations,
     options.resolveFrom,
     mode,
-    command
+    command,
+    await usesAddonDocs(storybookOptions)
   );
 
   // Auto-merge raw Vite plugins declared at `vite.plugins` in the user's
@@ -863,6 +864,15 @@ function warnOnce(message: string) {
   console.warn(`[storybook-astro] ${message}`);
 }
 
+/** `@storybook/addon-docs` sets the `docs` preset; without the addon it's empty. */
+async function usesAddonDocs(
+  storybookOptions: Parameters<NonNullable<StorybookConfigVite['viteFinal']>>[1]
+): Promise<boolean> {
+  const docsConfig = await storybookOptions.presets.apply('docs', {}, storybookOptions);
+
+  return Object.keys(docsConfig ?? {}).length > 0;
+}
+
 /**
  * Builds the docgen runtime for the props table and description autodocs shows,
  * or returns undefined when extraction shouldn't run at all.
@@ -885,9 +895,7 @@ async function createDocgenIfEnabled(
     return undefined;
   }
 
-  const docsConfig = await storybookOptions.presets.apply('docs', {}, storybookOptions);
-
-  if (Object.keys(docsConfig ?? {}).length === 0) {
+  if (!(await usesAddonDocs(storybookOptions))) {
     return undefined;
   }
 

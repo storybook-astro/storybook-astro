@@ -20,8 +20,15 @@ afterEach(async () => {
   await rm(projectDir, { recursive: true, force: true });
 });
 
-async function previewPlugins() {
-  const config = await mergeWithAstroConfig({ plugins: [{ name: 'storybook:mdx-plugin' }] }, [], projectDir);
+async function previewPlugins({ addonDocsCompilesMdx = true } = {}) {
+  const config = await mergeWithAstroConfig(
+    { plugins: [] },
+    [],
+    projectDir,
+    'development',
+    'serve',
+    addonDocsCompilesMdx
+  );
 
   return config.plugins as Plugin[];
 }
@@ -47,24 +54,36 @@ describe("the preview's Vite config", () => {
     await expect(previewPlugins()).resolves.not.toHaveLength(0);
   }, 60_000);
 
-  test("leaves .mdx files to Storybook's docs, not @astrojs/mdx (issue #422)", async () => {
-    await writeIntegrationThatUpdates(`{
-      vite: {
-        plugins: [
-          { name: '@mdx-js/rolldown' },
-          { name: '@mdx-js/rollup' },
-          { name: '@astrojs/mdx-postprocess' },
-          { name: 'another-integration-plugin' }
-        ]
-      }
-    }`);
+  test('serves astro:actions to UI framework components and scripts (issue #437)', async () => {
+    const actions = (await previewPlugins()).find((plugin) => plugin.name === 'astro:actions');
 
-    const names = (await previewPlugins()).map((plugin) => plugin.name);
-
-    expect(names).toContain('storybook:mdx-plugin');
-    expect(names).toContain('another-integration-plugin');
-    expect(names.filter((name) => name.includes('mdx'))).toEqual(['storybook:mdx-plugin']);
+    expect(actions).toHaveProperty('resolveId');
+    // It would restart Storybook's server when an actions file is added.
+    expect(actions?.configureServer).toBeUndefined();
   }, 60_000);
+
+  describe('with @astrojs/mdx in astro.config (issue #422)', () => {
+    const mdxPlugins = ['@mdx-js/rolldown', '@mdx-js/rollup', '@astrojs/mdx-postprocess'];
+
+    beforeEach(async () => {
+      const plugins = [...mdxPlugins, 'another-integration-plugin'].map((name) => ({ name }));
+
+      await writeIntegrationThatUpdates(`{ vite: { plugins: ${JSON.stringify(plugins)} } }`);
+    });
+
+    test('leaves .mdx files to addon-docs', async () => {
+      const names = (await previewPlugins()).map((plugin) => plugin.name);
+
+      expect(names).toContain('another-integration-plugin');
+      expect(names.filter((name) => mdxPlugins.includes(name))).toEqual([]);
+    }, 60_000);
+
+    test('compiles the .mdx files stories import when addon-docs is not installed', async () => {
+      const names = (await previewPlugins({ addonDocsCompilesMdx: false })).map((plugin) => plugin.name);
+
+      expect(names).toEqual(expect.arrayContaining(mdxPlugins));
+    }, 60_000);
+  });
 
   test("doesn't run Astro's prefetch script in stories when Starlight turns it on (issue #422)", async () => {
     // How Starlight sets it.

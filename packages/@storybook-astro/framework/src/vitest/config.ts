@@ -12,7 +12,7 @@ import { vitePluginAstroComponentMarker } from '../vitePluginAstroComponentMarke
 import { vitePluginAstroSvgComponentMarker } from '../vitePluginAstroSvgComponentMarker.ts';
 import { registerTestingIntegrationsForRoot } from '../testing/integration-config.ts';
 import { withAstroConfigIntegrations } from '../integrations/astroConfigIntegrations.ts';
-import { appendUserVitePlugins, loadUserAstroVitePlugins } from '../loadUserAstroConfig.ts';
+import { appendUserVitePlugins, loadUserAstroVitePlugins, userAstroConfigHasAdapter } from '../loadUserAstroConfig.ts';
 import { cjsInteropPlugin } from './vite-plugins.ts';
 
 /**
@@ -135,16 +135,17 @@ export function defineConfig(options: TestingDefineConfig) {
 
       return Promise.all([
         importAstroConfig(root),
-        Promise.all(toLoad.map((integration) => integration.loadIntegration(root)))
+        Promise.all(toLoad.map((integration) => integration.loadIntegration(root))),
+        // Astro reads the project's own adapter only from `astroConfigFile`.
+        astroConfigPath ? userAstroConfigHasAdapter(root, astroConfigPath) : false
       ]);
     })
-    .then(([astroConfigModule, resolvedIntegrations]) =>
+    .then(([astroConfigModule, resolvedIntegrations, hasOwnAdapter]) =>
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       astroConfigModule.getViteConfig(vitestConfig as any, {
         configFile: astroConfigFile,
         integrations: resolvedIntegrations,
-        // With `astroConfigFile` set, the project's own adapter is already there.
-        ...(!astroConfigFile && { adapter: placeholderAstroAdapter }),
+        ...(!hasOwnAdapter && { adapter: placeholderAstroAdapter }),
         // Render images the way Storybook does (issue #196), not through the
         // project's image service and an /_image endpoint tests can't serve.
         image: { service: storybookImageServiceConfig() }

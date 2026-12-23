@@ -215,11 +215,7 @@ export async function buildStoryApp(options: {
   }
 
   if (userConfig.i18n) {
-    userConfig.i18n = {
-      defaultLocale: userConfig.i18n.defaultLocale,
-      locales: userConfig.i18n.locales,
-      routing: { prefixDefaultLocale: false, redirectToDefaultLocale: false }
-    };
+    userConfig.i18n = localesOnly(userConfig.i18n);
   }
 
   await linkSrcDirConfigs({
@@ -421,7 +417,12 @@ export function forStoryBuild(integration: unknown, { dropSession = false } = {}
             updateConfig: (update) => {
               // A server build's session driver is set in the inline config.
               const { session: _session, ...withoutSession } = update;
-              const rest = dropSession ? withoutSession : update;
+              const rest = dropSession ? withoutSession : { ...update };
+
+              // Starlight sets `i18n` from its own locales.
+              if (rest.i18n) {
+                rest.i18n = localesOnly(rest.i18n as NonNullable<AstroInlineConfig['i18n']>) as typeof rest.i18n;
+              }
 
               return params.updateConfig(
                 rest.integrations
@@ -438,6 +439,18 @@ export function forStoryBuild(integration: unknown, { dropSession = false } = {}
           } satisfies Partial<typeof params>))
       })
     }
+  };
+}
+
+/**
+ * The locales `astro:i18n` needs, without the routing: a site that prefixes its
+ * default locale would have Astro answer the app's unprefixed paths with a 404.
+ */
+function localesOnly(i18n: NonNullable<AstroInlineConfig['i18n']>): NonNullable<AstroInlineConfig['i18n']> {
+  return {
+    defaultLocale: i18n.defaultLocale,
+    locales: i18n.locales,
+    routing: { prefixDefaultLocale: false, redirectToDefaultLocale: false }
   };
 }
 
