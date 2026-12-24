@@ -4,7 +4,9 @@ Step-by-step guide for publishing a new version of `@storybook-astro/framework` 
 
 ## Before you start
 
-**Who publishes**: Maintainers with access to the `NPM_TOKEN` secret in GitHub repo settings.
+**Which guide to use**: this branch only releases 1.x hotfixes, so follow [1.x hotfix](#1x-hotfix-astro-5). For anything else, use this file on `develop`.
+
+**Who publishes**: Maintainers who can push a `v*` tag. The publish workflow publishes both packages through npm trusted publishing, which needs no stored token (#467). Its `publish` job runs in the `npm` GitHub environment, which only `v*` tags can use.
 
 **What gets published**: Only `packages/@storybook-astro/framework` and `packages/@storybook-astro/renderer`. The website, integration examples, and component library are not published.
 
@@ -138,15 +140,18 @@ git tag v1.0.4
 git push origin v1.0.4
 ```
 
-This triggers the **Publish to npm** workflow (`.github/workflows/publish.yml`), which:
+This triggers the **Publish to npm** workflow (`.github/workflows/publish.yml`). Its `build` job:
 
 1. Lints and clean-builds both packages
 2. Runs the Astro 7, 6 and 5 integration tests
 3. Runs smoke tests — tarball install on Astro 5, 6 and 7, storybook build + vitest
-4. Publishes renderer then framework with the `beta` dist-tag
-5. Promotes both to `latest`
+4. Chooses the dist-tag (`scripts/release-dist-tag.mjs`)
 
-A stable release of an older major than `latest` (a [1.x hotfix](#1x-hotfix-astro-5) once 2.x is out) is published under `latest-<major>` instead (`<label>-<major>`, such as `beta-1` or `rc-1`, for a pre-release), and `latest` stays where it is. A stable or beta release that isn't newer than `latest` under semver (a late beta of a version already out, say) fails the workflow before anything is published.
+Then its `publish` job, the only one npm's trusted publishing accepts, installs without dependency scripts, takes the `build` job's `dist` folders and:
+
+5. Publishes renderer then framework with that dist-tag
+
+Now that `latest` is 2.x, a stable 1.x release is published under `latest-1` and a pre-release under `<label>-1` (`beta-1`, `rc-1`). Neither moves `latest`. The workflow fails before anything is published if the two packages' versions differ, if the version isn't newer under semver than the one its dist-tag points to, or if npm already has the version.
 
 ### 8. Verify the publish
 
@@ -386,35 +391,20 @@ Run `yarn smoke 6 fresh` locally to reproduce.
 
 ### Publish step failed (after smoke passed)
 
-The packages may be in a partially published state (renderer published, framework not, or both published but not promoted to `latest`). Check npm before taking any action:
+If trusted publishing fails, Yarn doesn't say so: it drops the failed token exchange and stops a "Publish" step with `YN0033: No authentication configured for request`, without contacting npm. Check the trusted publisher settings of both packages on npmjs.com (GitHub Actions, `storybook-astro/storybook-astro`, workflow `publish.yml`, environment `npm`) and that the job still has `id-token: write` and `environment: npm`.
 
-```bash
-npm view @storybook-astro/renderer dist-tags
-npm view @storybook-astro/framework dist-tags
-```
+Once the cause is fixed, use **Re-run failed jobs** on the workflow run. It publishes the same tested build and skips a package that's already on npm, so it also finishes a release that stopped after the renderer. Don't use "Re-run all jobs": the `build` job refuses a version npm already has. If a newer 1.x release shipped in the meantime, the rerun stops at "Check that the dist-tag still applies" instead of moving the dist-tag back.
 
-A release of an older major than `latest` (a 1.x hotfix once 2.x is out) is published straight under `latest-<major>`, with no `beta` step and no promotion. If only one of its packages made it, publish the other from the `1.x` tag with `yarn npm publish --tag latest-1 --access public` (after the clean build below); if neither did, run the fallback below with `--tag latest-1`. Never move `latest` to it.
-
-For any other stable or beta release, if the `beta` tag is set but `latest` isn't promoted, promote manually:
-
-```bash
-npm dist-tag add @storybook-astro/renderer@1.0.4 latest
-npm dist-tag add @storybook-astro/framework@1.0.4 latest
-```
-
-If neither package was published, run the manual fallback:
+If the workflow can't publish at all, publish by hand from the `1.x` tag, signed in to npm. Skip the renderer if it's already out. Never publish a 1.x version under `latest`:
 
 ```bash
 cd packages/@storybook-astro/renderer
 rm -rf dist && yarn build
-yarn npm publish --tag beta --access public
+yarn npm publish --tag latest-1 --access public
 
 cd ../framework
 rm -rf dist && yarn build
-yarn npm publish --tag beta --access public
-
-npm dist-tag add @storybook-astro/renderer@1.0.4 latest
-npm dist-tag add @storybook-astro/framework@1.0.4 latest
+yarn npm publish --tag latest-1 --access public
 ```
 
 > **Always use `yarn npm publish`**, not `npm publish`. Yarn resolves the `workspace:*` renderer reference to the actual version at publish time. Raw `npm publish` publishes `workspace:*` verbatim, breaking installs for consumers.
