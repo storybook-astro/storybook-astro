@@ -109,8 +109,8 @@ jobs:
     runs-on: ubuntu-latest
     # Only `v*` tags can deploy to this environment. With it set in npm's
     # trusted publisher settings too, no other ref's run can publish through
-    # trusted publishing (#467). The NPM_TOKEN secret, kept for 1.x and older
-    # hotfixes, isn't covered: a workflow on any branch can still read it.
+    # trusted publishing (#467). The NPM_TOKEN secret, kept for hotfixes
+    # from v2.1.0 or earlier, isn't covered: a workflow on any branch can still read it.
     environment: npm
     permissions:
       contents: read
