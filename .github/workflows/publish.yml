@@ -83,21 +83,16 @@ jobs:
             echo "::error::The renderer is at $VERSION but the framework is at $FRAMEWORK_VERSION. Both release under one version"
             exit 1
           fi
-          # The version `latest` points to now. If npm can't be reached, this
-          # step fails before anything is published.
-          LATEST=$(npm view @storybook-astro/renderer dist-tags.latest)
-          if [ -z "$LATEST" ]; then
-            echo "::error::npm returned no latest version for @storybook-astro/renderer"
-            exit 1
-          fi
           # The publish job skips a version npm already has, so a tag without a
           # version bump would otherwise pass without publishing anything.
           if npm view "@storybook-astro/renderer@$VERSION" version 2>/dev/null | grep -q .; then
             echo "::error::$VERSION is already on npm. To finish a partial publish, use \"Re-run failed jobs\" on its original run"
             exit 1
           fi
-          DIST_TAG=$(node scripts/release-dist-tag.mjs "$VERSION" "$LATEST")
-          echo "Publishing $VERSION under $DIST_TAG (latest is $LATEST)"
+          # If npm can't be reached, this fails before anything is published.
+          DIST_TAGS=$(npm view @storybook-astro/renderer dist-tags --json)
+          DIST_TAG=$(node scripts/release-dist-tag.mjs "$VERSION" "$DIST_TAGS")
+          echo "Publishing $VERSION under $DIST_TAG"
           echo "dist_tag=$DIST_TAG" >> "$GITHUB_OUTPUT"
 
       - name: Upload the built packages
@@ -113,7 +108,9 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     # Only `v*` tags can deploy to this environment. With it set in npm's
-    # trusted publisher settings too, no other ref's run can publish (#467).
+    # trusted publisher settings too, no other ref's run can publish through
+    # trusted publishing (#467). The NPM_TOKEN secret, kept for 1.x and older
+    # hotfixes, isn't covered: a workflow on any branch can still read it.
     environment: npm
     permissions:
       contents: read
@@ -149,7 +146,7 @@ jobs:
 
       # "Re-run failed jobs" reuses the dist-tag the build job chose, maybe long
       # after a newer release shipped. Choose it again, so finishing an old
-      # release can't move `latest` back. Each package is checked on its own,
+      # release can't move `latest`, `canary` or another tag back. Each package is checked on its own,
       # since the renderer may already be out, and is skipped below if it is.
       - name: Check that the dist-tag still applies
         run: |
@@ -158,8 +155,8 @@ jobs:
             if npm view "@storybook-astro/$package@$VERSION" version 2>/dev/null | grep -q .; then
               continue
             fi
-            LATEST=$(npm view "@storybook-astro/$package" dist-tags.latest)
-            TAG_NOW=$(node scripts/release-dist-tag.mjs "$VERSION" "$LATEST")
+            DIST_TAGS=$(npm view "@storybook-astro/$package" dist-tags --json)
+            TAG_NOW=$(node scripts/release-dist-tag.mjs "$VERSION" "$DIST_TAGS")
             if [ "$TAG_NOW" != "$DIST_TAG" ]; then
               echo "::error::$package $VERSION was going to $DIST_TAG, but now belongs under $TAG_NOW. Publish it by hand with that dist-tag"
               exit 1

@@ -154,7 +154,7 @@ Then its `publish` job, the only one npm's trusted publishing accepts, installs 
 
 Only one run of the workflow goes at a time, so an older tag can't move `latest` after a newer one; a second tag waits for the first. GitHub keeps only one waiting run, so a third tag pushed meanwhile cancels the waiting one: rerun that one from the Actions tab once the others finish.
 
-A stable release of an older major than `latest` (a [1.x hotfix](#1x-hotfix-astro-5) once 2.x is out) is published under `latest-<major>` instead (`<label>-<major>`, such as `beta-1` or `rc-1`, for a pre-release), and `latest` stays where it is. The workflow fails before anything is published if the two packages' versions differ, if a stable release isn't newer than `latest` under semver, or if npm already has the version.
+A stable release of an older major than `latest` (a [1.x hotfix](#1x-hotfix-astro-5) once 2.x is out) is published under `latest-<major>` instead (`<label>-<major>`, such as `beta-1` or `rc-1`, for a pre-release), and `latest` stays where it is. The workflow fails before anything is published if the two packages' versions differ, if the version isn't newer under semver than the one its dist-tag points to, or if npm already has the version.
 
 ### 8. Verify the publish
 
@@ -398,9 +398,9 @@ Run `yarn smoke 6 fresh` locally to reproduce.
 
 If trusted publishing fails, Yarn doesn't say so: it drops the failed token exchange and stops a "Publish" step with `YN0033: No authentication configured for request`, without contacting npm. Check the trusted publisher settings of both packages on npmjs.com (GitHub Actions, `storybook-astro/storybook-astro`, workflow `publish.yml`, environment `npm`) and that the job still has `id-token: write` and `environment: npm`. A step that sets `YARN_NPM_AUTH_TOKEN` skips trusted publishing and uses that token instead. Tags that run an older workflow don't use trusted publishing: see the two sections below.
 
-Once the cause is fixed, use **Re-run failed jobs** on the workflow run. It publishes the same tested build and skips a package that's already on npm, so it also finishes a release that stopped after the renderer. Don't use "Re-run all jobs": the `build` job refuses a version npm already has. If a newer release shipped in the meantime, the rerun stops at "Check that the dist-tag still applies" instead of moving `latest` back.
+Once the cause is fixed, use **Re-run failed jobs** on the workflow run. It publishes the same tested build and skips a package that's already on npm, so it also finishes a release that stopped after the renderer. Don't use "Re-run all jobs": the `build` job refuses a version npm already has. If a newer release shipped in the meantime, the rerun stops at "Check that the dist-tag still applies" instead of moving the dist-tag back.
 
-If the workflow can't publish at all, publish by hand from the tag, signed in to npm. Skip the renderer if `npm view @storybook-astro/renderer dist-tags` already shows the version. For a pre-release, or a stable release older than `latest`, replace `latest` with the right dist-tag:
+If the workflow can't publish at all, publish by hand from the tag, signed in to npm. Skip the renderer if `npm view @storybook-astro/renderer dist-tags` already shows the version. For a pre-release, replace `latest` with its label. For a version older than the one that dist-tag points to, use a dist-tag of its own, such as `v2.2.0`'s `release-2.2`, so nobody is moved back:
 
 ```bash
 cd packages/@storybook-astro/renderer

@@ -35,7 +35,7 @@ Both packages always share the same version and are released together. Only pack
 | `1.19.2` once `latest` is 2.x | `latest-1` |
 | `1.19.2-beta.1` or `1.19.2-rc.1` once `latest` is 2.x | `beta-1`, `rc-1` |
 
-A stable version goes straight to `latest`, so there's no step between publishing and users getting it. A pre-release, `beta` included, never moves `latest`. Packages at different versions, a stable release that isn't newer than `latest` under semver, a pre-release without a label (`2.2.0-1`) and a version npm already has fail the workflow before publishing.
+A stable version goes straight to `latest`, so there's no step between publishing and users getting it. A pre-release, `beta` included, never moves `latest`. Packages at different versions, a version that isn't newer under semver than the one its dist-tag points to, a pre-release without a label (`2.2.0-1`) and a version npm already has fail the workflow before publishing.
 
 ### Branches
 
