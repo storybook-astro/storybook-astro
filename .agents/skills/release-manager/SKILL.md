@@ -138,6 +138,8 @@ npm view @storybook-astro/renderer dist-tags
 
 `latest` should point to the new version on both packages. If not, see [If the workflow fails](#if-the-workflow-fails).
 
+A stable release doesn't move `beta`, `canary` or other pre-release tags. If one now points to an older version than `latest`, ask the maintainer to remove it from both packages with `npm dist-tag rm @storybook-astro/<package> <label>` (it needs their npm sign-in), so nobody installs an outdated version from it. Leave `latest-<major>` tags alone.
+
 **8. Sync `develop` with `main` (optional)**
 
 Only needed when `main` has commits `develop` lacks, such as a hotfix. Merge locally (`git checkout develop && git merge main && git push origin develop`): the `Branch Protection` workflow rejects a PR from `main` into `develop`. After a normal release, `main` and `website` each hold a merge commit of `develop`, so the three branches don't share a commit.
@@ -278,6 +280,7 @@ A change that touches both packages and the website follows the standard release
 - [ ] Tag created on `main` and pushed
 - [ ] Publish workflow succeeded
 - [ ] `latest` points to the new version on both packages
+- [ ] Pre-release dist-tags older than `latest` removed from both packages
 - [ ] Milestone closed, next milestone and board view exist, board statuses checked
 - [ ] Outside contributors and reporters thanked
 

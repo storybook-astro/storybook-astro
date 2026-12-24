@@ -170,6 +170,13 @@ npm view @storybook-astro/renderer dist-tags
 
 `latest` should point to the new version. If it doesn't, see [If the workflow fails](#if-the-workflow-fails) below. A release of an older major than `latest` (a [1.x hotfix](#1x-hotfix-astro-5) once 2.x is out) should instead be on `latest-<major>`, with `latest` unchanged.
 
+After a stable release, remove any pre-release dist-tag (`beta`, `canary`, `next` and so on) that now points to an older version than `latest`. A stable release doesn't move those tags, so `npm install @storybook-astro/framework@beta` would keep installing the old version without a warning. Once the tag is gone, that install fails instead, and the next pre-release with that label creates it again. Leave `latest-<major>` tags alone. You need to be signed in to npm:
+
+```bash
+npm dist-tag rm @storybook-astro/renderer beta
+npm dist-tag rm @storybook-astro/framework beta
+```
+
 ### 9. Sync `develop` with `main` (optional)
 
 Only needed if `main` has commits that aren't in `develop` (e.g. a previous hotfix):
