@@ -35,7 +35,7 @@ Both packages always share the same version and are released together. Only pack
 | `1.19.2` once `latest` is 2.x | `latest-1` |
 | `1.19.2-beta.1` or `1.19.2-rc.1` once `latest` is 2.x | `beta-1`, `rc-1` |
 
-A stable version goes straight to `latest`, so there's no step between publishing and users getting it. A pre-release, `beta` included, never moves `latest`. A stable release that isn't newer than `latest` under semver, a pre-release without a label (`2.2.0-1`) and a version npm already has fail the workflow before publishing.
+A stable version goes straight to `latest`, so there's no step between publishing and users getting it. A pre-release, `beta` included, never moves `latest`. Packages at different versions, a stable release that isn't newer than `latest` under semver, a pre-release without a label (`2.2.0-1`) and a version npm already has fail the workflow before publishing.
 
 ### Branches
 
@@ -242,7 +242,7 @@ Follow `docs/RELEASING.md#if-the-workflow-fails`. In short:
 
 Manual publishing always uses `yarn npm publish`, never `npm publish`: Yarn resolves the framework's `workspace:*` renderer dependency to a real version. Always `rm -rf dist` before building, and `grep` `dist/` for a recent string to confirm the build is current.
 
-The workflow publishes through npm trusted publishing (no stored token; #467), from the `npm` GitHub environment that only `v*` tags can use. A failure on a "Publish" step shows as `YN0033: No authentication configured for request`, since Yarn drops a failed token exchange: check the trusted publisher settings on npmjs.com (environment `npm`), and `id-token: write` and `environment: npm` on the job. `v1.*` tags run the `1.x` branch's `publish.yml`, which still publishes with the `NPM_TOKEN` secret, so a 404 on a 1.x "Publish" step means that token has expired (see `docs/RELEASING.md#before-you-start`).
+The workflow publishes through npm trusted publishing (no stored token; #467), from the `npm` GitHub environment that only `v*` tags can use. A failure on a "Publish" step shows as `YN0033: No authentication configured for request`, since Yarn drops a failed token exchange: check the trusted publisher settings on npmjs.com (environment `npm`), and `id-token: write` and `environment: npm` on the job. Two kinds of tag run an older `publish.yml` that uses the `NPM_TOKEN` secret, where a 404 on a "Publish" step means that token has expired and a rerun can't finish a partial publish: `1.x` tags (`docs/RELEASING.md#1x-tags`), and hotfixes branched from `v2.1.0` or earlier, which publish to `beta` and then promote (`docs/RELEASING.md#hotfixes-from-v210-or-earlier`).
 
 ### Tagged the wrong commit
 

@@ -78,6 +78,11 @@ jobs:
         id: channel
         run: |
           VERSION=$(node -p "require('./packages/@storybook-astro/renderer/package.json').version")
+          FRAMEWORK_VERSION=$(node -p "require('./packages/@storybook-astro/framework/package.json').version")
+          if [ "$VERSION" != "$FRAMEWORK_VERSION" ]; then
+            echo "::error::The renderer is at $VERSION but the framework is at $FRAMEWORK_VERSION. Both release under one version"
+            exit 1
+          fi
           # The version `latest` points to now. If npm can't be reached, this
           # step fails before anything is published.
           LATEST=$(npm view @storybook-astro/renderer dist-tags.latest)
@@ -141,6 +146,27 @@ jobs:
         with:
           name: dist
           path: packages/@storybook-astro
+
+      # "Re-run failed jobs" reuses the dist-tag the build job chose, maybe long
+      # after a newer release shipped. Choose it again, so finishing an old
+      # release can't move `latest` back. Each package is checked on its own,
+      # since the renderer may already be out, and is skipped below if it is.
+      - name: Check that the dist-tag still applies
+        run: |
+          for package in renderer framework; do
+            VERSION=$(node -p "require('./packages/@storybook-astro/$package/package.json').version")
+            if npm view "@storybook-astro/$package@$VERSION" version 2>/dev/null | grep -q .; then
+              continue
+            fi
+            LATEST=$(npm view "@storybook-astro/$package" dist-tags.latest)
+            TAG_NOW=$(node scripts/release-dist-tag.mjs "$VERSION" "$LATEST")
+            if [ "$TAG_NOW" != "$DIST_TAG" ]; then
+              echo "::error::$package $VERSION was going to $DIST_TAG, but now belongs under $TAG_NOW. Publish it by hand with that dist-tag"
+              exit 1
+            fi
+          done
+        env:
+          DIST_TAG: ${{ needs.build.outputs.dist_tag }}
 
       # Both packages publish through npm trusted publishing (#467): with no
       # npm token configured, Yarn exchanges this job's GitHub OIDC token
