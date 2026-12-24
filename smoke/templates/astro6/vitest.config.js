@@ -1,3 +1,4 @@
+import { react } from '@storybook-astro/framework/integrations';
 import { defineConfig } from '@storybook-astro/framework/vitest';
 
 export default defineConfig({
@@ -7,5 +8,5 @@ export default defineConfig({
     setupFiles: ['.storybook/vitest.setup.js'],
     include: ['src/**/*.test.ts'],
   },
-  integrations: [],
+  integrations: [react()],
 });

@@ -98,11 +98,12 @@ rm -rf packages/@storybook-astro/renderer/dist packages/@storybook-astro/framewo
 yarn build:packages
 
 # Smoke test — installs from tarball into a clean project outside the workspace,
-# runs storybook build and vitest. Catches issues yarn test cannot.
+# runs storybook build, vitest and storybook dev. Catches issues yarn test cannot.
+# The dev check needs Chromium: npx playwright install chromium
 yarn smoke
 ```
 
-`yarn smoke` takes a few minutes. It creates a fresh Astro 6 and Astro 7 project in `/tmp/`, installs the packed tarballs, runs `storybook build`, and runs the component tests. If it fails, the working directory is preserved at `/tmp/sb-smoke-*` for inspection.
+`yarn smoke` takes a few minutes. It creates a fresh Astro 6 and Astro 7 project in `/tmp/`, installs the packed tarballs with npm 12 (which skips dependency install scripts by default), runs `storybook build` and the component tests, then starts `storybook dev` and checks in Chromium that an Astro story, a React story and a React island render. If it fails, the working directory is preserved at `/tmp/sb-smoke-*` for inspection.
 
 ### 5. Commit and push to `develop`
 
@@ -142,7 +143,7 @@ This triggers the **Publish to npm** workflow (`.github/workflows/publish.yml`).
 
 1. Lints and clean-builds both packages
 2. Runs the Astro 7 and 6 integration tests
-3. Runs smoke tests — tarball install on Astro 6 and 7, storybook build + vitest
+3. Runs smoke tests — tarball install on Astro 6 and 7, storybook build, vitest and storybook dev
 
 Then its `publish` job, the only one npm's trusted publishing accepts, installs without dependency scripts and takes the `build` job's `dist` folders. It:
 
@@ -387,6 +388,8 @@ Common causes:
 - A missing `external` in `tsup.config.ts` caused a dep to be inlined that shouldn't be
 - A new entry point added to `src/` but not to `tsup.config.ts` or package `exports`
 - A package `exports` path points to a file that doesn't exist in `dist/`
+
+If only the `storybook dev` check fails, look at the installed versions too. The templates install the newest Vite, `@vitejs/plugin-react` and React in range, so a new release of one can break the preview without a change on our side.
 
 Run `yarn smoke 6 fresh` locally to reproduce.
 

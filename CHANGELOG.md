@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- The published packages no longer include their test files (#406).
+
 ### Fixed
 - `storybook dev`, `storybook build` and component tests work in a project that defines Astro actions (`src/actions/index.ts`), which failed with `ActionsWithoutServerOutputError` (#437). Storybook's own Vite configs now have a placeholder adapter, since Astro requires one for actions. The site's adapter isn't loaded into them. UI framework components and scripts that import `astro:actions` load in the preview too. A server build refuses requests that call an action with a 403, since anyone who can open the Storybook could send one. Set the new `framework.options.server.actions` to `true` to let scripts and islands call them.
 - Storybook's `.mdx` docs pages work with `@astrojs/mdx` in `astro.config`, or Starlight on Astro 7, which adds it. `storybook build` failed with `MDXError`, and `storybook dev` failed to load the pages (#422).

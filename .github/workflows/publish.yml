@@ -17,7 +17,9 @@ jobs:
   # gets an OIDC token, so install scripts, tests and the smoke test's npm
   # installs never hold a credential npm accepts.
   build:
-    runs-on: ubuntu-latest
+    # Pinned for the same reason as build.yml: Playwright 1.60 can't install
+    # Chromium on ubuntu-latest (26.04). Move back once Playwright supports it.
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
     outputs:
@@ -54,6 +56,18 @@ jobs:
 
       - name: Run tests (Astro 6)
         run: yarn workspace @storybook-astro/integration-astro6 test
+
+      - name: Install Playwright browsers
+        run: |
+          # The runner's Ubuntu mirror sometimes can't be resolved, which fails
+          # --with-deps. Retry it, then fall back to Chromium alone: the
+          # ubuntu-24.04 image already has the libraries headless Chromium needs.
+          for attempt in 1 2 3; do
+            npx playwright install --with-deps chromium && exit 0
+            echo "::warning::playwright install --with-deps failed (attempt $attempt)"
+            sleep 20
+          done
+          npx playwright install chromium
 
       - name: Smoke test (tarball / Astro 6 + 7)
         run: bash scripts/smoke-test.sh both fresh

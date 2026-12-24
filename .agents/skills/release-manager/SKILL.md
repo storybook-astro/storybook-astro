@@ -118,7 +118,7 @@ Only tag on `main`: the publish workflow runs on any `v*` tag, whatever branch i
 The tag runs `.github/workflows/publish.yml`. Its `build` job, which can't publish:
 1. Lints and clean-builds both packages
 2. Runs the Astro 7 and 6 integration tests
-3. Runs the smoke test (`scripts/smoke-test.sh both fresh`: tarball install on Astro 6 and 7, `storybook build` and vitest)
+3. Runs the smoke test (`scripts/smoke-test.sh both fresh`: tarball install on Astro 6 and 7, `storybook build`, vitest and `storybook dev`)
 
 Its `publish` job, the only one with `id-token: write`, installs without dependency scripts, takes the `build` job's `dist` folders and:
 
