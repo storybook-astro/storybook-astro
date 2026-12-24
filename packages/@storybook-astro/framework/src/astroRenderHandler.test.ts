@@ -97,7 +97,7 @@ describe('createAstroRenderHandler — node absent (regression)', () => {
   test('renders the plain story exactly as it did before Step 3', async () => {
     const { handler } = createHandler({ components: { 'Button.astro': fakeComponent('Button.astro') } });
 
-    const html = await handler({
+    const { html } = await handler({
       component: 'Button.astro',
       args: { label: 'Hi' },
       slots: { default: '<b>x</b>' }
@@ -128,7 +128,7 @@ describe('createAstroRenderHandler — resolving a decorator root node', () => {
       }
     };
 
-    const html = await handler({
+    const { html } = await handler({
       component: 'Story.astro',
       args: { label: 'From story args' },
       slots: {},
@@ -160,7 +160,7 @@ describe('createAstroRenderHandler — resolving a decorator root node', () => {
 
     const node = ['<div class="wrap">', marker('Story.astro'), '</div>'];
 
-    const html = await handler({ component: 'Story.astro', args: {}, slots: {}, node });
+    const { html } = await handler({ component: 'Story.astro', args: {}, slots: {}, node });
 
     expect(html).toBe('<div class="wrap"><Story.astro props="{}"></Story.astro></div>');
   });
@@ -237,7 +237,7 @@ describe('createAstroRenderHandler — decorator security boundary', () => {
 
     const node = ['<div class="wrap"><script>alert(1)</script>', marker('Story.astro'), '</div>'];
 
-    const html = await handler({ component: 'Story.astro', args: {}, slots: {}, node });
+    const { html } = await handler({ component: 'Story.astro', args: {}, slots: {}, node });
 
     expect(html).not.toContain('alert(1)');
     expect(html).not.toContain('<script>');
@@ -254,7 +254,7 @@ describe('createAstroRenderHandler — decorator security boundary', () => {
 
     const node = ['<div class="wrap">', marker('Story.astro'), '</div>'];
 
-    const html = await handler({ component: 'Story.astro', args: {}, slots: {}, node });
+    const { html } = await handler({ component: 'Story.astro', args: {}, slots: {}, node });
 
     expect(html).toContain('<script>doThing()</script>');
     expect(html).toContain('<astro-island></astro-island>');
@@ -269,7 +269,7 @@ describe('createAstroRenderHandler — decorator security boundary', () => {
 
     const node = ['<div class="wrap">', marker('Story.astro'), '</div>'];
 
-    const html = await handler({ component: 'Story.astro', args: {}, slots: {}, node });
+    const { html } = await handler({ component: 'Story.astro', args: {}, slots: {}, node });
 
     // A per-entry sanitize pass would auto-close '<div class="wrap">' on its
     // own and discard the orphan '</div>' (#149) — this proves the wrapper
@@ -360,11 +360,11 @@ describe('createAstroRenderHandler — depth cap', () => {
 
 describe('createAstroRenderHandler — component styles', () => {
   const stylesNamingEachComponent = async (ids: string[]): Promise<ComponentStyles> => ({
-    stylesheets: ids.map((id) => `/* ${id} */`),
+    stylesheets: ids.map((id) => ({ css: `/* ${id} */`, moduleId: id })),
     failures: []
   });
 
-  test('ships the CSS of every component the story used, decorators first, ahead of the HTML', async () => {
+  test('ships the CSS of every component the story used next to the HTML, decorators first', async () => {
     const loadComponentStyles = vi.fn(stylesNamingEachComponent);
     const { handler } = createHandler({
       components: {
@@ -375,7 +375,7 @@ describe('createAstroRenderHandler — component styles', () => {
       loadComponentStyles
     });
 
-    const html = await handler({
+    const { html, styles } = await handler({
       component: 'Panel.astro',
       // A real factory, as the static build passes it straight from the story module.
       args: { Icon: fakeComponent('Icon.astro') },
@@ -387,9 +387,10 @@ describe('createAstroRenderHandler — component styles', () => {
     // The decorator wraps the story like a layout wraps a page, so the story's
     // CSS comes after the decorator's, as a page's does after its layout's.
     expect(loadComponentStyles).toHaveBeenCalledWith(['Wrapper.astro', 'Panel.astro', 'Icon.astro', 'Badge.astro']);
-    expect(html).toMatch(
-      /^(<style data-storybook-astro-styles>\/\* \w+\.astro \*\/<\/style>){4}<Wrapper\.astro/
+    expect(styles).toEqual(
+      ['Wrapper.astro', 'Panel.astro', 'Icon.astro', 'Badge.astro'].map((id) => ({ css: `/* ${id} */`, moduleId: id }))
     );
+    expect(html).toMatch(/^<Wrapper\.astro/);
   });
 
   test('puts a decorator\'s CSS first even when its slots are written before its component', async () => {
@@ -422,15 +423,15 @@ describe('createAstroRenderHandler — component styles', () => {
     expect(loadComponentStyles).toHaveBeenCalledWith(['Panel.astro']);
   });
 
-  test('adds no style tag when the components have no styles', async () => {
+  test('ships no styles when the components have none', async () => {
     const { handler } = createHandler({
       components: { 'Button.astro': fakeComponent('Button.astro') },
       loadComponentStyles: async () => ({ stylesheets: [], failures: [] })
     });
 
-    const html = await handler({ component: 'Button.astro' });
+    const { styles } = await handler({ component: 'Button.astro' });
 
-    expect(html).not.toContain('<style');
+    expect(styles).toEqual([]);
   });
 
   test('ships the styles that loaded and warns about the ones that failed', async () => {
@@ -441,14 +442,15 @@ describe('createAstroRenderHandler — component styles', () => {
       const { handler } = createHandler({
         components: { 'Button.astro': fakeComponent('Button.astro') },
         loadComponentStyles: async () => ({
-          stylesheets: ['.button { color: red; }'],
+          stylesheets: [{ css: '.button { color: red; }' }],
           failures: [{ moduleId: 'Button.astro?astro&type=style&index=1&lang.css', error: brokenBlock }]
         })
       });
 
-      const html = await handler({ component: 'Button.astro' });
+      const { html, styles } = await handler({ component: 'Button.astro' });
 
-      expect(html).toMatch(/^<style data-storybook-astro-styles>\.button \{ color: red; \}<\/style><Button\.astro/);
+      expect(html).toMatch(/^<Button\.astro/);
+      expect(styles).toEqual([{ css: '.button { color: red; }' }]);
       expect(warn).toHaveBeenCalledWith(
         '[storybook-astro] Could not load styles for Button.astro?astro&type=style&index=1&lang.css:',
         brokenBlock
@@ -473,23 +475,14 @@ describe('createAstroRenderHandler — component styles', () => {
         }
       });
 
-      expect(await handler({ component: 'Button.astro' })).toMatch(/^<Button\.astro/);
+      const { html, styles } = await handler({ component: 'Button.astro' });
+
+      expect(html).toMatch(/^<Button\.astro/);
+      expect(styles).toEqual([]);
       expect(warn).toHaveBeenCalledOnce();
     } finally {
       warn.mockRestore();
     }
-  });
-
-  test('a "</style" inside the CSS does not end the style tag early', async () => {
-    const { handler } = createHandler({
-      components: { 'Button.astro': fakeComponent('Button.astro') },
-      loadComponentStyles: async () => ({ stylesheets: ['.button::after { content: "</style>"; }'], failures: [] })
-    });
-
-    const html = await handler({ component: 'Button.astro' });
-
-    expect(html).toContain('content: "<\\/style>"; }</style><Button.astro');
-    expect(html.match(/<\/style>/g)).toHaveLength(1);
   });
 
   function createMockingHandler() {

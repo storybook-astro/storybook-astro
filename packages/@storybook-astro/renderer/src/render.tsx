@@ -14,7 +14,7 @@ import { isDecoratedTree } from './decoratedTree';
 import { splitStoryArgs } from './slotArgs.ts';
 import {
   addStylesheetBeforeStoryStyles,
-  moveStoryStylesToHead,
+  putStoryStylesInHead,
   removeStoryStyles
 } from './storyStyles.ts';
 import {
@@ -528,18 +528,24 @@ async function renderAstroToCanvas(
   hideRenderLoadingIndicator(canvasElement);
   releaseCanvasHeight(canvasElement);
   astroRenderer.applyStyles?.();
-  canvasElement.innerHTML = prepareServerRenderedHtml(response.html, canvasElement, storyContext?.viewMode);
+  putStoryStylesInHead(response.styles, canvasElement);
+  canvasElement.innerHTML = hoistStylesheetLinks(response.html, canvasElement.ownerDocument, storyContext?.viewMode);
   shownRenderByCanvas.set(canvasElement, renderToken);
   invokeScriptTags(canvasElement);
 }
 
-/** Parses the server HTML response and hoists its stylesheet links and component CSS into the iframe head. */
-function prepareServerRenderedHtml(html: string, canvasElement: HTMLElement, viewMode?: string) {
-  const template = moveStoryStylesToHead(html, canvasElement);
+/**
+ * Server mode returns stylesheet links in the HTML. Keeps those in the iframe
+ * head, so Controls rerenders reuse them instead of refetching, and returns
+ * the rest of the HTML to write into the page. Moving the template's nodes
+ * instead would turn `<noscript>` content into live elements, since templates
+ * parse with scripting off.
+ */
+function hoistStylesheetLinks(html: string, document: Document, viewMode?: string) {
+  const template = document.createElement('template');
 
-  // Server mode returns stylesheet links in the HTML response. Keep those in
-  // the iframe head so controls rerenders can reuse them instead of refetching.
-  syncServerRenderedStylesheets(template.content, canvasElement.ownerDocument, viewMode);
+  template.innerHTML = html;
+  syncServerRenderedStylesheets(template.content, document, viewMode);
 
   return template.innerHTML;
 }

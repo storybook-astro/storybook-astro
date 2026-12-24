@@ -69,7 +69,7 @@ test('default story renders correctly', async () => {
 **Key points**:
 - Always `await renderStory()`
 - `renderStory` only renders Astro components. It throws "Story meta.component must be an Astro component factory." for a React, Vue, Svelte, Preact, or Solid component
-- Scoped CSS arrives as `<style data-storybook-astro-styles>` elements, and the markup carries the scope as a `data-astro-cid-*` attribute. `packages/components/src/ScopedStyles/ScopedStyles.test.ts` shows how to assert on both
+- `renderStory` puts scoped CSS in the document head as `<style data-storybook-astro-styles>` elements, and the markup carries the scope as a `data-astro-cid-*` attribute. `packages/components/src/ScopedStyles/ScopedStyles.test.ts` shows how to assert on both
 
 ### Alpine.js Components
 

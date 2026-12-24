@@ -3,8 +3,8 @@ import { markHTMLString } from 'astro/runtime/server/index.js';
 import {
   isAstroComponentFactory,
   isAstroComponentMarker,
-  STORY_STYLE_ATTRIBUTE,
-  type SlotValue
+  type SlotValue,
+  type StoryRender
 } from '@storybook-astro/renderer/types';
 import type { ResolvedSanitizationOptions, SanitizationOptions } from './lib/sanitization.ts';
 import { resolveSanitizationOptions, sanitizeArgs, sanitizeRenderPayload } from './lib/sanitization.ts';
@@ -54,9 +54,7 @@ type CreateAstroRenderHandlerOptions = {
   invalidateModuleGraph?: () => void;
   /**
    * Returns the compiled CSS for the components a render loaded, plus their
-   * imports. Prepended to the HTML as `<style>` elements, so the story ships with
-   * Astro's scoped styles in dev, static builds and server mode alike
-   * (issue #189).
+   * imports, which goes out next to the HTML (issues #189 and #235).
    */
   loadComponentStyles?: (componentIds: string[]) => Promise<ComponentStyles>;
 };
@@ -128,7 +126,7 @@ export function createAstroRenderHandler(options: CreateAstroRenderHandlerOption
     }
   }
 
-  return async function handler(data: HandlerProps) {
+  return async function handler(data: HandlerProps): Promise<StoryRender> {
     // Validate before the render queue so a malformed decorator tree rejects
     // immediately with a clear error instead of consuming a queue slot.
     if (data.node !== undefined) {
@@ -225,15 +223,8 @@ export function createAstroRenderHandler(options: CreateAstroRenderHandlerOption
           const renderedComponentIds = [...requestedComponents]
             .filter(([moduleId, isFactory]) => isFactory || loadedComponentIds.has(moduleId))
             .map(([moduleId]) => moduleId);
-          const stylesheets = await loadStylesOrWarn(renderedComponentIds);
 
-          // `</style` inside the CSS (in a string or comment) would end the
-          // tag early. `<\/style` reads the same to the CSS parser.
-          const styleTags = stylesheets.map(
-            (css) => `<style ${STORY_STYLE_ATTRIBUTE}>${css.replace(/<\/(style)/gi, '<\\/$1')}</style>`
-          );
-
-          return styleTags.join('') + html;
+          return { html, styles: await loadStylesOrWarn(renderedComponentIds) };
         }
       );
     };

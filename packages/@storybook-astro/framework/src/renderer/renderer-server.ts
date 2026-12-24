@@ -110,7 +110,9 @@ async function renderWithHttp(
 
     return {
       id,
-      html
+      html,
+      // The HTML links its stylesheets, as Astro's build wrote them.
+      styles: []
     } satisfies RenderResponseMessage['data'];
   } catch (error) {
     // The story went away, not the server: the renderer drops this render.

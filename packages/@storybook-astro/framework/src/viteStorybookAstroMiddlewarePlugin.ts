@@ -9,10 +9,9 @@ import {
   type PluginOption,
   type ViteDevServer
 } from 'vite';
-import {
-  STORY_STYLE_ATTRIBUTE,
-  type RenderRequestMessage,
-  type RenderResponseMessage
+import type {
+  RenderRequestMessage,
+  RenderResponseMessage
 } from '@storybook-astro/renderer/types';
 import type { FrameworkOptions } from './types.ts';
 import type { Integration } from './integrations/index.ts';
@@ -97,22 +96,17 @@ export async function vitePluginStorybookAstroMiddleware(options: FrameworkOptio
       server.ws.on('astro:render:request', async (data: RenderRequestMessage['data']) => {
         try {
           const handler = await handlerPromise;
-          const componentHtml = await handler(data);
+          const { html, styles } = await handler(data);
+
           // @font-face rules and :root CSS variable bindings must reach the
           // browser. The Astro Container API renders a component fragment, not
           // a full page, so Astro's font pipeline never gets to write them into
-          // a <head>. Prepending a <style> block to the fragment is the
-          // equivalent — @font-face and :root rules apply globally wherever
-          // the <style> element appears in the document. It carries the story
-          // style attribute, so the renderer moves it into the head with the
-          // component CSS and removes it with the story, as the canvas did.
-          const html = fontCss
-            ? `<style ${STORY_STYLE_ATTRIBUTE}>\n${fontCss}\n</style>${componentHtml}`
-            : componentHtml;
-
+          // a <head>. Sending them with the story's styles is the equivalent: the
+          // renderer puts them in the head and removes them with the story.
           server.ws.send('astro:render:response', {
+            id: data.id,
             html,
-            id: data.id
+            styles: fontCss ? [{ css: fontCss }, ...styles] : styles
           } satisfies RenderResponseMessage['data']);
         } catch (err) {
           const errorMessage = err instanceof Error ? err.message : String(err);
@@ -127,7 +121,8 @@ export async function vitePluginStorybookAstroMiddleware(options: FrameworkOptio
               '<strong>Error rendering Astro component</strong><br/>' +
               '<pre style="white-space: pre-wrap; margin-top: 8px; font-size: 12px">' +
               errorMessage.replace(/</g, '&lt;').replace(/>/g, '&gt;') +
-              '</pre></div>'
+              '</pre></div>',
+            styles: []
           } satisfies RenderResponseMessage['data']);
         }
       });

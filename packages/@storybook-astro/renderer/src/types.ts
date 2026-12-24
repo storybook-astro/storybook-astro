@@ -11,13 +11,6 @@ export {
 export type { AstroComponentMarker } from './astroComponentMarker';
 
 /**
- * Marks the `<style>` elements the render handler puts ahead of a story's
- * markup, one per component `<style>` block, so the renderer can move them
- * into the preview head (issue #224).
- */
-export const STORY_STYLE_ATTRIBUTE = 'data-storybook-astro-styles';
-
-/**
  * A child component placed in a slot together with its own props and slots — the
  * "configured component" slot value. After crossing the render boundary
  * `component` is a marker; in the testing/portable path it's a real factory. Its
@@ -91,11 +84,26 @@ export type RenderRequestOptions = {
   timeoutMs?: number;
 };
 
+/** One stylesheet a story ships, which the renderer puts in the iframe head as its own `<style>`. */
+export type StoryStylesheet = {
+  css: string;
+  /** The `<style>` element's own attributes as Astro wrote them, such as `media="print"`. */
+  attributes?: string;
+  /** The module Vite compiled the CSS from. Only known in dev and component tests. */
+  moduleId?: string;
+};
+
+/** A rendered story: its markup, and its CSS in cascade order (#235). */
+export type StoryRender = {
+  html: string;
+  /** Empty in server mode, whose HTML links its stylesheets. */
+  styles: StoryStylesheet[];
+};
+
 export type RenderResponseMessage = {
   type: 'astro:render:response';
-  data: {
+  data: StoryRender & {
     id: string;
-    html: string;
   };
 };
 

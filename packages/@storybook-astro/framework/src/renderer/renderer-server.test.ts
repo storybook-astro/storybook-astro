@@ -37,7 +37,8 @@ describe('createServerRenderer', () => {
       renderer.render(renderPayload, { signal: story.signal, timeoutMs: 1000 })
     ).resolves.toEqual({
       id: 'uuid-1',
-      html: '<div>rendered</div>'
+      html: '<div>rendered</div>',
+      styles: []
     });
     // A settled request stops listening on the story's signal, so rerenders
     // don't pile up listeners on it.

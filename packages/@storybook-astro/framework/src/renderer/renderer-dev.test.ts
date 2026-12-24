@@ -38,7 +38,7 @@ describe('dev render requests', () => {
     const story = new AbortController();
     const removeListener = vi.spyOn(story.signal, 'removeEventListener');
     const rendering = render(renderPayload, { signal: story.signal, timeoutMs: 5000 });
-    const response = { id: sentRequestId!, html: '<button>Click</button>' };
+    const response = { id: sentRequestId!, html: '<button>Click</button>', styles: [{ css: 'button {}' }] };
 
     deliverResponse(response);
 
