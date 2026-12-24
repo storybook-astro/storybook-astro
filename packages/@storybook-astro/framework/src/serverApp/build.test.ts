@@ -1,11 +1,12 @@
 import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { AstroIntegration } from 'astro';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import {
   browserBuiltUrl,
+  buildServerApp,
   buildStoryApp,
   forStoryBuild,
   groupStoriesByFile,
@@ -561,6 +562,25 @@ export function mergeConfig(base, overrides) {
     await writeProject('export default { prefetch: true, integrations: globalThis.testIntegrations };');
 
     expect(await builtConfig('static')).toMatchObject({ prefetch: false });
+  });
+
+  test("the server app answers the action URLs the preview calls, whatever the site's `build.format`", async () => {
+    await writeProject("export default { build: { format: 'file' } };");
+    const staticDir = join(projectDir, 'storybook-static');
+
+    await mkdir(staticDir);
+    await writeFile(join(staticDir, 'index.json'), JSON.stringify({ entries: {} }));
+    await mkdir(dirname(storyAstroImportsFile(projectDir)), { recursive: true });
+    await writeFile(storyAstroImportsFile(projectDir), '{}');
+
+    await buildServerApp({
+      projectDir,
+      configDir: projectDir,
+      staticDir,
+      frameworkOptions: { renderMode: 'server', server: { adapter: { name: 'adapter', hooks: {} } } }
+    });
+
+    expect((globalThis as { builtConfig?: BuiltConfig }).builtConfig).toMatchObject({ build: { format: 'directory' } });
   });
 
   describe('in a project with actions', () => {

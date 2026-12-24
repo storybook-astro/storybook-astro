@@ -3,6 +3,7 @@ import type { Integration } from './integrations/index.ts';
 import { importAstroConfig } from './importAstroConfig.ts';
 import { loadRenderIntegrations, loadUserAstroCompileOptions } from './loadUserAstroConfig.ts';
 import { placeholderAstroAdapter } from './placeholderAstroAdapter.ts';
+import { vitePluginNoPrefetch } from './vite/vitePluginNoPrefetch.ts';
 
 const ASTRO_PLUGINS_THAT_ARE_SUPPOSEDLY_NOT_NEEDED_IN_STORYBOOK = [
   '@astro/plugin-actions',
@@ -32,8 +33,8 @@ const ASTRO_PLUGINS_THAT_ARE_SUPPOSEDLY_NOT_NEEDED_IN_STORYBOOK = [
 // Astro component. The `.mdx` files in Storybook's preview are docs pages that
 // `@storybook/addon-docs` compiles, and a file compiled twice fails to parse
 // (issue #422). Without that addon, `@astrojs/mdx` is what compiles an `.mdx`
-// file a story imports, so its plugins stay. The servers that render stories keep these plugins, for
-// components that import MDX.
+// file a story imports, so its plugins stay. The servers that render stories
+// keep these plugins, for components that import MDX.
 const ASTRO_MDX_PLUGINS = [
   '@astrojs/mdx-postprocess',
   // `@astrojs/mdx` 8
@@ -80,7 +81,7 @@ export async function mergeWithAstroConfig(
 
   return mergeConfig(config, {
     ...astroConfig,
-    plugins: filteredPlugins
+    plugins: [vitePluginNoPrefetch(), ...filteredPlugins]
   });
 }
 

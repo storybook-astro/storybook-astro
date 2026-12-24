@@ -62,6 +62,15 @@ describe("the preview's Vite config", () => {
     expect(actions?.configureServer).toBeUndefined();
   }, 60_000);
 
+  test('answers an import of astro:prefetch before Astro, which throws on it with prefetch off', async () => {
+    const plugins = await previewPlugins();
+    const names = plugins.map((plugin) => plugin.name);
+    const noPrefetch = plugins.find((plugin) => plugin.name === 'storybook-astro:no-prefetch');
+
+    expect(noPrefetch?.enforce).toBe('pre');
+    expect(names.indexOf('storybook-astro:no-prefetch')).toBeLessThan(names.indexOf('astro:prefetch'));
+  }, 60_000);
+
   describe('with @astrojs/mdx in astro.config (issue #422)', () => {
     const mdxPlugins = ['@mdx-js/rolldown', '@mdx-js/rollup', '@astrojs/mdx-postprocess'];
 

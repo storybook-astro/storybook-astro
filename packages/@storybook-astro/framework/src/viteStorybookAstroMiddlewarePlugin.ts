@@ -18,6 +18,7 @@ import type { FrameworkOptions } from './types.ts';
 import type { Integration } from './integrations/index.ts';
 import { storybookImageServiceConfig } from './astroImageService.ts';
 import { importAstroConfig } from './importAstroConfig.ts';
+import { vitePluginNoPrefetch } from './vite/vitePluginNoPrefetch.ts';
 import { placeholderAstroAdapter } from './placeholderAstroAdapter.ts';
 import { viteAstroContainerRenderersPlugin } from './viteAstroContainerRenderersPlugin.ts';
 import { vitePluginAstroFonts, generateFontCss } from './vitePluginAstroFonts.ts';
@@ -275,6 +276,7 @@ export async function createViteServer(
       vitePluginAstroVueFallback(),
       vitePluginAstroRoutesFallback(),
       vitePluginStoryModuleMocks(),
+      vitePluginNoPrefetch(),
       ...(config.plugins?.filter(Boolean) ?? []),
       viteAstroContainerRenderersPlugin(safeIntegrations),
       vitePluginNoClientDepOptimizer()

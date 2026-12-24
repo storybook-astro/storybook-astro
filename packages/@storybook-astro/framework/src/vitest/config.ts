@@ -13,6 +13,7 @@ import { vitePluginAstroSvgComponentMarker } from '../vitePluginAstroSvgComponen
 import { registerTestingIntegrationsForRoot } from '../testing/integration-config.ts';
 import { withAstroConfigIntegrations } from '../integrations/astroConfigIntegrations.ts';
 import { appendUserVitePlugins, loadUserAstroVitePlugins, userAstroConfigHasAdapter } from '../loadUserAstroConfig.ts';
+import { vitePluginNoPrefetch } from '../vite/vitePluginNoPrefetch.ts';
 import { cjsInteropPlugin } from './vite-plugins.ts';
 
 /**
@@ -111,6 +112,7 @@ export function defineConfig(options: TestingDefineConfig) {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       vitePluginAstroComponentMarker() as any,
       vitePluginAstroSvgComponentMarker(),
+      vitePluginNoPrefetch(),
       ...plugins
     ]
     // eslint-disable-next-line @typescript-eslint/no-explicit-any

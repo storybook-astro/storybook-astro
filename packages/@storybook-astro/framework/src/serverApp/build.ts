@@ -10,6 +10,7 @@ import { resolveRulesConfigFilePath } from '../rules-options.ts';
 import type { FrameworkOptions, ServerFrameworkOptions } from '../types.ts';
 import { CONFIG_FILENAMES } from '../loadUserAstroConfig.ts';
 import { vitePluginModuleMockSwitches } from '../vite/vitePluginModuleMockSwitches.ts';
+import { vitePluginNoPrefetch } from '../vite/vitePluginNoPrefetch.ts';
 import { vitePluginPostcssBrowserField } from '../vite/vitePluginPostcssBrowserField.ts';
 import { sanitizeConfigPlugin } from '../vite/sanitizeConfigPlugin.ts';
 import { serverAuthPlugin } from '../vite/serverAuthPlugin.ts';
@@ -94,6 +95,10 @@ export async function buildServerApp(options: {
       publicDir: options.staticDir,
       outDir: resolve(projectDir, 'storybook-server'),
       output: 'server',
+      // The preview is built without the site's `build.format`, and so calls
+      // actions with the trailing slash of Astro's default. Astro only accepts
+      // that slash in an app that has the default too.
+      build: { format: 'directory' },
       adapter: withRelativeStylesheets(frameworkOptions.server.adapter)
     },
     integrations: [
@@ -254,6 +259,7 @@ export async function buildStoryApp(options: {
         sanitizeConfigPlugin(frameworkOptions.sanitization),
         serverAuthPlugin(frameworkOptions.renderMode === 'server' ? frameworkOptions.server : {}),
         storyRulesPlugin(frameworkOptions.storyRules, projectDir),
+        vitePluginNoPrefetch(),
         vitePluginPostcssBrowserField(),
         vitePluginModuleMockSwitches({
           rulesConfigFilePath: resolveRulesConfigFilePath(frameworkOptions.storyRules, projectDir),
