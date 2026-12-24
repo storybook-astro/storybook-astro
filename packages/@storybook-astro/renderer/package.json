@@ -1,6 +1,6 @@
 {
   "name": "@storybook-astro/renderer",
-  "version": "2.2.0-canary.1",
+  "version": "2.2.0-canary.2",
   "description": "Client-side renderer for Storybook Astro framework",
   "module": "./dist/preset.js",
   "type": "module",
@@ -20,6 +20,7 @@
   "files": [
     "dist",
     "src",
+    "!src/**/*.test.ts",
     "package.json",
     "README.md"
   ],

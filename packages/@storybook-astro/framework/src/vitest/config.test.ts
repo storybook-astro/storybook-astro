@@ -66,3 +66,32 @@ describe('UI frameworks from astro.config in component tests', () => {
     expect(getViteConfig.mock.calls[0][1]).toMatchObject({ configFile: 'apps/site/astro.config.test.mjs' });
   });
 });
+
+describe('a project with Astro actions (issue #437)', () => {
+  test('gets an adapter for its component tests, since Astro requires one', async () => {
+    await resolveConfig({ root: workspaceDir });
+
+    expect(getViteConfig.mock.calls[0][1]).toHaveProperty('adapter');
+  });
+
+  test("keeps its own adapter when the tests read the project's astro.config", async () => {
+    await writeFile(
+      join(workspaceDir, 'astro.config.mjs'),
+      "export default { adapter: { name: '@astrojs/node', hooks: {} } };"
+    );
+    vi.spyOn(process, 'cwd').mockReturnValue(workspaceDir);
+
+    await resolveConfig({ root: workspaceDir, astroConfigFile: 'astro.config.mjs' });
+
+    expect(getViteConfig.mock.calls[0][1]).not.toHaveProperty('adapter');
+  });
+
+  test('gets an adapter when the astro.config its tests read has none', async () => {
+    await writeAstroConfig(workspaceDir, [], 'astro.config.test.mjs');
+    vi.spyOn(process, 'cwd').mockReturnValue(workspaceDir);
+
+    await resolveConfig({ root: workspaceDir, astroConfigFile: 'astro.config.test.mjs' });
+
+    expect(getViteConfig.mock.calls[0][1]).toHaveProperty('adapter');
+  });
+});
