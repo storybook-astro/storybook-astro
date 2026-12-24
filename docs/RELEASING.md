@@ -395,16 +395,22 @@ If trusted publishing fails, Yarn doesn't say so: it drops the failed token exch
 
 Once the cause is fixed, use **Re-run failed jobs** on the workflow run. It publishes the same tested build and skips a package that's already on npm, so it also finishes a release that stopped after the renderer. Don't use "Re-run all jobs": the `build` job refuses a version npm already has. If a newer 1.x release shipped in the meantime, the rerun stops at "Check that the dist-tag still applies" instead of moving the dist-tag back.
 
-If the workflow can't publish at all, publish by hand from the `1.x` tag, signed in to npm. Skip the renderer if it's already out. Never publish a 1.x version under `latest`:
+If the workflow can't publish at all, publish by hand from the `1.x` tag, signed in to npm. Skip the renderer if it's already out. Choose the dist-tag with the script the workflow uses:
+
+```bash
+node scripts/release-dist-tag.mjs 1.19.3 "$(npm view @storybook-astro/framework dist-tags --json)"
+```
+
+It prints `latest-1` for a stable version and `<label>-1` (such as `rc-1`) for a pre-release. If it stops because the version isn't newer than the one that dist-tag points to, as when you finish 1.19.3 after 1.19.4 shipped, use a dist-tag of its own, such as `release-1.19.3`, so nobody is moved back. Never publish a 1.x version under `latest`. Then publish both packages under the same dist-tag:
 
 ```bash
 cd packages/@storybook-astro/renderer
 rm -rf dist && yarn build
-yarn npm publish --tag latest-1 --access public
+yarn npm publish --tag <dist-tag> --access public
 
 cd ../framework
 rm -rf dist && yarn build
-yarn npm publish --tag latest-1 --access public
+yarn npm publish --tag <dist-tag> --access public
 ```
 
 > **Always use `yarn npm publish`**, not `npm publish`. Yarn resolves the `workspace:*` renderer reference to the actual version at publish time. Raw `npm publish` publishes `workspace:*` verbatim, breaking installs for consumers.

@@ -336,17 +336,17 @@ The framework and renderer are library packages consumed from `dist`:
 
 The framework package depends on the renderer via `workspace:*`. Yarn Berry resolves this to the actual version at publish time. Raw `npm publish` does not understand `workspace:` and will publish it verbatim, breaking installs for consumers.
 
-Releases publish from CI when a `v*` tag is pushed; publish by hand only when that fails. A 1.x version goes to `latest-1`, never `latest`, which is 2.x.
+Releases publish from CI when a `v*` tag is pushed; publish by hand only when that fails. `latest-1` is only for a stable 1.x version newer than the one it points to, and no 1.x version goes to `latest`, which is 2.x. Choose the `<dist-tag>` below as described in [Publish step failed](./docs/RELEASING.md#publish-step-failed-after-smoke-passed).
 
 Publish order matters — renderer first, then framework. **Always clean and rebuild before publishing** to avoid stale tsup output:
 ```bash
 cd packages/@storybook-astro/renderer
 rm -rf dist && yarn build
-yarn npm publish --tag latest-1 --access public
+yarn npm publish --tag <dist-tag> --access public
 
 cd ../framework
 rm -rf dist && yarn build
-yarn npm publish --tag latest-1 --access public
+yarn npm publish --tag <dist-tag> --access public
 ```
 
 > **Stale build warning**: The `prepublishOnly` hook runs `tsup`, but tsup may reuse cached output that omits recent source changes. Always `rm -rf dist` before building. After building, verify your changes are in the dist (e.g. `grep` for a known string in `dist/chunk-*.js`) before publishing.
