@@ -201,7 +201,8 @@ export const viteFinal: StorybookConfigVite['viteFinal'] = async (config, storyb
     integrations,
     options.resolveFrom,
     mode,
-    command
+    command,
+    await usesAddonDocs(storybookOptions)
   );
 
   // Auto-merge raw Vite plugins declared at `vite.plugins` in the user's
@@ -864,6 +865,20 @@ function warnOnce(message: string) {
 }
 
 /**
+ * Whether `@storybook/addon-docs` is loaded, and so compiles `.mdx` files: only
+ * the addon adds `mdx` to the `resolvedReact` preset. The `docs` preset doesn't
+ * tell, since a project's main config can set it without the addon, and the
+ * addon leaves it empty with `build.test.disableAutoDocs`.
+ */
+export async function usesAddonDocs(
+  storybookOptions: Parameters<NonNullable<StorybookConfigVite['viteFinal']>>[1]
+): Promise<boolean> {
+  const resolvedReact = await storybookOptions.presets.apply<{ mdx?: string } | undefined>('resolvedReact', {});
+
+  return Boolean(resolvedReact?.mdx);
+}
+
+/**
  * Builds the docgen runtime for the props table and description autodocs shows,
  * or returns undefined when extraction shouldn't run at all.
  *
@@ -885,9 +900,7 @@ async function createDocgenIfEnabled(
     return undefined;
   }
 
-  const docsConfig = await storybookOptions.presets.apply('docs', {}, storybookOptions);
-
-  if (Object.keys(docsConfig ?? {}).length === 0) {
+  if (!(await usesAddonDocs(storybookOptions))) {
     return undefined;
   }
 

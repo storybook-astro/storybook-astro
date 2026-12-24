@@ -8,6 +8,7 @@ import {
   experimental_storyDocsProvider,
   features as applyFeatures,
   isDocgenProviderEnabled,
+  usesAddonDocs,
   viteFinal
 } from './preset.ts';
 /* eslint-enable camelcase */
@@ -999,5 +1000,20 @@ describe('a framework configured without options (issue #370)', () => {
         true
       );
     });
+  });
+});
+
+describe('usesAddonDocs', () => {
+  const withPresets = (values: Record<string, unknown>) =>
+    ({ presets: { apply: async (key: string, initial?: unknown) => values[key] ?? initial } }) as unknown as Options;
+
+  test("a `docs` field in the main config doesn't count as the addon", async () => {
+    const react = { react: '/node_modules/react', reactDom: '/node_modules/react-dom' };
+
+    expect(await usesAddonDocs(withPresets({ docs: { defaultName: 'Docs' }, resolvedReact: react }))).toBe(false);
+  });
+
+  test('the addon counts when `disableAutoDocs` leaves the `docs` preset empty', async () => {
+    expect(await usesAddonDocs(withPresets({ resolvedReact: { mdx: '/node_modules/@mdx-js/react' } }))).toBe(true);
   });
 });

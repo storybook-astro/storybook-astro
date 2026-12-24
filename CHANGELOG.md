@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- `storybook dev`, `storybook build` and component tests work in a project that defines Astro actions (`src/actions/index.ts`), which failed with `ActionsWithoutServerOutputError` (#437). Storybook's own Vite configs now have a placeholder adapter, since Astro requires one for actions. The site's adapter isn't loaded into them. UI framework components and scripts that import `astro:actions` load in the preview too. A server build refuses requests that call an action with a 403, since anyone who can open the Storybook could send one. Set the new `framework.options.server.actions` to `true` to let scripts and islands call them.
+- Storybook's `.mdx` docs pages work with `@astrojs/mdx` in `astro.config`, or Starlight on Astro 7, which adds it. `storybook build` failed with `MDXError`, and `storybook dev` failed to load the pages (#422).
+- Stories render with Starlight in `astro.config`. The prefetch script it turns on stopped every story with `__PREFETCH_PREFETCH_ALL__ is not defined` (#422). Built stories don't ship Astro's prefetch script, whether Starlight or the site turns it on. A component that imports `prefetch()` from `astro:prefetch` renders in dev, builds and component tests, and the call does nothing.
+- An integration that calls the setup hook functions Astro doesn't document, such as the `addPageExtension` `@astrojs/mdx` uses, no longer fails `storybook build` with "addPageExtension is not a function" (#422).
+- In server mode, Astro stories render when an integration sets `i18n` with a prefixed default locale, as Starlight does for a site without a root locale. Every one answered 404 (#422).
+- Integrations that Starlight adds, such as its sitemap, no longer write files into the built Storybook (#422).
+
 ## [2.1.0] - 2026-12-20
 
 ### Added
