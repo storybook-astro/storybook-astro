@@ -15,6 +15,7 @@ import {
   withFrameworkIntegrations,
   withRelativeStylesheets
 } from './build.ts';
+import { refuseActionsMiddlewareSource } from './files.ts';
 import { PROJECT_ANNOTATIONS_KEY } from './vitePluginStoryAstroImports.ts';
 
 type SetupParams = Parameters<NonNullable<AstroIntegration['hooks']['astro:config:setup']>>[0];
@@ -596,7 +597,7 @@ export function mergeConfig(base, overrides) {
       await builtConfig('server');
 
       expect(await generated('actions/index.ts')).toMatch(/^export \{ server \} from /);
-      expect(await generated('middleware.js')).toContain('getActionContext(context).action');
+      expect(await generated('middleware.js')).toBe(refuseActionsMiddlewareSource());
     });
 
     test('`server.actions` lets requests call them', async () => {
