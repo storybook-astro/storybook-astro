@@ -16387,6 +16387,7 @@ __metadata:
     "@astrojs/svelte": "npm:9.0.0"
     "@astrojs/vue": "npm:7.1.6"
     "@eslint/js": "npm:^9.39.2"
+    "@playwright/test": "npm:1.60.0"
     "@typescript-eslint/eslint-plugin": "npm:^8.18.2"
     "@typescript-eslint/parser": "npm:^8.18.2"
     astro-eslint-parser: "npm:^1.2.2"
