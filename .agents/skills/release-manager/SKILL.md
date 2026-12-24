@@ -22,20 +22,20 @@ Both packages always share the same version and are released together. Only pack
 
 ### Dist-tags
 
-`publish.yml` reads the pre-release label from the renderer's version:
+`publish.yml` chooses the dist-tag from the renderer's version (`scripts/release-dist-tag.mjs`):
 
-| Version | Dist-tag | Promoted to `latest`? |
-|---|---|---|
-| `1.16.0` (stable) | `beta` | Yes |
-| `1.16.0-beta.1` | `beta` | Yes |
-| `1.16.0-canary.1` | `canary` | No |
-| `1.16.0-next.1` | `next` | No |
-| `1.16.0-alpha.1` | `alpha` | No |
-| `1.16.0-rc.1` | `rc` | No |
-| `1.19.2` once `latest` is 2.x | `latest-1` | No |
-| `1.19.2-beta.1` or `1.19.2-rc.1` once `latest` is 2.x | `beta-1`, `rc-1` | No |
+| Version | Dist-tag |
+|---|---|
+| `2.2.0` (stable) | `latest` |
+| `2.2.0-beta.1` | `beta` |
+| `2.2.0-canary.1` | `canary` |
+| `2.2.0-next.1` | `next` |
+| `2.2.0-alpha.1` | `alpha` |
+| `2.2.0-rc.1` | `rc` |
+| `1.19.2` once `latest` is 2.x | `latest-1` |
+| `1.19.2-beta.1` or `1.19.2-rc.1` once `latest` is 2.x | `beta-1`, `rc-1` |
 
-A stable version is published under `beta` first, then promoted to `latest`. A stable release of an older major than `latest` (a 1.x hotfix once 2.x is out, e.g. `1.19.2`) goes to `latest-<major>` (`latest-1`) instead and isn't promoted; a pre-release of an older major goes to `<label>-<major>`. A stable or beta release that isn't newer than `latest` under semver fails the workflow before publishing.
+A stable version goes straight to `latest`, so there's no step between publishing and users getting it. A pre-release, `beta` included, never moves `latest`. A stable release that isn't newer than `latest` under semver, a pre-release without a label (`2.2.0-1`) and a version npm already has fail the workflow before publishing.
 
 ### Branches
 
@@ -119,12 +119,11 @@ The tag runs `.github/workflows/publish.yml`. Its `build` job, which can't publi
 1. Lints and clean-builds both packages
 2. Runs the Astro 7 and 6 integration tests
 3. Runs the smoke test (`scripts/smoke-test.sh both fresh`: tarball install on Astro 6 and 7, `storybook build`, vitest and `storybook dev`)
+4. Chooses the dist-tag from the table above
 
 Its `publish` job, the only one with `id-token: write`, installs without dependency scripts, takes the `build` job's `dist` folders and:
 
-4. Checks that `NPM_TOKEN` can move `latest` (stable and beta only)
-5. Publishes the renderer, then the framework, under the dist-tag from the table above
-6. Promotes both to `latest` for stable and beta versions, unless their major is older than `latest`'s
+5. Publishes the renderer, then the framework, under that dist-tag
 
 Runs don't overlap (`concurrency: publish`). GitHub keeps only one waiting run, so a third tag pushed while one runs and one waits cancels the waiting one: rerun it after the others finish.
 
@@ -159,7 +158,7 @@ Only after step 7 confirms the version is on npm. RELEASING.md has the `gh api` 
 
 ## Canary / Preview Releases
 
-Use these to publish a build for testing without changing what `npm install @storybook-astro/framework` gives users. Any label other than `beta` stays on its own dist-tag and isn't promoted to `latest`.
+Use these to publish a build for testing without changing what `npm install @storybook-astro/framework` gives users. Every pre-release stays on its label's dist-tag and never becomes `latest`.
 
 - `canary` — Work-in-progress builds for early feedback, usually just before a stable release
 - `next` — Validating a future release before committing to it
@@ -239,15 +238,15 @@ Full walkthrough: `docs/RELEASING.md#1x-hotfix-astro-5`. For fixes Astro 5 users
 Follow `docs/RELEASING.md#if-the-workflow-fails`. In short:
 
 - **Smoke test failed**: the compiled dist is broken. Don't publish. Reproduce with `yarn smoke 6 fresh` (or `7`). Locally, the working directory is kept at `/tmp/sb-smoke-*`. Common causes are a missing `external` or entry point in `tsup.config.ts`, or a package `exports` path that doesn't exist in `dist/`.
-- **Publish step failed after smoke passed**: check `npm view @storybook-astro/<package> dist-tags` for a partial publish before doing anything. If the version is published but not `latest`, promote it with `npm dist-tag add @storybook-astro/<package>@<version> latest`. A release of an older major than `latest` (a 1.x hotfix once 2.x is out) publishes straight to `latest-<major>` with no promotion; republish a missing package with `--tag latest-1`, and never move `latest` to it. Only if neither package was published, run the manual fallback in RELEASING.md.
+- **Publish step failed after smoke passed**: fix the cause, then use "Re-run failed jobs" on the workflow run. It skips a package that's already on npm, so it also finishes a partial publish. Not "Re-run all jobs": the `build` job refuses a version npm already has. Only if the workflow can't publish at all, use the manual fallback in RELEASING.md.
 
 Manual publishing always uses `yarn npm publish`, never `npm publish`: Yarn resolves the framework's `workspace:*` renderer dependency to a real version. Always `rm -rf dist` before building, and `grep` `dist/` for a recent string to confirm the build is current.
 
-The workflow publishes through npm trusted publishing (no stored token; #467). Only the "Promote to latest" step uses the `NPM_TOKEN` repository secret, because `yarn npm tag add` doesn't support trusted publishing. The "Check the npm token for promotion" step tests that token before anything is published, by adding and removing a `ci-token-check` dist-tag, which leaves `latest` alone. It expires after at most 90 days: a `401`, `403` or `404 Not Found` from npm on either step means it has expired or can't change dist-tags (see `docs/RELEASING.md#before-you-start`). A trusted publishing failure on a "Publish" step shows as `YN0033: No authentication configured for request`, since Yarn drops a failed token exchange: check the trusted publisher settings on npmjs.com and `id-token: write`. After a failed check, rerun the job once the token is renewed; after a failed "Promote to latest", don't rerun (the publish steps would hit versions npm already has), promote by hand with `npm dist-tag add`. `v1.*` tags run the `1.x` branch's `publish.yml`, which still publishes with `NPM_TOKEN`, so a 404 on a 1.x "Publish" step is the expired token, not the trusted publisher settings.
+The workflow publishes through npm trusted publishing (no stored token; #467), from the `npm` GitHub environment that only `v*` tags can use. A failure on a "Publish" step shows as `YN0033: No authentication configured for request`, since Yarn drops a failed token exchange: check the trusted publisher settings on npmjs.com (environment `npm`), and `id-token: write` and `environment: npm` on the job. `v1.*` tags run the `1.x` branch's `publish.yml`, which still publishes with the `NPM_TOKEN` secret, so a 404 on a 1.x "Publish" step means that token has expired (see `docs/RELEASING.md#before-you-start`).
 
 ### Tagged the wrong commit
 
-If the tag is on the wrong branch, or the tagged commit lacks the version bump (npm then answers 403 "You cannot publish over the previously published versions"), delete the tag, fix `main`, and tag again:
+If the tag is on the wrong branch, or the tagged commit lacks the version bump (the `build` job then says the version is already on npm), delete the tag, fix `main`, and tag again:
 
 ```bash
 git tag -d v1.16.0
@@ -284,7 +283,7 @@ A change that touches both packages and the website follows the standard release
 
 ### Canary / preview release
 
-- [ ] Version uses a non-`beta` label (`canary`, `next`, `alpha`, `rc`, `test`)
+- [ ] Version has a label (`canary`, `next`, `alpha`, `beta`, `rc`, `test`)
 - [ ] Both `package.json` files at the same version
 - [ ] Changelog section added only if a stable release follows
 - [ ] Merged into `main` only, not `website`
@@ -300,5 +299,6 @@ A change that touches both packages and the website follows the standard release
 - `.github/workflows/publish.yml` - Publishes on `v*` tag push
 - `.github/workflows/smoke-test.yml` - Smoke test on PRs to `main` (Astro 6, 7), with manual dispatch for the `upgrade` scenario after a publish
 - `.github/workflows/branch-protection.yml` - Rejects PRs from `main` into `develop`, and PRs that bring `1.x` commits into `develop`, `main` or `website`, or their commits into `1.x`
+- `scripts/release-dist-tag.mjs` - Chooses the dist-tag for a version
 - `scripts/smoke-test.sh` - Smoke test script (`yarn smoke [6|7|both] [fresh|upgrade|both]`)
 - `smoke/templates/` - Minimal Astro project templates used by smoke tests

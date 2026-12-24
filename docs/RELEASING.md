@@ -4,7 +4,9 @@ Step-by-step guide for publishing a new version of `@storybook-astro/framework` 
 
 ## Before you start
 
-**Who publishes**: Maintainers who can push a `v*` tag. The publish workflow publishes both packages through npm trusted publishing, which needs no stored token: npm trusts `publish.yml` in this repository for `@storybook-astro/framework` and `@storybook-astro/renderer` (#467). Moving `latest` after a stable release still uses the `NPM_TOKEN` secret, a granular npm token that expires after at most 90 days. The workflow checks that token before it publishes anything, by adding and removing a `ci-token-check` dist-tag, so a token that has expired or can't change the packages' dist-tags fails the "Check the npm token for promotion" step with `401`, `403` or `404`. Renew the token on npmjs.com (a granular token with read and write access to both `@storybook-astro` packages) and set it with `gh secret set NPM_TOKEN` in your own terminal (or `pbpaste | gh secret set NPM_TOKEN`), then rerun the job, which is safe since nothing was published. If "Promote to latest" fails anyway, after both packages are out, don't rerun: promote by hand as in [Publish step failed](#publish-step-failed-after-smoke-passed). Tags on `1.x` still run the `1.x` branch's `publish.yml`, which publishes with `NPM_TOKEN` too, so an expired token fails a 1.x hotfix on "Publish renderer".
+**Who publishes**: Maintainers who can push a `v*` tag. The publish workflow publishes both packages through npm trusted publishing, which needs no stored token: npm trusts `publish.yml` in this repository for `@storybook-astro/framework` and `@storybook-astro/renderer` (#467). Its `publish` job runs in the `npm` GitHub environment, which only `v*` tags can use.
+
+Tags on `1.x` still run the `1.x` branch's `publish.yml`, which publishes with the `NPM_TOKEN` secret, a granular npm token that expires after at most 90 days. An expired token fails a 1.x hotfix on "Publish renderer" with a `404`. Renew it on npmjs.com (read and write access to both `@storybook-astro` packages), set it with `pbpaste | gh secret set NPM_TOKEN`, then rerun the job.
 
 **What gets published**: Only `packages/@storybook-astro/framework` and `packages/@storybook-astro/renderer`. The website, integration examples, and component library are not published.
 
@@ -144,16 +146,15 @@ This triggers the **Publish to npm** workflow (`.github/workflows/publish.yml`).
 1. Lints and clean-builds both packages
 2. Runs the Astro 7 and 6 integration tests
 3. Runs smoke tests — tarball install on Astro 6 and 7, storybook build, vitest and storybook dev
+4. Chooses the dist-tag (`scripts/release-dist-tag.mjs`): `latest` for a stable release, the pre-release label (`beta`, `canary` and so on) for any other
 
 Then its `publish` job, the only one npm's trusted publishing accepts, installs without dependency scripts and takes the `build` job's `dist` folders. It:
 
-4. Checks that `NPM_TOKEN` can still move `latest`
-5. Publishes renderer then framework with the `beta` dist-tag
-6. Promotes both to `latest`
+5. Publishes renderer then framework with that dist-tag
 
 Only one run of the workflow goes at a time, so an older tag can't move `latest` after a newer one; a second tag waits for the first. GitHub keeps only one waiting run, so a third tag pushed meanwhile cancels the waiting one: rerun that one from the Actions tab once the others finish.
 
-A stable release of an older major than `latest` (a [1.x hotfix](#1x-hotfix-astro-5) once 2.x is out) is published under `latest-<major>` instead (`<label>-<major>`, such as `beta-1` or `rc-1`, for a pre-release), and `latest` stays where it is. A stable or beta release that isn't newer than `latest` under semver (a late beta of a version already out, say) fails the workflow before anything is published.
+A stable release of an older major than `latest` (a [1.x hotfix](#1x-hotfix-astro-5) once 2.x is out) is published under `latest-<major>` instead (`<label>-<major>`, such as `beta-1` or `rc-1`, for a pre-release), and `latest` stays where it is. The workflow fails before anything is published if a stable release isn't newer than `latest` under semver, or if npm already has the version.
 
 ### 8. Verify the publish
 
@@ -349,7 +350,7 @@ The tag runs the publish workflow as it is on `1.x`, which tests Astro 5, 6 and 
 
 Check the workflow and dist-tags as in [step 8](#8-verify-the-publish) of the standard release. Which tag the hotfix gets depends on what `latest` is:
 
-- **While `latest` is a 1.x version** (until the first 2.x stable or beta publishes), the hotfix becomes `latest` like any stable release.
+- **While `latest` is a 1.x version** (until the first 2.x stable release), the hotfix becomes `latest` like any stable release.
 - **Once `latest` is 2.x**, the hotfix is published under `latest-1` and `latest` doesn't move. `npm view @storybook-astro/framework dist-tags` shows `latest-1: 1.19.2`. Astro 5 users install it with `npm install @storybook-astro/framework@latest-1`. A 1.x pre-release goes to `<label>-1` (`beta-1`, `rc-1`), so it never reaches them that way.
 
 ### 7. Changelogs on `develop` and the website
@@ -395,37 +396,20 @@ Run `yarn smoke 6 fresh` locally to reproduce.
 
 ### Publish step failed (after smoke passed)
 
-If trusted publishing fails, Yarn doesn't say so: it drops the failed token exchange and stops a "Publish" step with `YN0033: No authentication configured for request`, without contacting npm. Check the trusted publisher settings of both packages on npmjs.com (GitHub Actions, `storybook-astro/storybook-astro`, workflow `publish.yml`, no environment) and that the job still has `id-token: write`. A step that sets `YARN_NPM_AUTH_TOKEN` skips trusted publishing and uses that token instead. On "Check the npm token for promotion" or "Promote to latest", a `401`, `403` or `404` from npm means the `NPM_TOKEN` secret has expired or can't change dist-tags (see [Before you start](#before-you-start)). A `v1.*` tag runs the `1.x` branch's `publish.yml`, which publishes with `NPM_TOKEN`: there a 404 on a "Publish" step means that token has expired, not the trusted publisher settings.
+If trusted publishing fails, Yarn doesn't say so: it drops the failed token exchange and stops a "Publish" step with `YN0033: No authentication configured for request`, without contacting npm. Check the trusted publisher settings of both packages on npmjs.com (GitHub Actions, `storybook-astro/storybook-astro`, workflow `publish.yml`, environment `npm`) and that the job still has `id-token: write` and `environment: npm`. A step that sets `YARN_NPM_AUTH_TOKEN` skips trusted publishing and uses that token instead. A `v1.*` tag runs the `1.x` branch's `publish.yml`, which publishes with `NPM_TOKEN`: there a 404 on a "Publish" step means that token has expired (see [Before you start](#before-you-start)).
 
-The packages may be in a partially published state (renderer published, framework not, or both published but not promoted to `latest`). Check npm before taking any action:
+Once the cause is fixed, use **Re-run failed jobs** on the workflow run. It publishes the same tested build and skips a package that's already on npm, so it also finishes a release that stopped after the renderer. Don't use "Re-run all jobs": the `build` job refuses a version npm already has. (On `1.x`, a rerun fails on a package that's already published; publish the other one by hand from the `1.x` tag, with `--tag latest-1`.)
 
-```bash
-npm view @storybook-astro/renderer dist-tags
-npm view @storybook-astro/framework dist-tags
-```
-
-A release of an older major than `latest` (a 1.x hotfix once 2.x is out) is published straight under `latest-<major>`, with no `beta` step and no promotion. If only one of its packages made it, publish the other from the `1.x` tag with `yarn npm publish --tag latest-1 --access public` (after the clean build below); if neither did, run the fallback below with `--tag latest-1`. Never move `latest` to it.
-
-For any other stable or beta release, if the `beta` tag is set but `latest` isn't promoted, promote manually:
-
-```bash
-npm dist-tag add @storybook-astro/renderer@1.0.4 latest
-npm dist-tag add @storybook-astro/framework@1.0.4 latest
-```
-
-If neither package was published, run the manual fallback:
+If the workflow can't publish at all, publish by hand from the tag, signed in to npm. Skip the renderer if `npm view @storybook-astro/renderer dist-tags` already shows the version. For anything but a stable 2.x release, replace `latest` with the dist-tag the workflow chose:
 
 ```bash
 cd packages/@storybook-astro/renderer
 rm -rf dist && yarn build
-yarn npm publish --tag beta --access public
+yarn npm publish --tag latest --access public
 
 cd ../framework
 rm -rf dist && yarn build
-yarn npm publish --tag beta --access public
-
-npm dist-tag add @storybook-astro/renderer@1.0.4 latest
-npm dist-tag add @storybook-astro/framework@1.0.4 latest
+yarn npm publish --tag latest --access public
 ```
 
 > **Always use `yarn npm publish`**, not `npm publish`. Yarn resolves the `workspace:*` renderer reference to the actual version at publish time. Raw `npm publish` publishes `workspace:*` verbatim, breaking installs for consumers.

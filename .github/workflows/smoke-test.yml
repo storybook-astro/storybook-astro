@@ -33,7 +33,7 @@ jobs:
         scenario: [fresh]
         # upgrade is excluded from the default matrix — it requires packages
         # to already be published on npm. Run manually via workflow_dispatch
-        # after a beta publish.
+        # after a pre-release publish.
 
     steps:
       - name: Checkout
