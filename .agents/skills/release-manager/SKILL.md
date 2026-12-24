@@ -22,20 +22,15 @@ Both packages always share the same version and are released together. Only pack
 
 ### Dist-tags
 
-`publish.yml` reads the pre-release label from the renderer's version:
+`publish.yml` chooses the dist-tag from the renderer's version (`scripts/release-dist-tag.mjs`). This branch only releases 1.x hotfixes, and `latest` is 2.x:
 
-| Version | Dist-tag | Promoted to `latest`? |
-|---|---|---|
-| `1.16.0` (stable) | `beta` | Yes |
-| `1.16.0-beta.1` | `beta` | Yes |
-| `1.16.0-canary.1` | `canary` | No |
-| `1.16.0-next.1` | `next` | No |
-| `1.16.0-alpha.1` | `alpha` | No |
-| `1.16.0-rc.1` | `rc` | No |
-| `1.19.2` once `latest` is 2.x | `latest-1` | No |
-| `1.19.2-beta.1` or `1.19.2-rc.1` once `latest` is 2.x | `beta-1`, `rc-1` | No |
+| Version | Dist-tag |
+|---|---|
+| `1.19.3` (stable) | `latest-1` |
+| `1.19.3-beta.1` | `beta-1` |
+| `1.19.3-rc.1` | `rc-1` |
 
-A stable version is published under `beta` first, then promoted to `latest`. A stable release of an older major than `latest` (a 1.x hotfix once 2.x is out, e.g. `1.19.2`) goes to `latest-<major>` (`latest-1`) instead and isn't promoted; a pre-release of an older major goes to `<label>-<major>`. A stable or beta release that isn't newer than `latest` under semver fails the workflow before publishing.
+No 1.x release moves `latest`. Packages at different versions, a version that isn't newer under semver than the one its dist-tag points to, a pre-release without a label (`1.19.3-1`) and a version npm already has fail the workflow before publishing.
 
 ### Branches
 
@@ -115,12 +110,15 @@ git push origin v1.16.0
 
 Only tag on `main`: the publish workflow runs on any `v*` tag, whatever branch it's on.
 
-The tag runs `.github/workflows/publish.yml`, which:
+The tag runs `.github/workflows/publish.yml`. Its `build` job, which can't publish:
 1. Lints and clean-builds both packages
 2. Runs the Astro 7, 6 and 5 integration tests
 3. Runs the smoke test (`scripts/smoke-test.sh both fresh`: tarball install on Astro 5, 6 and 7, `storybook build` and vitest)
-4. Publishes the renderer, then the framework, under the dist-tag from the table above
-5. Promotes both to `latest` for stable and beta versions, unless their major is older than `latest`'s
+4. Chooses the dist-tag from the table above
+
+Its `publish` job, the only one with `id-token: write`, installs without dependency scripts, takes the `build` job's `dist` folders and:
+
+5. Publishes the renderer, then the framework, under that dist-tag
 
 **7. Verify the publish** — `docs/RELEASING.md#8-verify-the-publish`
 
@@ -131,7 +129,7 @@ npm view @storybook-astro/framework dist-tags
 npm view @storybook-astro/renderer dist-tags
 ```
 
-`latest` should point to the new version on both packages. If not, see [If the workflow fails](#if-the-workflow-fails).
+`latest-1` should point to the new version on both packages, with `latest` unchanged. If not, see [If the workflow fails](#if-the-workflow-fails).
 
 **8. Sync `develop` with `main` (optional)**
 
@@ -153,7 +151,7 @@ Only after step 7 confirms the version is on npm. RELEASING.md has the `gh api` 
 
 ## Canary / Preview Releases
 
-Use these to publish a build for testing without changing what `npm install @storybook-astro/framework` gives users. Any label other than `beta` stays on its own dist-tag and isn't promoted to `latest`.
+Use these to publish a build for testing without changing what `npm install @storybook-astro/framework` gives users. A pre-release never becomes `latest`.
 
 - `canary` — Work-in-progress builds for early feedback, usually just before a stable release
 - `next` — Validating a future release before committing to it
@@ -233,11 +231,11 @@ Full walkthrough: `docs/RELEASING.md#1x-hotfix-astro-5`. For fixes Astro 5 users
 Follow `docs/RELEASING.md#if-the-workflow-fails`. In short:
 
 - **Smoke test failed**: the compiled dist is broken. Don't publish. Reproduce with `yarn smoke 6 fresh` (or `5`/`7`). Locally, the working directory is kept at `/tmp/sb-smoke-*`. Common causes are a missing `external` or entry point in `tsup.config.ts`, or a package `exports` path that doesn't exist in `dist/`.
-- **Publish step failed after smoke passed**: check `npm view @storybook-astro/<package> dist-tags` for a partial publish before doing anything. If the version is published but not `latest`, promote it with `npm dist-tag add @storybook-astro/<package>@<version> latest`. A release of an older major than `latest` (a 1.x hotfix once 2.x is out) publishes straight to `latest-<major>` with no promotion; republish a missing package with `--tag latest-1`, and never move `latest` to it. Only if neither package was published, run the manual fallback in RELEASING.md.
+- **Publish step failed after smoke passed**: fix the cause, then use "Re-run failed jobs" on the workflow run. It skips a package that's already on npm, so it also finishes a partial publish. Not "Re-run all jobs": the `build` job refuses a version npm already has. Only if the workflow can't publish at all, use the manual fallback in RELEASING.md.
 
 Manual publishing always uses `yarn npm publish`, never `npm publish`: Yarn resolves the framework's `workspace:*` renderer dependency to a real version. Always `rm -rf dist` before building, and `grep` `dist/` for a recent string to confirm the build is current.
 
-The workflow authenticates with the `NPM_TOKEN` repository secret.
+The workflow publishes through npm trusted publishing (no stored token; #467), from the `npm` GitHub environment that only `v*` tags can use. A failure on a "Publish" step shows as `YN0033: No authentication configured for request`, since Yarn drops a failed token exchange: check the trusted publisher settings on npmjs.com (environment `npm`), and `id-token: write` and `environment: npm` on the job.
 
 ### Tagged the wrong commit
 
