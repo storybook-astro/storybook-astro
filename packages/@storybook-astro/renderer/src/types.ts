@@ -147,6 +147,8 @@ export type AstroRenderInfo = {
   roundTripMs?: number;
   /** Why the render failed. The other details are then empty. */
   error?: string;
+  /** The story returned an HTML string or a DOM node. The other details are then empty. */
+  notAstro?: boolean;
 };
 
 export type RenderRequestMessage = {

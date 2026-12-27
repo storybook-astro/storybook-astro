@@ -1,5 +1,7 @@
 import {
+  CONFIG_ERROR,
   STORY_ERRORED,
+  STORY_MISSING,
   STORY_RENDER_PHASE_CHANGED,
   STORY_THREW_EXCEPTION
 } from 'storybook/internal/core-events';
@@ -30,16 +32,24 @@ export function reportFailedRender(storyId: string, error: string) {
   sendRenderInfo({ storyId, mode: renderMode, html: '', islands: [], styles: [], error });
 }
 
+/**
+ * Replaces the last render of a story that now returned an HTML string or a DOM
+ * node, as after a change in Controls.
+ */
+export function reportNonAstroRender(storyId: string) {
+  sendRenderInfo({ storyId, mode: renderMode, html: '', islands: [], styles: [], notAstro: true });
+}
+
 function sendRenderInfo(info: AstroRenderInfo) {
   addons.getChannel().emit(RENDER_INFO_EVENT, info);
 }
 
 /**
- * Reports a story that failed before its render reached the canvas: a loader,
- * `beforeEach`, a decorator or the request to the server. Storybook doesn't
- * call the renderer for the first two, so this follows the events it sends for
- * every failure. An error after the render, as in a play function, leaves the
- * render in the panel.
+ * Reports a story that failed before its render reached the canvas: its file
+ * didn't load, or the preview's setup, a loader, `beforeEach`, a decorator or
+ * the request to the server failed. Storybook doesn't call the renderer for most
+ * of these, so this follows the events it sends for every failure. An error after
+ * the render, as in a play function, leaves the render in the panel.
  */
 export async function reportStoryFailures() {
   const channel = await addons.ready();
@@ -62,6 +72,23 @@ export async function reportStoryFailures() {
       error = undefined;
     } else if (newPhase === 'errored' && error !== undefined && !renderReported) {
       reportFailedRender(storyId, error);
+    }
+  });
+
+  // A story file that doesn't load. The event has no error, and no story when
+  // the URL names none.
+  channel.on(STORY_MISSING, (storyId?: unknown) => {
+    if (typeof storyId === 'string') {
+      reportFailedRender(storyId, "Storybook couldn't load this story. The canvas shows the error.");
+    }
+  });
+  // A preview that fails to start, as in `beforeAll`. The event doesn't name a
+  // story, and Storybook may not have selected one yet, but the iframe's URL does.
+  channel.on(CONFIG_ERROR, (configError: Error) => {
+    const storyId = new URLSearchParams(window.location.search).get('id');
+
+    if (storyId) {
+      reportFailedRender(storyId, configError.message);
     }
   });
 }

@@ -5,7 +5,7 @@ description: See the HTML, islands, styles and render time behind an Astro story
 
 The **Astro** tab, next to Controls and Actions, shows what the server produced for the story on the canvas. Use it when a story looks wrong: your browser's dev tools show the page after scripts ran and the preview moved the CSS, and this shows what Astro sent. There's nothing to set up.
 
-The tab appears on Astro stories, not on [framework component stories](/writing-stories/framework-components/) that set `parameters.renderer`.
+It only has details for Astro stories. On a [framework component story](/writing-stories/framework-components/) that sets `parameters.renderer`, or a story that returns plain HTML, it says so instead.
 
 ## What it shows
 

@@ -29,9 +29,9 @@ DevTools shows the DOM after scripts ran, and after the renderer moved a story's
 
 **Decision 1: It ships in the framework, on by default.** `preset.ts` exports `managerEntries`, which Storybook's manager builder collects from framework presets as it does from addons.
 
-**Decision 2: The tab only shows on Astro stories.** `disabled` returns true when `parameters.renderer` is anything but `'astro'`, which the renderer sets on every story. Storybook itself applies `parameters.astroPanel.disable` through the panel's `paramKey`.
+**Decision 2: The tab stays on framework stories, with a message.** Storybook leaves a hidden panel selected, so hiding the tab there would leave the addon area blank when moving from an Astro story to a React one, and selecting another panel would lose the user's choice. The panel reads `parameters.renderer`, which the renderer sets to `'astro'` on every story that doesn't name a framework. Storybook itself applies `parameters.astroPanel.disable` through the panel's `paramKey`.
 
-**Decision 3: One event per render that reached the canvas, in story view only.** A render that a newer one replaced, or whose story Storybook removed, sends nothing. A Docs page would send every story's HTML to a panel it doesn't show.
+**Decision 3: One event per render that reached the canvas, in story view only.** A render that a newer one replaced, or whose story Storybook removed, sends nothing. A Docs page would send every story's HTML to a panel it doesn't show. A story that returned an HTML string or a DOM node, with no Astro decorator around it, sends an event with `notAstro`, so an earlier Astro render doesn't stay in the panel.
 
 **Decision 4: The panel renders only while it's visible, and starts from the last event.** Storybook keeps every panel mounted and passes each one `active: true`, also behind another tab, so highlighting a story's HTML there would slow down every edit. An `IntersectionObserver` tells when the panel can be seen, which also covers a closed addon area and a tab shown by default. When it appears, the panel subscribes and then reads `channel.last(event)`, so it doesn't miss a render. It ignores an event for another story.
 
@@ -41,7 +41,7 @@ DevTools shows the DOM after scripts ran, and after the renderer moved a story's
 
 **Decision 7: Astro's own additions are left out of the HTML.** The inline `astro-island` and directive scripts are several KB on every story with an island and bury its markup, as `data-astro-source-*` attributes do in dev.
 
-**Decision 8: A failed render replaces the last one.** The panel shows the error, so it never presents an old render as current. Dev's render response carries its error. For anything thrown before the render reaches the canvas (a loader, `beforeEach`, a decorator, the request), `reportStoryFailures` follows Storybook's own error events, since Storybook doesn't call the renderer when a loader throws. An error after the render, as in a play function, leaves the render in the panel.
+**Decision 8: A failed render replaces the last one.** The panel shows the error, so it never presents an old render as current. Dev's render response carries its error. For anything thrown before the render reaches the canvas (a loader, `beforeEach`, a decorator, the request), `reportStoryFailures` follows Storybook's own error events, since Storybook doesn't call the renderer when a loader throws. The same goes for a story file that no longer loads (`STORY_MISSING`, which carries no error, so the panel points to the canvas) and a preview that fails to start, as in `beforeAll` (`CONFIG_ERROR`, which names no story, so the ID comes from the iframe's URL). An error after the render, as in a play function, leaves the render in the panel.
 
 **Decision 9: HTML over 50,000 characters isn't highlighted.** Storybook's `SyntaxHighlighter` takes about 0.35 s for 50 KB and over 12 s for 200 KB. As plain text, 1 MB takes about 0.5 s.
 
@@ -51,6 +51,7 @@ DevTools shows the DOM after scripts ran, and after the renderer moved a story's
 
 ## Known Limitations
 
+- When `.storybook/preview.js` itself fails to load, as with a syntax error, no preview code runs and the canvas is blank. Nothing can tell the panel, so it keeps the last render until the file is fixed.
 - An island inside a slot its parent didn't render isn't listed. Astro keeps it in a `<template>`, and it doesn't hydrate unless the parent shows the slot.
 - On Cloudflare Workers the clock stops while code runs, so a render without I/O measures zero and its server time is left out.
 - `ISLAND_SCRIPT` in `renderInfo.ts` recognizes Astro's scripts by their code. If Astro rewrites them, they show in the HTML again.

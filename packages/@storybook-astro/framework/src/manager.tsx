@@ -3,7 +3,7 @@
 // compiles the JSX to `React.createElement`, which every version provides.
 import React, { memo, useEffect, useRef, useState, type ReactNode } from 'react';
 import { AddonPanel, SyntaxHighlighter } from 'storybook/internal/components';
-import { addons, types, useChannel, useStorybookApi, useStorybookState } from 'storybook/manager-api';
+import { addons, types, useChannel, useParameter, useStorybookApi, useStorybookState } from 'storybook/manager-api';
 import { styled } from 'storybook/theming';
 import type { styled as Styled } from 'storybook/theming/emotion';
 import {
@@ -79,6 +79,8 @@ function WhileVisible({ children }: { children: ReactNode }) {
 function AstroPanel() {
   const { storyId } = useStorybookState();
   const api = useStorybookApi();
+  // The renderer sets 'astro' on every story that doesn't name another one.
+  const renderer = useParameter('renderer', 'astro');
   const [info, setInfo] = useState<AstroRenderInfo>();
 
   useChannel({ [RENDER_INFO_EVENT]: setInfo });
@@ -86,8 +88,16 @@ function AstroPanel() {
   // missed. This runs after useChannel's effect, so no event falls in between.
   useEffect(() => setInfo(api.getChannel()?.last(RENDER_INFO_EVENT)?.[0]), [api]);
 
+  if (renderer !== 'astro') {
+    return <Message>This story renders with {renderer}, not Astro, so there's nothing to show here.</Message>;
+  }
+
   if (!info || info.storyId !== storyId) {
     return <Message>This story hasn't rendered an Astro component yet.</Message>;
+  }
+
+  if (info.notAstro) {
+    return <Message>This story returned HTML, not an Astro component, so there's nothing to show here.</Message>;
   }
 
   if (info.error !== undefined) {
@@ -221,10 +231,10 @@ addons.register('storybook-astro', () => {
   addons.add('storybook-astro/panel', {
     title: 'Astro',
     type: types.PANEL,
-    // `parameters.astroPanel.disable` hides the tab.
+    // `parameters.astroPanel.disable` hides the tab. Framework stories keep it:
+    // Storybook leaves a hidden tab selected, so the addon area would go blank
+    // when moving to one from an Astro story.
     paramKey: 'astroPanel',
-    // The renderer sets 'astro' on every story, so any other value is a framework story.
-    disabled: (parameters) => (parameters?.renderer ?? 'astro') !== 'astro',
     render: ({ active }) => (
       <AddonPanel active={Boolean(active)}>
         <WhileVisible>

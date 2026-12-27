@@ -1,13 +1,15 @@
 // @vitest-environment happy-dom
 import { Channel } from 'storybook/internal/channels';
 import {
+  CONFIG_ERROR,
   STORY_ERRORED,
+  STORY_MISSING,
   STORY_RENDER_PHASE_CHANGED,
   STORY_THREW_EXCEPTION
 } from 'storybook/internal/core-events';
 import { addons } from 'storybook/internal/preview-api';
 import { beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
-import { reportRender, reportStoryFailures } from './reportRender.ts';
+import { reportNonAstroRender, reportRender, reportStoryFailures } from './reportRender.ts';
 import { RENDER_INFO_EVENT, type AstroRenderInfo } from './types.ts';
 
 vi.mock('virtual:storybook-astro-renderer', () => ({ renderMode: 'dev' }));
@@ -66,4 +68,36 @@ describe('a story that fails', () => {
 
     expect(infos).toEqual([expect.objectContaining({ html: '<p></p>' })]);
   });
+
+  test('after returning an HTML string keeps saying it rendered no Astro component', () => {
+    enterPhase('loading');
+    reportNonAstroRender('card--default');
+    enterPhase('playing');
+    throwException('play failed');
+
+    expect(infos).toEqual([expect.objectContaining({ notAstro: true })]);
+  });
+
+  test('because its file no longer loads replaces the last render', () => {
+    enterPhase('loading');
+    finishRender();
+    channel.emit(STORY_MISSING, 'card--default');
+
+    expect(infos[1]).toMatchObject({ storyId: 'card--default', html: '', error: expect.stringContaining('load') });
+  });
+
+  test('because the preview fails to start replaces the last render with its error', () => {
+    window.history.replaceState({}, '', '/iframe.html?id=card--default&viewMode=story');
+    enterPhase('loading');
+    finishRender();
+    channel.emit(CONFIG_ERROR, new Error('beforeAll failed'));
+
+    expect(infos[1]).toMatchObject({ storyId: 'card--default', html: '', error: 'beforeAll failed' });
+  });
+});
+
+test('a URL that names no story reports nothing', () => {
+  channel.emit(STORY_MISSING);
+
+  expect(infos).toEqual([]);
 });

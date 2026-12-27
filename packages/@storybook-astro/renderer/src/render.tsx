@@ -17,7 +17,7 @@ import type {
 import { serializeAstroComponentMarkers } from './astroComponentMarker';
 import { isDecoratedTree } from './decoratedTree';
 import { splitStoryArgs } from './slotArgs.ts';
-import { reportFailedRender, reportRender, reportStoryFailures } from './reportRender.ts';
+import { reportFailedRender, reportNonAstroRender, reportRender, reportStoryFailures } from './reportRender.ts';
 import {
   addStylesheetBeforeStoryStyles,
   putStoryStylesInHead,
@@ -373,6 +373,10 @@ export async function renderToCanvas(
   shownRenderByCanvas.delete(canvasElement);
   hideRenderLoadingIndicator(canvasElement);
   releaseCanvasHeight(canvasElement);
+
+  if (storyContext?.viewMode === 'story' && (typeof element === 'string' || element instanceof window.Node)) {
+    reportNonAstroRender(storyContext.id);
+  }
 
   if (typeof element === 'string') {
     canvasElement.innerHTML = element;

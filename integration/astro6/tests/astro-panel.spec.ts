@@ -20,7 +20,7 @@ test('the Astro panel shows what a prerendered story ships', async ({ page }) =>
   await expect(html).not.toContainText('customElements');
 });
 
-test('the Astro panel follows the story, and is not there for a React story', async ({ page }) => {
+test('the Astro panel follows the story, and has a message for a React story', async ({ page }) => {
   await page.goto('/?path=/story/astro-code-tabs--react-hydrated');
   await page.getByRole('tab', { name: 'Astro', exact: true }).click();
   await expect(page.getByRole('region', { name: 'Islands' })).toContainText('ReactCodeTabs');
@@ -28,8 +28,7 @@ test('the Astro panel follows the story, and is not there for a React story', as
   await page.locator('[data-item-id="astro-code-tabs--vue-hydrated"]').click();
   await expect(page.getByRole('region', { name: 'Islands' })).toContainText('VueCodeTabs');
 
+  // Storybook keeps the tab selected, so without a message the addon area would be blank.
   await page.goto('/?path=/story/react-counter--default');
-  await expect(page.getByRole('tab', { name: 'Controls' })).toBeVisible();
-  await expect(page.frameLocator('#storybook-preview-iframe').getByRole('button').first()).toBeVisible();
-  await expect(page.getByRole('tab', { name: 'Astro', exact: true })).toHaveCount(0);
+  await expect(page.getByText('This story renders with react, not Astro')).toBeVisible();
 });

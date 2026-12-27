@@ -1149,6 +1149,20 @@ describe('telling the Astro panel about a render', () => {
     expect(infos).toEqual([]);
   });
 
+  test('a story that returns an HTML string or a DOM node replaces the last render', async () => {
+    for (const element of ['<p>plain</p>', document.createElement('p')]) {
+      const context = storyContext(() => element, {});
+
+      context.storyContext.viewMode = 'story';
+      await renderToCanvas(context, canvas);
+    }
+
+    expect(infos).toEqual([
+      expect.objectContaining({ storyId: 'card--default', notAstro: true, html: '' }),
+      expect.objectContaining({ storyId: 'card--default', notAstro: true, html: '' })
+    ]);
+  });
+
   test('a failed render in dev replaces the last one with its error', async () => {
     server.render.mockResolvedValueOnce({ html: '<pre>title is required</pre>', styles: [], error: 'title is required' });
     await renderToCanvas(astroStory(), canvas);
