@@ -1,9 +1,11 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { RenderContext } from 'storybook/internal/types';
-import type { AstroRenderer } from './types.ts';
+import { Channel } from 'storybook/internal/channels';
+import { addons } from 'storybook/internal/preview-api';
+import { RENDER_INFO_EVENT, type AstroRenderer } from './types.ts';
 
-const server = vi.hoisted(() => ({ render: vi.fn() }));
+const server = vi.hoisted(() => ({ render: vi.fn(), renderMode: 'dev' }));
 
 type FrameworkRenderContext = {
   forceRemount: boolean;
@@ -121,7 +123,14 @@ const frameworks = vi.hoisted(() => {
 });
 
 vi.mock('astro:scripts/page.js', () => ({}));
-vi.mock('virtual:storybook-astro-renderer', () => ({ init: undefined, applyStyles: undefined, render: server.render }));
+vi.mock('virtual:storybook-astro-renderer', () => ({
+  init: undefined,
+  applyStyles: undefined,
+  render: server.render,
+  get renderMode() {
+    return server.renderMode;
+  }
+}));
 vi.mock('virtual:storybook-renderer-fallback', () => ({
   react: frameworks.react,
   solid: frameworks.solid
@@ -1057,5 +1066,105 @@ describe('when Storybook leaves an Astro story while the server renders it', () 
     expect(context.showError).toHaveBeenCalledWith(
       expect.objectContaining({ title: 'Unable to reach Astro rendering server.' })
     );
+  });
+});
+
+describe('telling the Astro panel about a render', () => {
+  const infos: unknown[] = [];
+  const recordInfo = (info: unknown) => infos.push(info);
+
+  beforeEach(() => {
+    infos.length = 0;
+    server.renderMode = 'dev';
+    addons.setChannel(new Channel({ transport: { setHandler: () => {}, send: () => {} } }));
+    addons.getChannel().on(RENDER_INFO_EVENT, recordInfo);
+  });
+
+  /** An Astro story as the canvas shows it, or a Docs page. */
+  function astroStory({ viewMode = 'story', abortSignal }: { viewMode?: string; abortSignal?: AbortSignal } = {}) {
+    const component = astroComponent();
+    const context = storyContext(() => component, {}, abortSignal);
+
+    context.storyContext.viewMode = viewMode as 'story' | 'docs';
+
+    return context;
+  }
+
+  test('sends what the render produced and how long it took', async () => {
+    server.render.mockResolvedValueOnce({ ...storyResponse('card'), serverMs: 12 });
+    await renderToCanvas(astroStory(), canvas);
+
+    expect(infos).toEqual([
+      {
+        storyId: 'card--default',
+        mode: 'dev',
+        html: '<div>card</div>',
+        islands: [],
+        styles: [{ source: 'Inline', bytes: 8 }],
+        serverMs: 12,
+        roundTripMs: expect.any(Number)
+      }
+    ]);
+  });
+
+  test('a static build sends no times, since its stories were rendered at build time', async () => {
+    server.renderMode = 'static';
+    serverRespondsWith('card');
+    await renderToCanvas(astroStory(), canvas);
+
+    expect(infos).toEqual([expect.objectContaining({ mode: 'static', serverMs: undefined, roundTripMs: undefined })]);
+  });
+
+  test('sends one event for two renders when a newer one takes the canvas over', async () => {
+    const slowRender = serverWaits();
+    const first = renderToCanvas(astroStory(), canvas);
+
+    serverRespondsWith('second');
+    await renderToCanvas(astroStory(), canvas);
+    slowRender.respond('first');
+    await first;
+
+    expect(infos).toEqual([expect.objectContaining({ html: '<div>second</div>' })]);
+  });
+
+  test('sends nothing for a story Storybook removed, on success or failure', async () => {
+    for (const settle of ['respond', 'fail'] as const) {
+      const story = new AbortController();
+      const slowRender = serverWaits();
+      const rendering = renderToCanvas(astroStory({ abortSignal: story.signal }), canvas);
+
+      story.abort();
+      slowRender[settle]('card' as never);
+      await rendering;
+    }
+
+    expect(infos).toEqual([]);
+  });
+
+  test('sends nothing from a Docs page or for a framework story', async () => {
+    serverRespondsWith('card');
+    await renderToCanvas(astroStory({ viewMode: 'docs' }), canvas);
+    await renderFrameworkStory(canvas, 'react', 'react story');
+
+    expect(infos).toEqual([]);
+  });
+
+  test("a failed render replaces the last one, whether dev's response reports it or the request fails", async () => {
+    const failed = (error: string) => expect.objectContaining({ error, html: '', islands: [], styles: [] });
+
+    server.render.mockResolvedValueOnce({ html: '<pre>title is required</pre>', styles: [], error: 'title is required' });
+    await renderToCanvas(astroStory(), canvas);
+
+    server.render.mockRejectedValueOnce(new Error('Server responded with 500'));
+    await expect(renderToCanvas(astroStory(), canvas)).rejects.toThrow('500');
+
+    const throwingStory = astroStory();
+
+    throwingStory.storyFn = () => {
+      throw new Error('decorator failed');
+    };
+    await expect(renderToCanvas(throwingStory, canvas)).rejects.toThrow('decorator failed');
+
+    expect(infos).toEqual([failed('title is required'), failed('Server responded with 500'), failed('decorator failed')]);
   });
 });

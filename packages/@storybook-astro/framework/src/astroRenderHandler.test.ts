@@ -360,7 +360,7 @@ describe('createAstroRenderHandler — depth cap', () => {
 
 describe('createAstroRenderHandler — component styles', () => {
   const stylesNamingEachComponent = async (ids: string[]): Promise<ComponentStyles> => ({
-    stylesheets: ids.map((id) => ({ css: `/* ${id} */`, moduleId: id })),
+    stylesheets: ids.map((id) => ({ css: `/* ${id} */`, source: id })),
     failures: []
   });
 
@@ -388,7 +388,7 @@ describe('createAstroRenderHandler — component styles', () => {
     // CSS comes after the decorator's, as a page's does after its layout's.
     expect(loadComponentStyles).toHaveBeenCalledWith(['Wrapper.astro', 'Panel.astro', 'Icon.astro', 'Badge.astro']);
     expect(styles).toEqual(
-      ['Wrapper.astro', 'Panel.astro', 'Icon.astro', 'Badge.astro'].map((id) => ({ css: `/* ${id} */`, moduleId: id }))
+      ['Wrapper.astro', 'Panel.astro', 'Icon.astro', 'Badge.astro'].map((id) => ({ css: `/* ${id} */`, source: id }))
     );
     expect(html).toMatch(/^<Wrapper\.astro/);
   });
@@ -541,4 +541,22 @@ describe('createAstroRenderHandler — component styles', () => {
     await render('card--real', { node });
     expect(loadModule).toHaveBeenCalledWith('Wrapper.astro');
   });
+});
+
+test("a render's server time leaves out its wait for the render before it", async () => {
+  const { handler } = createHandler({
+    components: { 'Slow.astro': fakeComponent('Slow.astro'), 'Fast.astro': fakeComponent('Fast.astro') },
+    renderToString: async (component) => {
+      if (component.moduleId === 'Slow.astro') {
+        await new Promise((resolve) => setTimeout(resolve, 200));
+      }
+
+      return '';
+    }
+  });
+
+  const [slow, fast] = await Promise.all([handler({ component: 'Slow.astro' }), handler({ component: 'Fast.astro' })]);
+
+  expect(slow.serverMs).toBeGreaterThan(150);
+  expect(fast.serverMs).toBeLessThan(150);
 });

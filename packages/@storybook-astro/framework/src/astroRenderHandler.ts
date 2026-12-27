@@ -126,7 +126,7 @@ export function createAstroRenderHandler(options: CreateAstroRenderHandlerOption
     }
   }
 
-  return async function handler(data: HandlerProps): Promise<StoryRender> {
+  return async function handler(data: HandlerProps): Promise<StoryRender & { serverMs: number }> {
     // Validate before the render queue so a malformed decorator tree rejects
     // immediately with a clear error instead of consuming a queue slot.
     if (data.node !== undefined) {
@@ -134,6 +134,8 @@ export function createAstroRenderHandler(options: CreateAstroRenderHandlerOption
     }
 
     const executeRender = async () => {
+      const startedAt = performance.now();
+
       return runWithStoryRules(
         {
           story: data.story,
@@ -224,7 +226,9 @@ export function createAstroRenderHandler(options: CreateAstroRenderHandlerOption
             .filter(([moduleId, isFactory]) => isFactory || loadedComponentIds.has(moduleId))
             .map(([moduleId]) => moduleId);
 
-          return { html, styles: await loadStylesOrWarn(renderedComponentIds) };
+          const styles = await loadStylesOrWarn(renderedComponentIds);
+
+          return { html, styles, serverMs: performance.now() - startedAt };
         }
       );
     };

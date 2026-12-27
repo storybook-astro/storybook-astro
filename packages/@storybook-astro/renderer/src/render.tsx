@@ -1,4 +1,4 @@
-import { simulateDOMContentLoaded, simulatePageLoad } from 'storybook/internal/preview-api';
+import { addons, simulateDOMContentLoaded, simulatePageLoad } from 'storybook/internal/preview-api';
 import type {
   ArgsStoryFn,
   Renderer,
@@ -8,10 +8,18 @@ import type {
 } from 'storybook/internal/types';
 import { dedent } from 'ts-dedent';
 import 'astro:scripts/page.js';
-import type { AstroComponentFactory, AstroComponentSlot, AstroRenderer, SlotValue } from './types';
+import {
+  RENDER_INFO_EVENT,
+  type AstroComponentFactory,
+  type AstroComponentSlot,
+  type AstroRenderer,
+  type AstroRenderInfo,
+  type SlotValue
+} from './types';
 import { serializeAstroComponentMarkers } from './astroComponentMarker';
 import { isDecoratedTree } from './decoratedTree';
 import { splitStoryArgs } from './slotArgs.ts';
+import { describeRender } from './renderInfo.ts';
 import {
   addStylesheetBeforeStoryStyles,
   putStoryStylesInHead,
@@ -283,6 +291,7 @@ export async function renderToCanvas(
     // waiting on the server, should stay over it.
     hideRenderLoadingIndicator(canvasElement);
     releaseCanvasHeight(canvasElement);
+    reportFailedRender(storyContext, error);
     throw error;
   }
 
@@ -323,6 +332,8 @@ export async function renderToCanvas(
         latestRenderByCanvas.get(canvasElement) === thisRender &&
         !renderWasAbandoned(canvasElement, canvasWasConnected, storyContext.abortSignal)
       ) {
+        reportFailedRender(storyContext, error);
+
         if (!isAstroServerUnavailableError(error)) {
           throw error;
         }
@@ -496,6 +507,7 @@ async function renderAstroToCanvas(
   const { props: componentArgs, slots } = splitStoryArgs(args, storyContext?.initialArgs);
   const decoratedTree = isDecoratedTree(element) ? element : undefined;
 
+  const requestedAt = performance.now();
   const response = await serverResponseUnlessAborted(astroRenderer.render({
     component: rootComponent.moduleId,
     args: serializeAstroComponentMarkers(componentArgs) as Record<string, unknown>,
@@ -509,6 +521,8 @@ async function renderAstroToCanvas(
         }
       : undefined
   }, { signal: abortSignal }), abortSignal);
+
+  const roundTripMs = performance.now() - requestedAt;
 
   // A newer render into this canvas started while this one waited on the
   // server, so this response is out of date.
@@ -532,6 +546,46 @@ async function renderAstroToCanvas(
   canvasElement.innerHTML = hoistStylesheetLinks(response.html, canvasElement.ownerDocument, storyContext?.viewMode);
   shownRenderByCanvas.set(canvasElement, renderToken);
   invokeScriptTags(canvasElement);
+
+  if (response.error !== undefined) {
+    reportFailedRender(storyContext, response.error);
+  } else {
+    reportRender(storyContext, () => ({
+      ...describeRender(response),
+      serverMs: response.serverMs,
+      // A static build reads every story from one file, so its time says nothing about this story.
+      roundTripMs: astroRenderer.renderMode === 'static' ? undefined : roundTripMs
+    }));
+  }
+}
+
+/**
+ * Tells the Astro panel what a render produced. Story view only: the panel
+ * isn't there on a Docs page, which would send every story's HTML.
+ */
+function reportRender(
+  storyContext: StoryContext<AstroRenderer> | undefined,
+  describe: () => Omit<AstroRenderInfo, 'storyId' | 'mode'>
+) {
+  if (storyContext?.viewMode !== 'story') {
+    return;
+  }
+
+  addons.getChannel().emit(RENDER_INFO_EVENT, {
+    storyId: storyContext.id,
+    mode: astroRenderer.renderMode,
+    ...describe()
+  } satisfies AstroRenderInfo);
+}
+
+/** Replaces the last render in the panel, so it doesn't show an old one as current. */
+function reportFailedRender(storyContext: StoryContext<AstroRenderer> | undefined, error: unknown) {
+  reportRender(storyContext, () => ({
+    html: '',
+    islands: [],
+    styles: [],
+    error: error instanceof Error ? error.message : String(error)
+  }));
 }
 
 /**

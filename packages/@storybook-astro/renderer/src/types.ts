@@ -89,8 +89,8 @@ export type StoryStylesheet = {
   css: string;
   /** The `<style>` element's own attributes as Astro wrote them, such as `media="print"`. */
   attributes?: string;
-  /** The module Vite compiled the CSS from. Only known in dev and component tests. */
-  moduleId?: string;
+  /** Where the CSS came from, for the Astro panel: a source file in dev, a built file in a static build. */
+  source?: string;
 };
 
 /** A rendered story: its markup, and its CSS in cascade order (#235). */
@@ -104,7 +104,49 @@ export type RenderResponseMessage = {
   type: 'astro:render:response';
   data: StoryRender & {
     id: string;
+    /** How long the server worked on the render, without the time it waited for other renders. */
+    serverMs?: number;
+    /** Dev answers a failed render with HTML that shows the error; this is its message. */
+    error?: string;
   };
+};
+
+export type RenderMode = 'dev' | 'static' | 'server';
+
+/** The preview sends the Astro panel an {@link AstroRenderInfo} after each render of a story. */
+export const RENDER_INFO_EVENT = 'storybook-astro/render-info';
+
+export type AstroIslandInfo = {
+  name: string;
+  /** Such as `client:visible`. */
+  directive: string;
+  /** What the directive was given, such as a media query. */
+  directiveValue?: string;
+  /** Known in dev, and for `client:only` in a build. */
+  framework?: string;
+  /** The props as indented JSON. */
+  props?: string;
+};
+
+export type AstroStylesheetInfo = {
+  source: string;
+  media?: string;
+  /** Unknown for a linked stylesheet, which the browser loads. */
+  bytes?: number;
+};
+
+export type AstroRenderInfo = {
+  storyId: string;
+  mode: RenderMode;
+  html: string;
+  islands: AstroIslandInfo[];
+  /** In cascade order. */
+  styles: AstroStylesheetInfo[];
+  serverMs?: number;
+  /** From sending the render request to having its response. Not set in a static build. */
+  roundTripMs?: number;
+  /** Why the render failed. The other details are then empty. */
+  error?: string;
 };
 
 export type RenderRequestMessage = {

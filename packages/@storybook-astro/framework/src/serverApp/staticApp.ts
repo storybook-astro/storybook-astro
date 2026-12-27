@@ -289,7 +289,10 @@ export async function toStoryRender(
       if (href) {
         const media = /\bmedia="[^"]*"/.exec(tag)?.[0];
 
-        styles.push(readFile(resolve(options.outDir, href), 'utf-8').then((linked) => storyStylesheet(linked, media)));
+        styles.push(readFile(resolve(options.outDir, href), 'utf-8').then((linked) => ({
+          ...storyStylesheet(linked, media),
+          source: basename(href)
+        })));
 
         return '';
       }

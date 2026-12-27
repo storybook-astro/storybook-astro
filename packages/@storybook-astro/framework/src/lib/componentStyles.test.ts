@@ -374,8 +374,8 @@ describe('loadComponentStyles', () => {
     const { server } = createFakeServer({ imports: { 'Card.astro': ['card.css', styleOf('Card.astro')] } });
 
     expect((await loadStyles(server, ['Card.astro'])).stylesheets).toEqual([
-      { css: '/* card.css */', moduleId: 'card.css' },
-      { css: `/* ${styleOf('Card.astro')} */`, moduleId: styleOf('Card.astro') }
+      { css: '/* card.css */', source: 'card.css' },
+      { css: `/* ${styleOf('Card.astro')} */`, source: styleOf('Card.astro') }
     ]);
   });
 

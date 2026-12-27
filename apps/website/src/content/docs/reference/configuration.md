@@ -437,6 +437,10 @@ export default {
 };
 ```
 
+### `parameters.astroPanel`
+
+Set `disable: true` on a story, a component or the whole project to hide the [Astro tab](/guides/astro-panel/).
+
 ## `package.json` scripts
 
 Astro projects already use `dev` and `build` for `astro dev` and `astro build`, so give Storybook its own script names:
