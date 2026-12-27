@@ -62,7 +62,7 @@ describe('toStoryRender', () => {
 
   test('a style that only applies inside its element stays there: a template or a noscript', async () => {
     const html =
-      '<my-card><template shadowrootmode="open"><style>p{color:red}</style><p>Hi</p></template></my-card><noscript><style>.a{b:c}</style></noscript>';
+      '<my-card><template shadowrootmode="open"><style>p{color:red}</style><p>Hi</p></template></my-card><noscript><style>.a{b:c}</style><link rel="stylesheet" href="./_astro/no-js.css"></noscript>';
 
     expect(await storyRender(`${html}<style>.b{c:d}</style>`)).toEqual({ html, styles: [{ css: '.b{c:d}' }] });
   });

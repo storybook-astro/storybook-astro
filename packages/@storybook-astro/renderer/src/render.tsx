@@ -565,7 +565,11 @@ function syncServerRenderedStylesheets(
   viewMode?: string
 ) {
   const nextHrefs = new Set<string>();
-  const stylesheetLinks = Array.from(fragment.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]'));
+  // A template parses `<noscript>` content as elements, but a link in one only
+  // applies with JavaScript off, so it stays where it is.
+  const stylesheetLinks = Array.from(
+    fragment.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]')
+  ).filter((link) => !link.closest('noscript'));
 
   stylesheetLinks.forEach((link) => {
     const href = link.getAttribute('href');

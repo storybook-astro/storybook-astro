@@ -316,6 +316,21 @@ describe('rendering an Astro story', () => {
 
     await teardown?.();
   });
+
+  test('moves stylesheet links to the head, but leaves one inside a noscript in the story', async () => {
+    const noscript = '<noscript><link rel="stylesheet" href="./no-js.css"></noscript>';
+
+    server.render.mockResolvedValueOnce({
+      html: `<link rel="stylesheet" href="./card.css">${noscript}<div>card</div>`,
+      styles: []
+    });
+    await renderAstro(canvas);
+
+    const headLinks = Array.from(document.head.querySelectorAll('link[rel="stylesheet"]'));
+
+    expect(headLinks.map((link) => link.getAttribute('href'))).toEqual(['./card.css']);
+    expect(canvas.innerHTML).toBe(`${noscript}<div>card</div>`);
+  });
 });
 
 describe('the teardown renderToCanvas returns for an Astro story', () => {
