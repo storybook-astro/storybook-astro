@@ -164,7 +164,7 @@ A story renders unstyled or partly styled, or looks different from the same comp
 
 **How story CSS works:**
 
-A story gets the CSS an Astro page would get for the components it renders: their `<style>` blocks, and the stylesheets they and the modules they import pull in. That covers the story's `component`, components passed in its args, slots or decorators, and anything they import, dynamic `import()` and `import.meta.glob` included. In dev and static builds, the CSS arrives with the rendered HTML as `<style data-storybook-astro-styles>` elements and moves into the preview's `<head>`. In server builds, a story's stylesheets arrive as `<link rel="stylesheet">` elements the preview adds to the `<head>` with a `data-storybook-astro-style` attribute, and since each story file has one render page, a story also gets the CSS of the other Astro components its story file renders.
+A story gets the CSS an Astro page would get for the components it renders: their `<style>` blocks, and the stylesheets they and the modules they import pull in. That covers the story's `component`, components passed in its args, slots or decorators, and anything they import, dynamic `import()` and `import.meta.glob` included. In dev and static builds, the CSS arrives with the rendered HTML, and the preview adds it to the `<head>` as `<style data-storybook-astro-styles>` elements. In server builds, a story's stylesheets arrive as `<link rel="stylesheet">` elements the preview adds to the `<head>` with a `data-storybook-astro-style` attribute, and since each story file has one render page, a story also gets the CSS of the other Astro components its story file renders.
 
 **Solution:**
 

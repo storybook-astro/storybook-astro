@@ -152,7 +152,7 @@ export default {
 
 `storybook build` supports two Astro render modes:
 
-- `static` (default): pre-renders Astro stories into `astro-prerendered-stories.json` and serves without a render server
+- `static` (default): pre-renders Astro stories into `astro-story-renders.json` and serves without a render server
 - `server`: renders Astro stories on request, so Controls work in production. `storybook build` also builds a render app with `astro build`, your `astro.config` and the Astro adapter you pass, and serves the Storybook UI from the same deployment
 
 ```javascript

@@ -27,7 +27,7 @@ storybook-astro/
 │   │       └── src/
 │   │           ├── render.tsx            # render(), renderToCanvas()
 │   │           ├── decorators.ts         # applyDecorators
-│   │           ├── storyStyles.ts        # Moves story CSS into the iframe head
+│   │           ├── storyStyles.ts        # Puts story CSS in the iframe head
 │   │           ├── renderLoadingIndicator.ts
 │   │           ├── slotArgs.ts           # Per-slot controls
 │   │           ├── extractArgTypes.ts

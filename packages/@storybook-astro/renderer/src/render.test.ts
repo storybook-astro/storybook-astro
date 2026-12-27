@@ -184,17 +184,16 @@ function renderFrameworkStory(
   return renderToCanvas({ ...context, forceRemount }, canvas);
 }
 
-/** A story's response: one CSS block per class name, then markup naming the last one. */
-function storyHtml(classNames: string | string[]) {
+/** A story's response: one stylesheet per class name, and markup naming the last one. */
+function storyResponse(classNames: string | string[]) {
   const names = typeof classNames === 'string' ? [classNames] : classNames;
-  const styles = names.map((name) => `<style data-storybook-astro-styles>.${name} {}</style>`).join('');
 
-  return `${styles}<div>${names[names.length - 1]}</div>`;
+  return { html: `<div>${names[names.length - 1]}</div>`, styles: names.map((name) => ({ css: `.${name} {}` })) };
 }
 
 /** Has the next server render answer with this story's CSS and markup. */
 function serverRespondsWith(classNames: string | string[]) {
-  server.render.mockResolvedValueOnce({ html: storyHtml(classNames) });
+  server.render.mockResolvedValueOnce(storyResponse(classNames));
 }
 
 /** Holds the next server render until the test answers or fails it. */
@@ -204,7 +203,7 @@ function serverWaits() {
 
   server.render.mockReturnValueOnce(
     new Promise((resolve, reject) => {
-      respond = (classNames) => resolve({ html: storyHtml(classNames) });
+      respond = (classNames) => resolve(storyResponse(classNames));
       fail = (error = new Error('Render failed')) => reject(error);
     })
   );
@@ -316,6 +315,21 @@ describe('rendering an Astro story', () => {
     expect(detachedCanvas.innerHTML).toBe('<div>first</div>');
 
     await teardown?.();
+  });
+
+  test('moves stylesheet links to the head, but leaves one inside a noscript in the story', async () => {
+    const noscript = '<noscript><link rel="stylesheet" href="./no-js.css"></noscript>';
+
+    server.render.mockResolvedValueOnce({
+      html: `<link rel="stylesheet" href="./card.css">${noscript}<div>card</div>`,
+      styles: []
+    });
+    await renderAstro(canvas);
+
+    const headLinks = Array.from(document.head.querySelectorAll('link[rel="stylesheet"]'));
+
+    expect(headLinks.map((link) => link.getAttribute('href'))).toEqual(['./card.css']);
+    expect(canvas.innerHTML).toBe(`${noscript}<div>card</div>`);
   });
 });
 
@@ -823,7 +837,7 @@ describe('while an Astro story renders', () => {
       return insertScript.call(this, newChild, oldChild);
     });
 
-    server.render.mockResolvedValueOnce({ html: '<div>second</div><script>measureLayout()</script>' });
+    server.render.mockResolvedValueOnce({ html: '<div>second</div><script>measureLayout()</script>', styles: [] });
     await renderAstro(canvas);
 
     expect(heightWhenScriptsRan).toEqual(['']);

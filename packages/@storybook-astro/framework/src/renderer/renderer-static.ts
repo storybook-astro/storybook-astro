@@ -1,10 +1,10 @@
-import type { RenderComponentInput, RenderResponseMessage } from '@storybook-astro/renderer/types';
+import type { RenderComponentInput, RenderResponseMessage, StoryRender } from '@storybook-astro/renderer/types';
 
-const PRERENDERED_STORIES_FILE = 'astro-prerendered-stories.json';
+const STORY_RENDERS_FILE = 'astro-story-renders.json';
 
 export const isStaticMode = true;
 
-let prerenderedStoriesPromise: Promise<Record<string, string>> | undefined;
+let prerenderedStoriesPromise: Promise<Record<string, StoryRender>> | undefined;
 
 export async function render(data: RenderComponentInput) {
   // eslint-disable-next-line n/no-unsupported-features/node-builtins
@@ -18,9 +18,9 @@ export async function render(data: RenderComponentInput) {
   }
 
   const prerenderedStories = await loadPrerenderedStories();
-  const html = prerenderedStories[storyId];
+  const story = prerenderedStories[storyId];
 
-  if (html === undefined) {
+  if (story === undefined) {
     throw new Error(
       `No prerendered HTML was found for story "${storyId}". Rebuild Storybook static output.`
     );
@@ -28,7 +28,7 @@ export async function render(data: RenderComponentInput) {
 
   return {
     id,
-    html
+    ...story
   } satisfies RenderResponseMessage['data'];
 }
 
@@ -47,11 +47,11 @@ async function loadPrerenderedStories() {
     prerenderedStoriesPromise = fetch(jsonPath).then(async (response) => {
       if (!response.ok) {
         throw new Error(
-          `Failed to load ${PRERENDERED_STORIES_FILE}. Received ${response.status} ${response.statusText}.`
+          `Failed to load ${STORY_RENDERS_FILE}. Received ${response.status} ${response.statusText}.`
         );
       }
 
-      return (await response.json()) as Record<string, string>;
+      return (await response.json()) as Record<string, StoryRender>;
     });
   }
 
@@ -59,5 +59,5 @@ async function loadPrerenderedStories() {
 }
 
 function resolvePrerenderedStoriesUrl() {
-  return new URL(PRERENDERED_STORIES_FILE, window.location.href).toString();
+  return new URL(STORY_RENDERS_FILE, window.location.href).toString();
 }

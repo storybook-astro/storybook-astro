@@ -2,7 +2,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { loadComponentStyles } from './componentStyles.ts';
+import { loadComponentStyles as loadStyles } from './componentStyles.ts';
 import { isAppliedStylesheet, vitePluginCompiledStylesheets } from './compiledStylesheets.ts';
 
 // A fake SSR module graph: each module lists the ids it imports. Like Vite's,
@@ -24,6 +24,13 @@ type FakeModule = {
   /** Set when running the module threw. */
   ssrError?: Error;
 };
+
+/** The CSS each stylesheet shipped, and the failures. */
+async function loadComponentStyles(...args: Parameters<typeof loadStyles>) {
+  const { stylesheets, failures } = await loadStyles(...args);
+
+  return { stylesheets: stylesheets.map(({ css }) => css), failures };
+}
 
 const styleOf = (component: string, index = 0) =>
   `${component}?astro&type=style&index=${index}&lang.css`;
@@ -361,6 +368,15 @@ describe('loadComponentStyles', () => {
     const { stylesheets } = await loadComponentStyles(server, ['Card.astro']);
 
     expect(stylesheets).toEqual(['._label_zyfWi { color: orange; }']);
+  });
+
+  test('names the module each stylesheet came from', async () => {
+    const { server } = createFakeServer({ imports: { 'Card.astro': ['card.css', styleOf('Card.astro')] } });
+
+    expect((await loadStyles(server, ['Card.astro'])).stylesheets).toEqual([
+      { css: '/* card.css */', moduleId: 'card.css' },
+      { css: `/* ${styleOf('Card.astro')} */`, moduleId: styleOf('Card.astro') }
+    ]);
   });
 
   test('ships the stylesheets a component imports, in import order with its style blocks', async () => {

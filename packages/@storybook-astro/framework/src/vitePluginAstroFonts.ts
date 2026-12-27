@@ -138,7 +138,7 @@ export function vitePluginAstroFonts(
       await ensureResolved();
     },
 
-    // In dev, the render middleware prepends the font CSS to every story it
+    // In dev, the render middleware sends the font CSS with every story it
     // returns. Builds don't go through that middleware, so they bake every
     // family's @font-face rules into the iframe head instead: the font CSS
     // variables are then defined on every story, not only where <Font>

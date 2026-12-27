@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { cp, mkdir, readFile, readdir, realpath, rm, stat, writeFile } from 'node:fs/promises';
 import { basename, extname, resolve } from 'node:path';
-import { serializeAstroComponentMarkers, STORY_STYLE_ATTRIBUTE } from '@storybook-astro/renderer/types';
+import { serializeAstroComponentMarkers, type StoryRender, type StoryStylesheet } from '@storybook-astro/renderer/types';
 import type { HandlerProps } from '../astroRenderHandler.ts';
 import {
   composeProductionStoryRequest,
@@ -16,8 +16,12 @@ import { vitePluginServerIslandsInPlace } from '../vite/vitePluginServerIslandsI
 import { buildStoryApp, importSpecifier, relativeStylesheetUrls, serverAppDir } from './build.ts';
 import { staticMiddlewareSource, staticPageSource, storyNodeSource } from './files.ts';
 
-/** What the static renderer reads: each Astro story's HTML, by story id. */
-export const PRERENDERED_STORIES_FILE = 'astro-prerendered-stories.json';
+/**
+ * What the static renderer reads: each Astro story's HTML and CSS, by story id.
+ * Rename it when its format changes: a browser can hold an old copy next to a
+ * new renderer, or the other way round (#235).
+ */
+export const STORY_RENDERS_FILE = 'astro-story-renders.json';
 
 /**
  * Builds static mode's stories at the end of `storybook build`. Each Astro
@@ -25,7 +29,7 @@ export const PRERENDERED_STORIES_FILE = 'astro-prerendered-stories.json';
  * send, then an Astro app renders the requests with `output: 'static'`: one
  * `getStaticPaths` page per set of components a story renders, so a story
  * ships only their styles and scripts. Astro writes each story's HTML; it
- * goes into `astro-prerendered-stories.json`, and Astro's assets into
+ * goes into `astro-story-renders.json`, and Astro's assets into
  * Storybook's output.
  */
 export async function buildStaticApp(options: {
@@ -46,7 +50,7 @@ export async function buildStaticApp(options: {
 
   // A Storybook without Astro stories needs no Astro build.
   if (Object.keys(requests).length === 0) {
-    await writeFile(resolve(staticDir, PRERENDERED_STORIES_FILE), '{}');
+    await writeFile(resolve(staticDir, STORY_RENDERS_FILE), '{}');
 
     return;
   }
@@ -101,8 +105,7 @@ export async function buildStaticApp(options: {
   const fontVariables = await headFontVariables(staticDir);
   // Where the project's `public/` files are served from the site root.
   const publicDir = (await modulePath(resolve(projectDir, 'public'))).replace(/\/$/, '');
-  // Each story's HTML, as the fragment the static renderer injects.
-  const prerendered: Record<string, string> = {};
+  const prerendered: Record<string, StoryRender> = {};
 
   for (const [index, group] of groups.entries()) {
     for (const storyId of group.storyIds) {
@@ -115,17 +118,22 @@ export async function buildStaticApp(options: {
         continue;
       }
 
-      prerendered[storyId] = await copyDevServerFiles(await toStoryFragment(html, { outDir, fontVariables }), {
-        staticDir,
-        publicDir
-      });
+      const story = await toStoryRender(html, { outDir, fontVariables });
+      const withCopiedFiles = (text: string) => copyDevServerFiles(text, { staticDir, publicDir });
+
+      prerendered[storyId] = {
+        html: await withCopiedFiles(story.html),
+        styles: await Promise.all(
+          story.styles.map(async (style) => ({ ...style, css: await withCopiedFiles(style.css) }))
+        )
+      };
     }
   }
 
-  await writeFile(resolve(staticDir, PRERENDERED_STORIES_FILE), JSON.stringify(prerendered));
+  await writeFile(resolve(staticDir, STORY_RENDERS_FILE), JSON.stringify(prerendered));
 
   // Astro's stylesheets, island scripts and images, at the URLs the HTML uses.
-  // The story HTML has its stylesheets inlined by now, so the files can be
+  // The stories have their stylesheets' CSS by now, so the files can be
   // made relative to themselves for those an island loads at runtime.
   await relativeStylesheetUrls(resolve(outDir, '_astro'));
 
@@ -227,60 +235,73 @@ async function headFontVariables(staticDir: string) {
   return new Set([...css.matchAll(/(--[\w-]+)\s*:/g)].map((match) => match[1]));
 }
 
+// Elements that keep the `<style>`s inside them, which only apply there: an
+// inline SVG, a `<template>` (a custom element's shadow root, an island's
+// slot) and a `<noscript>`.
+const KEEPS_ITS_STYLES = new Set(['svg', 'template', 'noscript']);
+
+// A comment, script, textarea, title or style, or any other tag. Each is matched
+// whole, so a tag written in one's text or in an attribute (an iframe's `srcdoc`)
+// isn't taken for one of the page's. An SVG's self-closed `<title/>` has no text.
+const PAGE_TAG =
+  /<!--[\s\S]*?-->|<script\b[\s\S]*?<\/script>|<textarea(?=[\s>])[\s\S]*?<\/textarea\s*>|<title(?=[\s>])(?:"[^"]*"|'[^']*'|[^'">])*(?<!\/)>[\s\S]*?<\/title\s*>|<style(\s(?:"[^"]*"|'[^']*'|[^'">])*)?>([\s\S]*?)<\/style>|<(\/?[a-zA-Z][\w-]*)(?:"[^"]*"|'[^']*'|[^'">])*>/g;
+
 /**
  * One page of Astro's output as the static renderer takes it:
- * - its stylesheets as `<style data-storybook-astro-styles>` elements, which
- *   the renderer moves into the iframe head and removes with the story; a
- *   linked stylesheet is inlined, keeping its `media`;
+ * - its stylesheets apart from its markup, linked ones read from Astro's
+ *   output, each with its own attributes (`media`, `id`, `nonce`);
  * - without `<Font>`'s CSS for families the iframe head already defines (#248),
  *   and without font preload links;
  * - with `/_astro/` URLs relative, so a Storybook served under a subpath
  *   loads them from its own folder.
- *
- * An inline SVG's own `<style>` stays in the SVG.
  */
-export async function toStoryFragment(html: string, options: { outDir: string; fontVariables: Set<string> }) {
-  const storyStyle = (css: string, media?: string) =>
-    `<style ${STORY_STYLE_ATTRIBUTE}${media ? ` media="${media}"` : ''}>${css}</style>`;
-  let fragment = html.replace(/^<!DOCTYPE html>/i, '').replace(/<link\b[^>]*\bas="font"[^>]*>/g, '');
+export async function toStoryRender(
+  page: string,
+  options: { outDir: string; fontVariables: Set<string> }
+): Promise<StoryRender> {
+  const styles: Array<StoryStylesheet | Promise<StoryStylesheet>> = [];
+  let keepsStylesDepth = 0;
 
-  for (const link of fragment.match(/<link\b[^>]*\brel="stylesheet"[^>]*>/g) ?? []) {
-    const href = /\bhref="\/(_astro\/[^"]+)"/.exec(link)?.[1];
+  const html = page
+    .replace(/^<!DOCTYPE html>/i, '')
+    .replace(/<link\b[^>]*\bas="font"[^>]*>/g, '')
+    .replace(PAGE_TAG, (tag: string, styleAttributes?: string, css?: string, name?: string) => {
+      const element = name?.replace('/', '');
 
-    if (href) {
-      const css = await readFile(resolve(options.outDir, href), 'utf-8');
-      const media = /\bmedia="([^"]*)"/.exec(link)?.[1];
-
-      // `</style` in the CSS (in a string or comment) would end the element
-      // early, as the dev render handler guards against too.
-      fragment = fragment.replace(link, () => storyStyle(css.replace(/<\/(style)/gi, '<\\/$1'), media));
-    }
-  }
-
-  // A `<style>` inside an inline SVG stays there, and a script's text and
-  // comments are left alone. Whole `<style>`, `<script>` and comments are
-  // matched, so `<svg` in their text doesn't count as an SVG.
-  let svgDepth = 0;
-
-  fragment = fragment.replace(
-    /<!--[\s\S]*?-->|<script\b[\s\S]*?<\/script>|<style(\s[^>]*)?>([\s\S]*?)<\/style>|<svg(?=[\s/>])[^>]*>|<\/svg\s*>/g,
-    (element, attributes = '', css?: string) => {
-      if (element.startsWith('<svg') && !element.endsWith('/>')) {
-        svgDepth += 1;
-      } else if (element.startsWith('</svg')) {
-        svgDepth = Math.max(0, svgDepth - 1);
+      if (element && KEEPS_ITS_STYLES.has(element) && !tag.endsWith('/>')) {
+        keepsStylesDepth = Math.max(0, keepsStylesDepth + (name === element ? 1 : -1));
       }
 
-      if (css === undefined || svgDepth > 0 || element.startsWith(`<style ${STORY_STYLE_ATTRIBUTE}`)) {
-        return element;
+      if (keepsStylesDepth > 0) {
+        return tag;
       }
 
-      // Its own attributes (`media`, `id`, `nonce`) stay.
-      return isHeadFontCss(css, options.fontVariables) ? '' : `<style ${STORY_STYLE_ATTRIBUTE}${attributes}>${css}</style>`;
-    }
-  );
+      if (css !== undefined) {
+        if (!isHeadFontCss(css, options.fontVariables)) {
+          styles.push(storyStylesheet(css, styleAttributes?.trim()));
+        }
 
-  return relativeAssetUrls(fragment);
+        return '';
+      }
+
+      const href = name === 'link' && /\brel="stylesheet"/.test(tag) && /\bhref="\/(_astro\/[^"]+)"/.exec(tag)?.[1];
+
+      if (href) {
+        const media = /\bmedia="[^"]*"/.exec(tag)?.[0];
+
+        styles.push(readFile(resolve(options.outDir, href), 'utf-8').then((linked) => storyStylesheet(linked, media)));
+
+        return '';
+      }
+
+      return tag;
+    });
+
+  return { html: relativeAssetUrls(html), styles: await Promise.all(styles) };
+}
+
+function storyStylesheet(css: string, attributes?: string): StoryStylesheet {
+  return { css: relativeAssetUrls(css), ...(attributes ? { attributes } : {}) };
 }
 
 // File types a story's HTML may still point at on the dev server, such as a

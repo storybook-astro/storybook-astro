@@ -14,11 +14,11 @@ import {
   ASTRO_COMPONENT_MARKER,
   isAstroComponentSlot,
   serializeAstroComponentMarkers,
-  STORY_STYLE_ATTRIBUTE,
-  type SlotValue
+  type SlotValue,
+  type StoryRender
 } from '@storybook-astro/renderer/types';
 import { isDecoratedTree } from '@storybook-astro/renderer/decoratedTree';
-import { moveStoryStylesToHead } from '@storybook-astro/renderer/storyStyles';
+import { putStoryStylesInHead } from '@storybook-astro/renderer/storyStyles';
 import type { ComposedStory } from './types.ts';
 import { renderViaTestingRendererDaemon } from './renderer-daemon.ts';
 
@@ -35,7 +35,7 @@ const astroSsrHandlerPromises = new Map<
       args?: Record<string, unknown>;
       slots?: Record<string, unknown>;
       node?: SlotValue;
-    }) => Promise<string>
+    }) => Promise<StoryRender>
   >
 >();
 
@@ -137,23 +137,17 @@ async function resolveAstroComponent(component: unknown, resolveFrom: string) {
   return resolvedComponent;
 }
 
-// The `<style>` elements the render handler puts ahead of the story's markup.
-const STORY_STYLES = new RegExp(`<style ${STORY_STYLE_ATTRIBUTE}>[\\s\\S]*?</style>`, 'g');
-
-function setRenderedHtml(html: string) {
-  // As in the Storybook canvas, the story's CSS isn't part of its markup
-  // (issue #224). The rest of the HTML comes back exactly as rendered.
-  const markup = html.replace(STORY_STYLES, '');
-
-  if (typeof document === 'undefined') {
-    return markup;
+/** Shows a rendered story in the test's page, if it has one, and returns its markup. */
+function showStory({ html, styles }: StoryRender) {
+  if (typeof document !== 'undefined') {
+    // The CSS goes in the head, as in the Storybook canvas (issue #224),
+    // replacing the last story's. It's keyed on the document element, which a
+    // test can't swap out the way it can the body.
+    putStoryStylesInHead(styles, document.documentElement);
+    document.body.innerHTML = html;
   }
 
-  // The CSS goes in the head, replacing the last story's. It's keyed on the
-  // document element, which a test can't swap out the way it can the body.
-  document.body.innerHTML = moveStoryStylesToHead(html, document.documentElement).innerHTML;
-
-  return markup;
+  return html;
 }
 
 /**
@@ -227,30 +221,26 @@ async function renderAstroComponentToDom(
     : undefined;
 
   if (moduleId) {
-    let html: string | undefined;
+    let render: StoryRender | null = null;
 
     try {
       // Fast path: reuse a single shared SSR daemon instead of spinning SSR in each worker.
-      const daemonHtml = await renderViaTestingRendererDaemon({
+      render = await renderViaTestingRendererDaemon({
         resolveFrom,
         component: moduleId,
         args: serializedArgs,
         slots: serializedSlots,
         node
       });
-
-      if (typeof daemonHtml === 'string') {
-        html = daemonHtml;
-      }
     } catch {
       // Fall back to in-worker rendering below when daemon render fails.
     }
 
-    if (html === undefined) {
+    if (!render) {
       try {
         const handler = await getAstroSsrHandler(resolveFrom);
 
-        html = await handler({
+        render = await handler({
           component: moduleId,
           args: serializedArgs,
           slots: serializedSlots,
@@ -263,8 +253,8 @@ async function renderAstroComponentToDom(
 
     // Outside the try blocks, so an error writing the page isn't taken for a
     // failed render.
-    if (html !== undefined) {
-      return setRenderedHtml(html);
+    if (render) {
+      return showStory(render);
     }
   }
 
@@ -299,7 +289,7 @@ async function renderAstroComponentToDom(
     slots: markRawSlots(reconstructedSlots)
   });
 
-  return setRenderedHtml(html);
+  return showStory({ html, styles: [] });
 }
 
 async function renderComposedStory(story: ComposedStory) {
