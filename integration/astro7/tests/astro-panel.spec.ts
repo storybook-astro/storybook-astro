@@ -20,6 +20,23 @@ test('the Astro panel shows what a prerendered story ships', async ({ page }) =>
   await expect(html).not.toContainText('customElements');
 });
 
+test('the Astro panel renders nothing while another tab is open', async ({ page }) => {
+  const islands = page.getByRole('region', { name: 'Islands', includeHidden: true });
+
+  await page.goto('/?path=/story/astro-code-tabs--react-hydrated');
+  await page.getByRole('tab', { name: 'Astro', exact: true }).click();
+  await expect(islands).toHaveCount(1);
+
+  // Storybook keeps the panel mounted, and highlighting HTML there would slow it down.
+  await page.getByRole('tab', { name: 'Controls' }).click();
+  await expect(islands).toHaveCount(0);
+
+  // A story rendered in the meantime shows once the tab is open again.
+  await page.locator('[data-item-id="astro-code-tabs--vue-hydrated"]').click();
+  await page.getByRole('tab', { name: 'Astro', exact: true }).click();
+  await expect(islands).toContainText('VueCodeTabs');
+});
+
 test('the Astro panel follows the story, and is not there for a React story', async ({ page }) => {
   await page.goto('/?path=/story/astro-code-tabs--react-hydrated');
   await page.getByRole('tab', { name: 'Astro', exact: true }).click();

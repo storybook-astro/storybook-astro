@@ -1,11 +1,16 @@
 import type { AstroIslandInfo, AstroRenderInfo, AstroStylesheetInfo, StoryRender } from './types';
 
 /**
- * Describes a render for the Astro panel. Islands and stylesheets are read from
- * the server's HTML, not the canvas, which hydration changes.
+ * Describes a render for the Astro panel, once the renderer has written it.
+ * Islands are read from the server's HTML, not the canvas, which hydration
+ * changes. Linked stylesheets are read from the iframe `head`, where the
+ * renderer moves them: a link already there from the last story keeps its place.
  * Design record: docs/specs/astro-panel.md.
  */
-export function describeRender(response: StoryRender): Pick<AstroRenderInfo, 'html' | 'islands' | 'styles'> {
+export function describeRender(
+  response: StoryRender,
+  head: HTMLHeadElement
+): Pick<AstroRenderInfo, 'html' | 'islands' | 'styles'> {
   const template = document.createElement('template');
 
   template.innerHTML = response.html;
@@ -13,7 +18,7 @@ export function describeRender(response: StoryRender): Pick<AstroRenderInfo, 'ht
   return {
     html: withoutAstroInternals(response.html),
     islands: Array.from(template.content.querySelectorAll('astro-island'), describeIsland),
-    styles: describeStylesheets(response, template.content)
+    styles: describeStylesheets(response, template.content, head)
   };
 }
 
@@ -22,16 +27,37 @@ export function describeRender(response: StoryRender): Pick<AstroRenderInfo, 'ht
 // every site.
 const ISLAND_SCRIPT = /customElements\.get\(["'`]astro-island["'`]\)|\(self\.Astro\|\|\(self\.Astro=\{\}\)\)/;
 
+const OPENING_TAG = /^<[a-zA-Z](?:"[^"]*"|'[^']*'|[^'">])*>/;
+
+// A comment, an element whose content is text, or any other opening tag. Each
+// is matched whole, so a `<script>` written in a comment, an attribute or a
+// textarea isn't taken for a real one.
+const HTML_TAG =
+  /<!--[\s\S]*?-->|<(script|style|textarea|title)(?=[\s>])(?:"[^"]*"|'[^']*'|[^'">])*>[\s\S]*?<\/\1\s*>|<[a-zA-Z](?:"[^"]*"|'[^']*'|[^'">])*>/gi;
+
 /**
  * Leaves out what Astro adds for itself, which buries the story's own markup:
  * its inline island scripts and styles, and the source position it marks
  * elements with in dev for its toolbar.
  */
 function withoutAstroInternals(html: string) {
-  return html
-    .replace(/<script>([\s\S]*?)<\/script>/g, (script, code: string) => (ISLAND_SCRIPT.test(code) ? '' : script))
-    .replace(/<style>astro-island[^<]*<\/style>/g, '')
-    .replace(/ data-astro-source-(?:file|loc)="[^"]*"/g, '');
+  return html.replace(HTML_TAG, (tag: string) => {
+    if (tag.startsWith('<!--')) {
+      return tag;
+    }
+
+    if (tag.startsWith('<script>') && ISLAND_SCRIPT.test(tag)) {
+      return '';
+    }
+
+    if (tag.startsWith('<style>astro-island')) {
+      return '';
+    }
+
+    const openingTag = OPENING_TAG.exec(tag)![0];
+
+    return openingTag.replace(/ data-astro-source-(?:file|loc)="[^"]*"/g, '') + tag.slice(openingTag.length);
+  });
 }
 
 function describeIsland(island: Element): AstroIslandInfo {
@@ -93,15 +119,18 @@ function readObject(value: Record<string, unknown>) {
 }
 
 /** The story's CSS in cascade order: the renderer puts linked stylesheets before the response's own. */
-function describeStylesheets(response: StoryRender, content: DocumentFragment): AstroStylesheetInfo[] {
-  const links = Array.from(content.querySelectorAll('link[rel="stylesheet"][href]'))
-    .filter((link) => !link.closest('noscript'))
-    .map((link) => ({
-      source: fileName(link.getAttribute('href')!),
-      media: link.getAttribute('media') ?? undefined
-    }));
+function describeStylesheets(
+  response: StoryRender,
+  content: DocumentFragment,
+  head: HTMLHeadElement
+): AstroStylesheetInfo[] {
+  const links = Array.from(head.querySelectorAll('link[data-storybook-astro-style]'), (link) => ({
+    source: fileName(link.getAttribute('data-storybook-astro-style')!),
+    media: link.getAttribute('media') ?? undefined
+  }));
+  // An inline SVG's `<style>` applies to the whole page, like any other.
   const inHtml = Array.from(content.querySelectorAll('style'))
-    .filter((style) => !style.closest('noscript, svg'))
+    .filter((style) => !style.closest('noscript'))
     .map((style) => describeCss(style.textContent ?? '', undefined, style.getAttribute('media')));
   const inHead = response.styles.map(({ css, source, attributes }) =>
     describeCss(css, source, /\bmedia="([^"]*)"/.exec(attributes ?? '')?.[1])

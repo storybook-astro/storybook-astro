@@ -88,10 +88,10 @@ export function createRenderApi(renderPages: RenderPages) {
       return context.text(`No server render page for ${input.story?.id ?? input.component}`, 404);
     }
 
-    const renderStory = () =>
-      withStoryRules(input.story, async () => {
-        const startedAt = performance.now();
+    const renderStory = () => {
+      const startedAt = performance.now();
 
+      return withStoryRules(input.story, async () => {
         // The page reads the request from `locals`, which a rewrite keeps;
         // requested directly, without it, the page answers 404.
         (context.env.locals as Record<string, unknown>)[RENDER_REQUEST_LOCAL] = input;
@@ -103,6 +103,7 @@ export function createRenderApi(renderPages: RenderPages) {
 
         return { status: response.status, html, elapsedMs: performance.now() - startedAt };
       });
+    };
     const result = renderQueue.then(renderStory, renderStory);
 
     renderQueue = result.then(

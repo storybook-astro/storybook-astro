@@ -1,0 +1,69 @@
+// @vitest-environment happy-dom
+import { Channel } from 'storybook/internal/channels';
+import {
+  STORY_ERRORED,
+  STORY_RENDER_PHASE_CHANGED,
+  STORY_THREW_EXCEPTION
+} from 'storybook/internal/core-events';
+import { addons } from 'storybook/internal/preview-api';
+import { beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
+import { reportRender, reportStoryFailures } from './reportRender.ts';
+import { RENDER_INFO_EVENT, type AstroRenderInfo } from './types.ts';
+
+vi.mock('virtual:storybook-astro-renderer', () => ({ renderMode: 'dev' }));
+
+const channel = new Channel({ transport: { setHandler: () => {}, send: () => {} } });
+const infos: AstroRenderInfo[] = [];
+
+beforeAll(async () => {
+  addons.setChannel(channel);
+  channel.on(RENDER_INFO_EVENT, (info: AstroRenderInfo) => infos.push(info));
+  await reportStoryFailures();
+});
+
+beforeEach(() => {
+  infos.length = 0;
+});
+
+// What Storybook sends as it runs a story.
+const enterPhase = (newPhase: string) =>
+  channel.emit(STORY_RENDER_PHASE_CHANGED, { newPhase, storyId: 'card--default', renderId: 1 });
+const throwException = (message: string) => {
+  channel.emit(STORY_THREW_EXCEPTION, { name: 'Error', message, stack: '' });
+  enterPhase('errored');
+};
+const finishRender = () => reportRender('card--default', { id: '1', html: '<p></p>', styles: [] }, 5, document.head);
+
+describe('a story that fails', () => {
+  test('before its render, as in a loader, replaces the last render with its error', () => {
+    enterPhase('loading');
+    finishRender();
+    enterPhase('loading');
+    throwException('loader failed');
+
+    expect(infos).toEqual([
+      expect.objectContaining({ html: '<p></p>' }),
+      expect.objectContaining({ storyId: 'card--default', error: 'loader failed', html: '' })
+    ]);
+  });
+
+  test('because the server is unreachable shows what the canvas says', () => {
+    enterPhase('loading');
+    enterPhase('rendering');
+    channel.emit(STORY_ERRORED, { title: 'Unable to reach Astro rendering server.', description: 'It timed out.' });
+    enterPhase('errored');
+
+    expect(infos).toEqual([
+      expect.objectContaining({ error: 'Unable to reach Astro rendering server.\nIt timed out.' })
+    ]);
+  });
+
+  test('after its render, as in a play function, keeps the render', () => {
+    enterPhase('loading');
+    finishRender();
+    enterPhase('playing');
+    throwException('play failed');
+
+    expect(infos).toEqual([expect.objectContaining({ html: '<p></p>' })]);
+  });
+});

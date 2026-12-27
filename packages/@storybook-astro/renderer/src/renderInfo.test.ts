@@ -16,7 +16,16 @@ function island({
   return `<astro-island client="${client}" renderer-url="${rendererUrl}" props="${attribute(props)}" opts="${attribute({ name, value })}" ssr>${children}</astro-island>`;
 }
 
-const islandsIn = (html: string) => describeRender({ html, styles: [] }).islands;
+/** The iframe head, with the stylesheet links the renderer moved there. */
+function headWith(links = '') {
+  const head = document.createElement('head');
+
+  head.innerHTML = links;
+
+  return head;
+}
+
+const islandsIn = (html: string) => describeRender({ html, styles: [] }, headWith()).islands;
 
 describe('islands', () => {
   test("shows an island's component, directive, props and, in dev, its framework", () => {
@@ -97,14 +106,17 @@ describe('islands', () => {
 });
 
 describe('styles', () => {
-  test('lists stylesheets as they apply: linked ones first, then the head, then the markup', () => {
-    const { styles } = describeRender({
-      html: '<style>.b{}</style><link rel="stylesheet" href="./_astro/Card.B1x2.css?v=1" media="print"><p></p>',
-      styles: [
-        { css: '.a{content:"é"}', source: 'src/Card.astro', attributes: 'media="(min-width: 40em)" id="card"' },
-        { css: 'astro-island{display:contents}' }
-      ]
-    });
+  test('lists stylesheets as they apply: linked ones first, then the story CSS in the head, then the markup', () => {
+    const { styles } = describeRender(
+      {
+        html: '<style>.b{}</style><link rel="stylesheet" href="./_astro/Card.B1x2.css?v=1" media="print"><p></p>',
+        styles: [
+          { css: '.a{content:"é"}', source: 'src/Card.astro', attributes: 'media="(min-width: 40em)" id="card"' },
+          { css: 'astro-island{display:contents}' }
+        ]
+      },
+      headWith('<link rel="stylesheet" media="print" data-storybook-astro-style="./_astro/Card.B1x2.css?v=1">')
+    );
 
     expect(styles).toEqual([
       { source: 'Card.B1x2.css', media: 'print' },
@@ -114,18 +126,29 @@ describe('styles', () => {
     ]);
   });
 
-  test("leaves out CSS that doesn't style the story: in a noscript or an inline SVG", () => {
-    const { styles } = describeRender({
-      html: '<noscript><link rel="stylesheet" href="a.css"><style>.a{}</style></noscript><svg><style>.b{}</style></svg>',
-      styles: []
-    });
+  test('lists linked stylesheets in head order, where one from the last story keeps its place', () => {
+    const { styles } = describeRender(
+      { html: '<link rel="stylesheet" href="new.css"><link rel="stylesheet" href="kept.css">', styles: [] },
+      headWith(
+        '<link rel="stylesheet" data-storybook-astro-style="kept.css"><link rel="stylesheet" data-storybook-astro-style="new.css">'
+      )
+    );
 
-    expect(styles).toEqual([]);
+    expect(styles.map(({ source }) => source)).toEqual(['kept.css', 'new.css']);
+  });
+
+  test("includes an inline SVG's style, which applies to the whole page, but not one in a noscript", () => {
+    const { styles } = describeRender(
+      { html: '<noscript><style>.a{}</style></noscript><svg><style>.bb{}</style></svg>', styles: [] },
+      headWith()
+    );
+
+    expect(styles.map(({ source }) => source)).toEqual(['Inline']);
   });
 });
 
 describe('HTML', () => {
-  const htmlOf = (html: string) => describeRender({ html, styles: [] }).html;
+  const htmlOf = (html: string) => describeRender({ html, styles: [] }, headWith()).html;
 
   test("leaves out Astro's island scripts, from Astro 6 and 7, and their style", () => {
     const astro6 =
@@ -141,6 +164,14 @@ describe('HTML', () => {
     const html = '<style>.a{}</style><script>document.querySelector("astro-island")</script><script type="module" src="/a.js"></script>';
 
     expect(htmlOf(html)).toBe(html);
+  });
+
+  test('keeps markup after a <script> written in a comment, an attribute or a textarea', () => {
+    const islandScript = '<script>customElements.get("astro-island")||customElements.define("astro-island",f)</script>';
+
+    for (const text of ['<!-- <script> -->', '<p title="<script>">a</p>', '<textarea><script></textarea>']) {
+      expect(htmlOf(`${text}<p>Story</p>${islandScript}<p>End</p>`)).toBe(`${text}<p>Story</p><p>End</p>`);
+    }
   });
 
   test("leaves out the source positions Astro's dev toolbar reads", () => {

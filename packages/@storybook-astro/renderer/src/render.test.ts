@@ -1149,22 +1149,12 @@ describe('telling the Astro panel about a render', () => {
     expect(infos).toEqual([]);
   });
 
-  test("a failed render replaces the last one, whether dev's response reports it or the request fails", async () => {
-    const failed = (error: string) => expect.objectContaining({ error, html: '', islands: [], styles: [] });
-
+  test('a failed render in dev replaces the last one with its error', async () => {
     server.render.mockResolvedValueOnce({ html: '<pre>title is required</pre>', styles: [], error: 'title is required' });
     await renderToCanvas(astroStory(), canvas);
 
-    server.render.mockRejectedValueOnce(new Error('Server responded with 500'));
-    await expect(renderToCanvas(astroStory(), canvas)).rejects.toThrow('500');
-
-    const throwingStory = astroStory();
-
-    throwingStory.storyFn = () => {
-      throw new Error('decorator failed');
-    };
-    await expect(renderToCanvas(throwingStory, canvas)).rejects.toThrow('decorator failed');
-
-    expect(infos).toEqual([failed('title is required'), failed('Server responded with 500'), failed('decorator failed')]);
+    expect(infos).toEqual([
+      expect.objectContaining({ error: 'title is required', html: '', islands: [], styles: [] })
+    ]);
   });
 });

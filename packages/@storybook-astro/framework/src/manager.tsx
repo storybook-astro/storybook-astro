@@ -1,7 +1,7 @@
 /** @jsxRuntime classic */
 // Storybook 10 doesn't give manager code `react/jsx-runtime`, so the line above
 // compiles the JSX to `React.createElement`, which every version provides.
-import React, { useState, type ReactNode } from 'react';
+import React, { memo, useEffect, useRef, useState, type ReactNode } from 'react';
 import { AddonPanel, SyntaxHighlighter } from 'storybook/internal/components';
 import { addons, types, useChannel, useStorybookApi, useStorybookState } from 'storybook/manager-api';
 import { styled } from 'storybook/theming';
@@ -56,15 +56,35 @@ const DataTable = styled.table(({ theme }) => ({
   pre: { maxHeight: 200, overflow: 'auto', whiteSpace: 'pre-wrap' }
 }));
 
+/**
+ * Renders its children only while they can be seen. Storybook keeps every
+ * panel mounted and tells each one it's active, also behind another tab or
+ * with the addon area closed.
+ */
+function WhileVisible({ children }: { children: ReactNode }) {
+  const container = useRef<HTMLDivElement>(null);
+  const [isVisible, setIsVisible] = useState(false);
+
+  useEffect(() => {
+    const observer = new IntersectionObserver((entries) => setIsVisible(entries[entries.length - 1].isIntersecting));
+
+    observer.observe(container.current!);
+
+    return () => observer.disconnect();
+  }, []);
+
+  return <div ref={container}>{isVisible && children}</div>;
+}
+
 function AstroPanel() {
   const { storyId } = useStorybookState();
   const api = useStorybookApi();
-  // Storybook can mount the panel after the story rendered, so start from the event it missed.
-  const [info, setInfo] = useState<AstroRenderInfo | undefined>(
-    () => api.getChannel()?.last(RENDER_INFO_EVENT)?.[0]
-  );
+  const [info, setInfo] = useState<AstroRenderInfo>();
 
   useChannel({ [RENDER_INFO_EVENT]: setInfo });
+  // The story can render before the panel listens, so then read the event it
+  // missed. This runs after useChannel's effect, so no event falls in between.
+  useEffect(() => setInfo(api.getChannel()?.last(RENDER_INFO_EVENT)?.[0]), [api]);
 
   if (!info || info.storyId !== storyId) {
     return <Message>This story hasn't rendered an Astro component yet.</Message>;
@@ -93,19 +113,27 @@ function AstroPanel() {
         {info.styles.length > 0 ? <StylesTable styles={info.styles} /> : <p>This story ships no CSS.</p>}
       </PanelSection>
       <PanelSection title="HTML">
-        <SyntaxHighlighter
-          language={info.html.length > MAX_HIGHLIGHTED_LENGTH ? 'text' : 'html'}
-          copyable
-          bordered
-          padded
-          format={false}
-        >
-          {info.html}
-        </SyntaxHighlighter>
+        <StoryHtml html={info.html} />
       </PanelSection>
     </>
   );
 }
+
+// Highlighting is slow, and the panel rerenders on every change to Storybook's
+// UI state, so only new HTML is highlighted again.
+const StoryHtml = memo(function StoryHtml({ html }: { html: string }) {
+  return (
+    <SyntaxHighlighter
+      language={html.length > MAX_HIGHLIGHTED_LENGTH ? 'text' : 'html'}
+      copyable
+      bordered
+      padded
+      format={false}
+    >
+      {html}
+    </SyntaxHighlighter>
+  );
+});
 
 function PanelSection({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -199,7 +227,9 @@ addons.register('storybook-astro', () => {
     disabled: (parameters) => (parameters?.renderer ?? 'astro') !== 'astro',
     render: ({ active }) => (
       <AddonPanel active={Boolean(active)}>
-        <AstroPanel />
+        <WhileVisible>
+          <AstroPanel />
+        </WhileVisible>
       </AddonPanel>
     )
   });
