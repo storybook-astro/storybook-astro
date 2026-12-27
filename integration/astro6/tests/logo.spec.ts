@@ -20,7 +20,7 @@ test.describe('Logo', () => {
   }
 
   test('the prerendered HTML has no dev-server image URLs left', async ({ request }) => {
-    const stories = await (await request.get('/astro-prerendered-stories.json')).json();
+    const stories = await (await request.get('/astro-story-renders.json')).json();
 
     expect(JSON.stringify(stories['astro-logo--default'])).not.toContain('/@fs/');
   });

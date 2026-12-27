@@ -16,8 +16,12 @@ import { vitePluginServerIslandsInPlace } from '../vite/vitePluginServerIslandsI
 import { buildStoryApp, importSpecifier, relativeStylesheetUrls, serverAppDir } from './build.ts';
 import { staticMiddlewareSource, staticPageSource, storyNodeSource } from './files.ts';
 
-/** What the static renderer reads: each Astro story's HTML and CSS, by story id. */
-export const PRERENDERED_STORIES_FILE = 'astro-prerendered-stories.json';
+/**
+ * What the static renderer reads: each Astro story's HTML and CSS, by story id.
+ * Rename it when its format changes: a browser can hold an old copy next to a
+ * new renderer, or the other way round (#235).
+ */
+export const STORY_RENDERS_FILE = 'astro-story-renders.json';
 
 /**
  * Builds static mode's stories at the end of `storybook build`. Each Astro
@@ -25,7 +29,7 @@ export const PRERENDERED_STORIES_FILE = 'astro-prerendered-stories.json';
  * send, then an Astro app renders the requests with `output: 'static'`: one
  * `getStaticPaths` page per set of components a story renders, so a story
  * ships only their styles and scripts. Astro writes each story's HTML; it
- * goes into `astro-prerendered-stories.json`, and Astro's assets into
+ * goes into `astro-story-renders.json`, and Astro's assets into
  * Storybook's output.
  */
 export async function buildStaticApp(options: {
@@ -46,7 +50,7 @@ export async function buildStaticApp(options: {
 
   // A Storybook without Astro stories needs no Astro build.
   if (Object.keys(requests).length === 0) {
-    await writeFile(resolve(staticDir, PRERENDERED_STORIES_FILE), '{}');
+    await writeFile(resolve(staticDir, STORY_RENDERS_FILE), '{}');
 
     return;
   }
@@ -126,7 +130,7 @@ export async function buildStaticApp(options: {
     }
   }
 
-  await writeFile(resolve(staticDir, PRERENDERED_STORIES_FILE), JSON.stringify(prerendered));
+  await writeFile(resolve(staticDir, STORY_RENDERS_FILE), JSON.stringify(prerendered));
 
   // Astro's stylesheets, island scripts and images, at the URLs the HTML uses.
   // The stories have their stylesheets' CSS by now, so the files can be
@@ -236,11 +240,11 @@ async function headFontVariables(staticDir: string) {
 // slot) and a `<noscript>`.
 const KEEPS_ITS_STYLES = new Set(['svg', 'template', 'noscript']);
 
-// A comment, script or style, or any other tag. Each is matched whole, so a tag
-// written in a comment, script, stylesheet or attribute (an iframe's `srcdoc`)
-// isn't taken for one of the page's.
+// A comment, script, textarea, title or style, or any other tag. Each is matched
+// whole, so a tag written in one's text or in an attribute (an iframe's `srcdoc`)
+// isn't taken for one of the page's. An SVG's self-closed `<title/>` has no text.
 const PAGE_TAG =
-  /<!--[\s\S]*?-->|<script\b[\s\S]*?<\/script>|<style(\s(?:"[^"]*"|'[^']*'|[^'">])*)?>([\s\S]*?)<\/style>|<(\/?[a-zA-Z][\w-]*)(?:"[^"]*"|'[^']*'|[^'">])*>/g;
+  /<!--[\s\S]*?-->|<script\b[\s\S]*?<\/script>|<textarea(?=[\s>])[\s\S]*?<\/textarea\s*>|<title(?=[\s>])(?:"[^"]*"|'[^']*'|[^'">])*(?<!\/)>[\s\S]*?<\/title\s*>|<style(\s(?:"[^"]*"|'[^']*'|[^'">])*)?>([\s\S]*?)<\/style>|<(\/?[a-zA-Z][\w-]*)(?:"[^"]*"|'[^']*'|[^'">])*>/g;
 
 /**
  * One page of Astro's output as the static renderer takes it:

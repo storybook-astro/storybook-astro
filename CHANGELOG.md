@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - The published packages no longer include their test files (#406).
-- A story's CSS travels next to its HTML instead of inside it, in dev, static builds and component tests (#235). In a static build, each story in `astro-prerendered-stories.json` is now `{ html, styles }` instead of a string of HTML. Stories look the same.
+- A story's CSS travels next to its HTML instead of inside it, in dev, static builds and component tests (#235). A static build writes each story as `{ html, styles }` to `astro-story-renders.json`, in place of the HTML strings in `astro-prerendered-stories.json`, so a browser that cached the old file doesn't mix the two. Stories look the same.
 
 ### Fixed
 - In a static build, a `<style>` inside a `<noscript>` no longer applies to the story, as on an Astro page with JavaScript on (#235).

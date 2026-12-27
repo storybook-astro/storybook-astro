@@ -67,6 +67,22 @@ describe('toStoryRender', () => {
     expect(await storyRender(`${html}<style>.b{c:d}</style>`)).toEqual({ html, styles: [{ css: '.b{c:d}' }] });
   });
 
+  test('tags shown as text in a textarea or title are part of the markup', async () => {
+    const html =
+      '<textarea rows="3"><svg><style>body{display:none}</style></textarea><svg><title><style>.t{u:v}</style></title></svg>';
+
+    expect(await storyRender(`${html}<style>.a{b:c}</style>`)).toEqual({ html, styles: [{ css: '.a{b:c}' }] });
+  });
+
+  test("an SVG's empty self-closed title doesn't hide the styles after it", async () => {
+    const html = '<svg><title/></svg><svg><title>Dot</title></svg>';
+
+    expect(await storyRender(html.replace('</svg><svg>', '</svg><style>.a{b:c}</style><svg>'))).toEqual({
+      html,
+      styles: [{ css: '.a{b:c}' }]
+    });
+  });
+
   test("a style written in an attribute is part of the markup", async () => {
     const html = `<iframe srcdoc="<style>p{color:red}</style><p>Hi</p>"></iframe><astro-island props='{"html":"<style>b{}</style>"}'></astro-island>`;
 

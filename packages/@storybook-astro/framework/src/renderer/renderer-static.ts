@@ -1,6 +1,6 @@
 import type { RenderComponentInput, RenderResponseMessage, StoryRender } from '@storybook-astro/renderer/types';
 
-const PRERENDERED_STORIES_FILE = 'astro-prerendered-stories.json';
+const STORY_RENDERS_FILE = 'astro-story-renders.json';
 
 export const isStaticMode = true;
 
@@ -47,7 +47,7 @@ async function loadPrerenderedStories() {
     prerenderedStoriesPromise = fetch(jsonPath).then(async (response) => {
       if (!response.ok) {
         throw new Error(
-          `Failed to load ${PRERENDERED_STORIES_FILE}. Received ${response.status} ${response.statusText}.`
+          `Failed to load ${STORY_RENDERS_FILE}. Received ${response.status} ${response.statusText}.`
         );
       }
 
@@ -59,5 +59,5 @@ async function loadPrerenderedStories() {
 }
 
 function resolvePrerenderedStoriesUrl() {
-  return new URL(PRERENDERED_STORIES_FILE, window.location.href).toString();
+  return new URL(STORY_RENDERS_FILE, window.location.href).toString();
 }

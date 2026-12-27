@@ -11,7 +11,7 @@ test.describe('Scripted', () => {
   });
 
   test('the prerendered HTML has the built script, not its dev-server URL', async ({ request }) => {
-    const stories = await (await request.get('/astro-prerendered-stories.json')).json();
+    const stories = await (await request.get('/astro-story-renders.json')).json();
     const { html } = stories['astro-scripted--default'];
 
     // Astro inlines a small script, as on a site, or loads it from a built chunk.
