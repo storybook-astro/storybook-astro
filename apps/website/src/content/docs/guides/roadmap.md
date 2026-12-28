@@ -52,7 +52,18 @@ On Storybook 11, an Astro story's snippet in the Code panel, Show code and `<Sou
 
 ## 2.2
 
-The [2.2 milestone](https://github.com/storybook-astro/storybook-astro/milestone/12) lists the work.
+✅ **Done** · [2.2 milestone](https://github.com/storybook-astro/storybook-astro/milestone/12)
+
+2.2.0 shipped on December 28, 2026.
+
+- **Astro panel** ([Issue #162](https://github.com/storybook-astro/storybook-astro/issues/162)): an "Astro" tab next to Controls shows a story's server HTML, islands, stylesheets and render time, with no setup. See the [Astro Panel guide](/guides/astro-panel/).
+- **One place to edit slots** ([Issue #311](https://github.com/storybook-astro/storybook-astro/issues/311)): Docs and Controls hide the `slots` row when every slot a story fills has its own text control. See [Slots](/writing-stories/controls/#slots).
+- **Astro actions** ([Issue #437](https://github.com/storybook-astro/storybook-astro/issues/437)): `storybook dev`, `storybook build` and component tests work in a project that defines actions.
+- **`@astrojs/mdx` and Starlight** ([Issue #422](https://github.com/storybook-astro/storybook-astro/issues/422)): Storybook works when `astro.config` includes them, with a few [limits](/guides/troubleshooting/#mdx-and-starlight).
+
+## 2.3
+
+The [2.3 milestone](https://github.com/storybook-astro/storybook-astro/milestone/14) lists the work.
 
 ### Server-mode Live Demo on Cloudflare
 
@@ -60,25 +71,23 @@ The [2.2 milestone](https://github.com/storybook-astro/storybook-astro/milestone
 
 The website's Live Demo moves to the Astro 7 server-mode app on Storybook 11, deployed to Cloudflare Workers, so Controls stay live for Astro stories in the demo.
 
-### Fixes
+### Server mode tested on real hosts
 
-📋 **Planned**
+📋 **Planned** · [Issue #453](https://github.com/storybook-astro/storybook-astro/issues/453)
 
-- **Astro actions** ([Issue #437](https://github.com/storybook-astro/storybook-astro/issues/437)): `storybook dev` and `storybook build` work in a project that defines actions.
-- **`@astrojs/mdx` and Starlight** ([Issue #422](https://github.com/storybook-astro/storybook-astro/issues/422)): `storybook build` works when `astro.config` includes `@astrojs/mdx`, as Starlight does.
-- **Server-mode CSS** ([Issue #438](https://github.com/storybook-astro/storybook-astro/issues/438)): in server mode, a story ships only the CSS of the components it renders, as in dev and static builds.
+Server-mode Storybooks are deployed to Vercel, Cloudflare and Netlify and tested there, not only under Node. Netlify joins the server-mode docs once it's verified.
+
+### Server-mode CSS
+
+📋 **Planned** · [Issue #438](https://github.com/storybook-astro/storybook-astro/issues/438)
+
+In server mode, a story ships only the CSS of the components it renders, as in dev and static builds.
 
 ### A starter story after `npm create storybook`
 
 📋 **Planned** · [Issue #157](https://github.com/storybook-astro/storybook-astro/issues/157)
 
 `npm create storybook` sets up Astro projects but writes no example story for them. Since 2.1 the UI framework integrations need no setup, so a starter story is what's left.
-
-### Astro Panel Addon
-
-📋 **Planned** · [Issue #162](https://github.com/storybook-astro/storybook-astro/issues/162)
-
-An "Astro" tab in the Storybook panel that shows, for the selected story, the HTML the server produced, how long the render took, the render mode and the active framework integrations, for debugging without DevTools. The issue links the design notes.
 
 ## Later
 
@@ -191,7 +200,7 @@ This table tracks compatibility of Astro's built-in framework features with Stor
 | Environment Variables | ❌ Not Supported | `astro:env` module for managing environment variables |
 | Database Integration | ❌ Not Supported | Astro DB and database utilities |
 | Internationalization (i18n) | 🚧 Partial | `astro:i18n` helpers work in static and server builds, with your locales; no i18n routing |
-| Prefetch | ❌ Not Supported | Automatic page prefetching utilities |
+| Prefetch | ❌ Not Supported | Links in a story aren't prefetched. A component can import `prefetch()` from `astro:prefetch`, and calling it does nothing |
 | Dev Toolbar | ❌ Not Supported | Development toolbar integrations |
 | Markdown/MDX Features | ❌ Not Supported | Advanced markdown processing beyond basic rendering |
 | Adapters | ✅ Supported | Server mode deploys with Astro's own adapters (Node, Vercel). Cloudflare Workers works as far as `wrangler dev` shows, with a few settings; it hasn't been deployed for real. See [`server`](/reference/configuration/#server) and [Deploying to Cloudflare](/reference/configuration/#deploying-to-cloudflare) |
