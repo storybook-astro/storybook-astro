@@ -6,7 +6,7 @@ Step-by-step guide for publishing a new version of `@storybook-astro/framework` 
 
 **Who publishes**: Maintainers who can push a `v*` tag. The publish workflow publishes both packages through npm trusted publishing, which needs no stored token: npm trusts `publish.yml` in this repository for `@storybook-astro/framework` and `@storybook-astro/renderer` (#467). Its `publish` job runs in the `npm` GitHub environment, which only `v*` tags can use.
 
-A tag runs the `publish.yml` in the tagged commit, and two kinds of tag still run an older one that publishes with the `NPM_TOKEN` secret: tags on `1.x`, and a [hotfix branched](#hotfix-while-a-canary-is-on-main) from `v2.1.0` or earlier. The secret is a granular npm token that expires after at most 90 days. An expired one fails "Publish renderer" with a `404`. Renew it on npmjs.com (read and write access to both `@storybook-astro` packages), set it with `pbpaste | gh secret set NPM_TOKEN`, then rerun the job.
+A tag runs the `publish.yml` in the tagged commit, and a [hotfix branched](#hotfix-while-a-canary-is-on-main) from `v2.1.0` or earlier still runs an older one that publishes with the `NPM_TOKEN` secret. The secret is a granular npm token that expires after at most 90 days. An expired one fails "Publish renderer" with a `404`. Renew it on npmjs.com (read and write access to both `@storybook-astro` packages), set it with `pbpaste | gh secret set NPM_TOKEN`, then rerun the job.
 
 **What gets published**: Only `packages/@storybook-astro/framework` and `packages/@storybook-astro/renderer`. The website, integration examples, and component library are not published.
 
@@ -403,7 +403,7 @@ Run `yarn smoke 6 fresh` locally to reproduce.
 
 ### Publish step failed (after smoke passed)
 
-If trusted publishing fails, Yarn doesn't say so: it drops the failed token exchange and stops a "Publish" step with `YN0033: No authentication configured for request`, without contacting npm. Check the trusted publisher settings of both packages on npmjs.com (GitHub Actions, `storybook-astro/storybook-astro`, workflow `publish.yml`, environment `npm`) and that the job still has `id-token: write` and `environment: npm`. A step that sets `YARN_NPM_AUTH_TOKEN` skips trusted publishing and uses that token instead. Tags that run an older workflow don't use trusted publishing: see the two sections below.
+If trusted publishing fails, Yarn doesn't say so: it drops the failed token exchange and stops a "Publish" step with `YN0033: No authentication configured for request`, without contacting npm. Check the trusted publisher settings of both packages on npmjs.com (GitHub Actions, `storybook-astro/storybook-astro`, workflow `publish.yml`, environment `npm`) and that the job still has `id-token: write` and `environment: npm`. A step that sets `YARN_NPM_AUTH_TOKEN` skips trusted publishing and uses that token instead. [Hotfixes from `v2.1.0` or earlier](#hotfixes-from-v210-or-earlier) run an older workflow that doesn't use trusted publishing.
 
 Once the cause is fixed, use **Re-run failed jobs** on the workflow run. It publishes the same tested build and skips a package that's already on npm, so it also finishes a release that stopped after the renderer. Don't use "Re-run all jobs": the `build` job refuses a version npm already has. If a newer release shipped in the meantime, the rerun stops at "Check that the dist-tag still applies" instead of moving the dist-tag back.
 
@@ -421,7 +421,7 @@ yarn npm publish --tag latest --access public
 
 #### 1.x tags
 
-The `1.x` workflow publishes with `NPM_TOKEN`, so a `404` on a "Publish" step means the token has expired (see [Before you start](#before-you-start)). If nothing was published, renew it and rerun. A rerun fails on a package that's already out: publish the other one by hand from the `1.x` tag with the commands above and `--tag latest-1`. Never move `latest` to a 1.x version.
+`1.x` has its own copy of this workflow, which also uses trusted publishing, so the steps above apply. When you publish by hand from a `1.x` tag, follow the `docs/RELEASING.md` on that branch: a stable version goes to `latest-1` and a pre-release to `<label>-1`. Never move `latest` to a 1.x version.
 
 #### Hotfixes from v2.1.0 or earlier
 

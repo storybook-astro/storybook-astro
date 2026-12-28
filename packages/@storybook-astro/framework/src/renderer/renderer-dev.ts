@@ -13,6 +13,7 @@ const pendingMessages = new Map<string, (response: RenderResponse) => void>();
 const ASTRO_SERVER_UNAVAILABLE_ERROR_NAME = 'AstroRenderServerUnavailableError';
 
 export const isStaticMode = false;
+export const renderMode = 'dev';
 
 export async function render(
   data: RenderComponentInput,

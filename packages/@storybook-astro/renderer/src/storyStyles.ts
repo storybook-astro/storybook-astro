@@ -1,21 +1,19 @@
-import { STORY_STYLE_ATTRIBUTE } from './types.ts';
+import type { StoryStylesheet } from './types.ts';
 
+// Marks the story CSS in the iframe head.
+const STORY_STYLE_ATTRIBUTE = 'data-storybook-astro-styles';
 const STORY_STYLE = `style[${STORY_STYLE_ATTRIBUTE}]`;
 
 // One head element per stylesheet, shared by every canvas that ships it (issue #234).
-// Where each render's CSS goes is described on moveStoryStylesToHead.
+// Where each render's CSS goes is described on putStoryStylesInHead.
 type StoryStyle = { element: HTMLStyleElement; canvases: Set<Element> };
 
 const stylesByDocument = new WeakMap<Document, Map<string, StoryStyle>>();
 const stylesByCanvas = new WeakMap<Element, StoryStyle[]>();
 
 /**
- * Parses a render's HTML and moves its component CSS into the document head,
- * so the story's own markup is the canvas's first child (issue #224). Returns
- * the rest of the HTML, parsed, for the caller to write into the page with
- * `template.innerHTML`. Moving the template's nodes instead would turn
- * `<noscript>` content into live elements, since templates parse with
- * scripting off.
+ * Puts a render's component CSS in the document head, so the story's own
+ * markup is the canvas's first child (issue #224).
  *
  * The styles replace the ones this canvas's last render put there, so CSS
  * deleted in an edit stops applying. Canvases that ship the same CSS share one
@@ -32,22 +30,16 @@ const stylesByCanvas = new WeakMap<Element, StoryStyle[]>();
  * component CSS went before #189 too, after any CSS the story's modules added
  * on import.
  */
-export function moveStoryStylesToHead(html: string, canvasElement: Element) {
+export function putStoryStylesInHead(stylesheets: StoryStylesheet[], canvasElement: Element) {
   const document = canvasElement.ownerDocument;
-  const template = document.createElement('template');
-
-  template.innerHTML = html;
-
-  const parsedStyles = Array.from(template.content.querySelectorAll<HTMLStyleElement>(STORY_STYLE));
-  const parsedTexts = parsedStyles.map(styleKey);
+  const renderedStyles = stylesheets.map((stylesheet) => createStyleElement(stylesheet, document));
+  const renderedTexts = renderedStyles.map(styleKey);
   // Identical CSS a render ships twice (two modules compiling to the same
   // text) goes in once, at its last place, so it still wins ties as the
   // render's last copy did.
-  const styles = parsedStyles.filter((_style, index) => parsedTexts.lastIndexOf(parsedTexts[index]) === index);
+  const styles = renderedStyles.filter((_style, index) => renderedTexts.lastIndexOf(renderedTexts[index]) === index);
   const cssTexts = styles.map(styleKey);
   const previousStyles = stylesByCanvas.get(canvasElement) ?? [];
-
-  parsedStyles.forEach((style) => style.remove());
 
   // A rerender with the same CSS, such as a Controls change, keeps the
   // elements it has, so the CSS of a Docs page's stories keeps its order.
@@ -60,7 +52,7 @@ export function moveStoryStylesToHead(html: string, canvasElement: Element) {
     );
 
   if (unchanged) {
-    return template;
+    return;
   }
 
   const storyStyles = storyStylesFor(document);
@@ -88,7 +80,7 @@ export function moveStoryStylesToHead(html: string, canvasElement: Element) {
     }
 
     if (!isSharedWithAnotherCanvas(reused)) {
-      // See moveStoryStylesToHead's JSDoc for this placement rule.
+      // See putStoryStylesInHead's JSDoc for this placement rule.
       const laterSharedElements = reusedStyles
         .slice(index + 1)
         .filter(isSharedWithAnotherCanvas)
@@ -120,8 +112,6 @@ export function moveStoryStylesToHead(html: string, canvasElement: Element) {
 
   releaseStyles(canvasElement, previousStyles.filter((storyStyle) => !nextStyles.includes(storyStyle)));
   stylesByCanvas.set(canvasElement, nextStyles);
-
-  return template;
 }
 
 /**
@@ -152,6 +142,19 @@ function releaseStyles(canvasElement: Element, styles: StoryStyle[]) {
       }
     }
   }
+}
+
+/** Parses the attributes, so they apply as written in Astro's HTML. */
+function createStyleElement({ css, attributes = '' }: StoryStylesheet, document: Document) {
+  const template = document.createElement('template');
+
+  template.innerHTML = `<style ${STORY_STYLE_ATTRIBUTE} ${attributes}></style>`;
+
+  const style = template.content.firstElementChild as HTMLStyleElement;
+
+  style.textContent = css;
+
+  return style;
 }
 
 /** Whether `node` comes before `other` in the document. */

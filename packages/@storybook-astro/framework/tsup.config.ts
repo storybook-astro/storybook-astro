@@ -16,6 +16,8 @@ export default defineConfig({
     // `@storybook-astro/framework/server-app`, bundled into the generated render app.
     'src/serverApp/runtime.ts',
     'src/middleware.ts',
+    // Storybook's manager builder bundles it (`managerEntries` in preset.ts).
+    'src/manager.tsx',
     'src/vitest/global-setup.ts',
     // Its own entry because Astro loads it by path as `image.service.entrypoint`.
     'src/storybookImageService.ts',

@@ -3,7 +3,7 @@ import type { IncomingMessage } from 'node:http';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import type { ViteDevServer } from 'vite';
-import type { SlotValue } from '@storybook-astro/renderer/types';
+import type { SlotValue, StoryRender } from '@storybook-astro/renderer/types';
 import { createViteServer } from '../viteStorybookAstroMiddlewarePlugin.ts';
 import { resolveTestingIntegrationsForRoot } from './integration-config.ts';
 import { runWithWorkingDirectory } from './working-directory.ts';
@@ -28,7 +28,7 @@ type RenderHandler = (data: {
   args?: Record<string, unknown>;
   slots?: Record<string, unknown>;
   node?: SlotValue;
-}) => Promise<string>;
+}) => Promise<StoryRender>;
 
 type RunningDaemon = {
   url: string;
@@ -187,7 +187,7 @@ export async function startTestingRendererDaemon(): Promise<RunningDaemon> {
       assertRenderPayload(payload);
 
       const handler = await getRenderHandler(payload.resolveFrom);
-      const html = await handler({
+      const render = await handler({
         component: payload.component,
         args: payload.args,
         slots: payload.slots,
@@ -196,7 +196,7 @@ export async function startTestingRendererDaemon(): Promise<RunningDaemon> {
 
       response.statusCode = 200;
       response.setHeader('content-type', 'application/json');
-      response.end(JSON.stringify({ html }));
+      response.end(JSON.stringify(render));
     } catch (error) {
       const statusCode = getErrorStatusCode(error);
 
@@ -260,7 +260,7 @@ export function getTestingRendererDaemonUrl() {
   return value;
 }
 
-export async function renderViaTestingRendererDaemon(payload: RenderPayload) {
+export async function renderViaTestingRendererDaemon(payload: RenderPayload): Promise<StoryRender | null> {
   const daemonUrl = getTestingRendererDaemonUrl();
 
   if (!daemonUrl) {
@@ -276,18 +276,15 @@ export async function renderViaTestingRendererDaemon(payload: RenderPayload) {
     body: JSON.stringify(payload)
   });
 
-  const parsed = (await response.json()) as {
-    html?: string;
-    error?: string;
-  };
+  const parsed = (await response.json()) as Partial<StoryRender> & { error?: string };
 
   if (!response.ok) {
     throw new Error(parsed.error ?? `Renderer daemon returned ${response.status}.`);
   }
 
-  if (typeof parsed.html !== 'string') {
+  if (typeof parsed.html !== 'string' || !Array.isArray(parsed.styles)) {
     throw new Error('Renderer daemon returned an invalid payload.');
   }
 
-  return parsed.html;
+  return { html: parsed.html, styles: parsed.styles };
 }

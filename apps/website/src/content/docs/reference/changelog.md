@@ -8,6 +8,21 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.2.0] - 2026-12-28
+
+### Added
+- An "Astro" tab next to Controls and Actions shows what the server produced for an Astro story: its HTML before hydration, its islands with their directives and props, its stylesheets and the render time (#162). See [Astro panel](/guides/astro-panel/).
+
+### Changed
+- The `slots` row in Docs and Controls is hidden when every slot a story fills has its own text control (#311). Set `argTypes.slots.table.disable` to `false` to keep it. Thanks to @yuki-saito-1115 for the suggestion.
+- A story's CSS travels next to its HTML instead of inside it. Static builds write both to `astro-story-renders.json`, in place of `astro-prerendered-stories.json` (#235).
+- The published packages no longer include their test files (#406).
+
+### Fixed
+- Projects that define Astro actions work in `storybook dev`, `storybook build` and component tests (#437). Server builds refuse action calls unless you set `framework.options.server.actions` to `true`.
+- Projects with Starlight or `@astrojs/mdx` in `astro.config` work: `.mdx` docs pages load, stories render, server mode handles Starlight's `i18n` routing and its integrations no longer write files into the built Storybook (#422).
+- Stylesheets inside a `<noscript>` no longer apply to the story (#235).
+
 ## [2.1.0] - 2026-12-20
 
 Storybook 11.0.8 and later need 2.1.0 or later.

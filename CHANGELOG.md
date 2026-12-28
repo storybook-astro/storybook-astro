@@ -7,10 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.2.0] - 2026-12-28
+
+### Added
+- An "Astro" tab next to Controls and Actions shows what the server produced for an Astro story: its HTML before hydration, each island with its `client:*` directive and props, the stylesheets it ships in cascade order, and how long the render took (#162). It works in dev, static builds and server builds without setup, on Storybook 10 and 11. Set `parameters.astroPanel.disable` to hide it.
+
 ### Changed
+- The `slots` row in Docs and Controls is hidden when every slot a story fills has its own text control, since it only repeated them (#311). It stays, with its JSON editor, when a slot holds a component or its own control is missing, turned off or filtered out. If a slot's control only shows in some places, such as in Controls but not in Docs, the row stays without the editor. It also stays, without the editor, when the project gave the row a description, name or category of its own. Set `argTypes.slots.table.disable` to `false` to keep it, or to `true` to always hide it.
 - The published packages no longer include their test files (#406).
+- A story's CSS travels next to its HTML instead of inside it, in dev, static builds and component tests (#235). A static build writes each story as `{ html, styles }` to `astro-story-renders.json`, in place of the HTML strings in `astro-prerendered-stories.json`, so a browser that cached the old file doesn't mix the two. Stories look the same.
 
 ### Fixed
+- A stylesheet link inside a `<noscript>` no longer applies to the story, nor does a `<style>` in one in a static build, as on an Astro page with JavaScript on (#235).
 - `storybook dev`, `storybook build` and component tests work in a project that defines Astro actions (`src/actions/index.ts`), which failed with `ActionsWithoutServerOutputError` (#437). Storybook's own Vite configs now have a placeholder adapter, since Astro requires one for actions. The site's adapter isn't loaded into them. UI framework components and scripts that import `astro:actions` load in the preview too. A server build refuses requests that call an action with a 403, since anyone who can open the Storybook could send one. Set the new `framework.options.server.actions` to `true` to let scripts and islands call them.
 - Storybook's `.mdx` docs pages work with `@astrojs/mdx` in `astro.config`, or Starlight on Astro 7, which adds it. `storybook build` failed with `MDXError`, and `storybook dev` failed to load the pages (#422).
 - Stories render with Starlight in `astro.config`. The prefetch script it turns on stopped every story with `__PREFETCH_PREFETCH_ALL__ is not defined` (#422). Built stories don't ship Astro's prefetch script, whether Starlight or the site turns it on. A component that imports `prefetch()` from `astro:prefetch` renders in dev, builds and component tests, and the call does nothing.

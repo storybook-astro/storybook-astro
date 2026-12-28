@@ -21,6 +21,7 @@ import { defaultPreviewParameters } from '@storybook-astro/renderer/preview-defa
 import { lockNonTextSlotControls, seedSlotArgs } from '@storybook-astro/renderer/slotArgs';
 import { applyDecorators } from '@storybook-astro/renderer/decorators';
 import { sourceDecorator } from '@storybook-astro/renderer/sourceDecorator';
+import { reportStoryFailures } from '@storybook-astro/renderer/storyFailures';
 // Registers the printer Storybook 11 fills Astro snippet templates with, so
 // Show code and the `Source` block follow Controls (issue #444). CSF-factory
 // previews never load the renderer's `entry-preview-docs`, which registers it
@@ -118,6 +119,7 @@ export function definePreview<Addons extends PreviewAddon<never>[] = []>(
   // prerendering. renderToCanvas never runs there, and the browser path still
   // loads the renderer lazily via `composedRenderToCanvas`.
   if (typeof document !== 'undefined') {
+    reportStoryFailures();
     void loadRendererEntryPreview();
   }
 

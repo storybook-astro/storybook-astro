@@ -20,6 +20,8 @@ type ServerRendererDefaults = {
   authHeader?: string;
 };
 
+// The render API's entry in the `Server-Timing` header (serverApp/renderApi.ts).
+const RENDER_TIMING_NAME = 'astro-render';
 const ASTRO_SERVER_UNAVAILABLE_ERROR_NAME = 'AstroRenderServerUnavailableError';
 
 export function createServerRenderer(defaults: ServerRendererDefaults = {}) {
@@ -110,7 +112,10 @@ async function renderWithHttp(
 
     return {
       id,
-      html
+      html,
+      // The HTML links its stylesheets, as Astro's build wrote them.
+      styles: [],
+      serverMs: readServerTiming(response.headers.get('server-timing'))
     } satisfies RenderResponseMessage['data'];
   } catch (error) {
     // The story went away, not the server: the renderer drops this render.
@@ -139,6 +144,13 @@ async function renderWithHttp(
     clearTimeout(timeoutId);
     signal?.removeEventListener('abort', cancelForStory);
   }
+}
+
+/** Reads the render's time from `Server-Timing`, which a host or proxy can add its own entries to. */
+function readServerTiming(header: string | null) {
+  const duration = new RegExp(`(?:^|,)\\s*${RENDER_TIMING_NAME};dur=([\\d.]+)`).exec(header ?? '')?.[1];
+
+  return duration === undefined ? undefined : Number(duration);
 }
 
 function resolveAuthToken(defaults: ServerRendererDefaults) {

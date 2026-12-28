@@ -47,6 +47,12 @@ export const core = {
   renderer: import.meta.resolve('@storybook-astro/renderer')
 };
 
+/** Adds the Astro panel to the Storybook UI. */
+export const managerEntries = (entries: string[] = []) => [
+  ...entries,
+  fileURLToPath(new URL('./manager.js', import.meta.url))
+];
+
 export const viteFinal: StorybookConfigVite['viteFinal'] = async (config, storybookOptions) => {
   const { configType, presets, configDir } = storybookOptions;
   // Core hands back the framework's `options`: undefined for `framework: { name }`

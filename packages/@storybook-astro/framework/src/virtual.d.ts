@@ -8,6 +8,7 @@ declare module 'virtual:astro-container-renderers' {
 declare module 'virtual:storybook-astro-renderer' {
   import type {
     RenderComponentInput,
+    RenderMode,
     RenderRequestOptions,
     RenderResponseMessage
   } from '@storybook-astro/renderer/types';
@@ -19,6 +20,7 @@ declare module 'virtual:storybook-astro-renderer' {
   export function init(): void;
   export function applyStyles(): void;
   export const isStaticMode: boolean;
+  export const renderMode: RenderMode;
 }
 
 declare module 'virtual:storybook-astro/sanitize-config' {

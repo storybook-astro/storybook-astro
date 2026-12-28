@@ -25,7 +25,7 @@ Astro story rendering flows through a shared server-side handler and **three cli
 |---|---|---|---|
 | **Dev** | `framework/src/renderer/renderer-dev.ts` | Vite HMR (`astro:render:request`) | `viteStorybookAstroMiddlewarePlugin.ts` → `handlerFactory` (`middleware.ts`) |
 | **Server** | `framework/src/renderer/renderer-server.ts` | HTTP POST `api/render`, relative to `iframe.html` | Render API in the Astro-built render app (`serverApp/renderApi.ts`), which rewrites to the story file's render page |
-| **Static** | `framework/src/renderer/renderer-static.ts` | none — lookup in `astro-prerendered-stories.json` | Build-time `astro build` of a prerender app (`serverApp/staticApp.ts`) |
+| **Static** | `framework/src/renderer/renderer-static.ts` | none — lookup in `astro-story-renders.json` | Build-time `astro build` of a prerender app (`serverApp/staticApp.ts`) |
 
 Dev renders through `createAstroRenderHandler` (`framework/src/astroRenderHandler.ts`), which takes `{ component: moduleId, args, slots, story, node }`, loads the component module, applies story rules / module mocks, sanitizes the payload, and calls `container.renderToString(component, { props, slots })`. Server and static builds take the same request, run the same args pipeline in `resolveStoryTree` (`serverApp/storyTree.ts`), and let Astro render the tree in a page (see [Server render pages](#server-render-pages)).
 
