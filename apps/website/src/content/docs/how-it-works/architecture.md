@@ -26,6 +26,7 @@ The core framework implementation that integrates Astro with Storybook's build s
 - `src/serverApp/` — The Astro apps `storybook build` generates and builds with `astro build`: server mode's render app (`build.ts`, with the render API in `renderApi.ts`) and static mode's prerender (`staticApp.ts`). Both resolve a request in `storyTree.ts`
 - `src/vitePluginAstroComponentMarker.ts` — Patches Astro's client-side `.astro` stubs (Astro 6+ and Astro 7's Rust compiler)
 - `src/vitePluginAstroFonts.ts` — Resolves Astro's Font Provider API in Storybook's SSR context
+- `src/manager.tsx` — The [Astro panel](/guides/astro-panel/) in the Storybook UI
 - `src/portable-stories.ts` — `composeStories`/`composeStory` for testing
 
 ### `@storybook-astro/renderer` (Client)
@@ -37,12 +38,13 @@ The client-side rendering package that manages how components display in Storybo
 - **Render Function** — Determines how to render different component types
 - **Communication Layer** — Gets each Astro story's HTML: over Vite's HMR channel in dev, from the render API (`api/render`) in server builds, or from the build's pre-rendered HTML in static builds
 - **Fallback Rendering** — Delegates to framework-specific renderers when `parameters.renderer` is specified
-- **Style Management** — Keeps server-rendered stylesheet links in the iframe head. Astro's scoped styles and the stylesheets imported by the components a story renders (and the modules they import) arrive as `<style>` elements in the rendered HTML, and the renderer moves them into the iframe head until Storybook removes the story. Stories that ship the same CSS share one copy, which stays until the last story using it is removed
+- **Style Management** — Keeps server-rendered stylesheet links in the iframe head. In dev and static builds, Astro's scoped styles and the stylesheets imported by the components a story renders (and the modules they import) arrive next to the rendered HTML, and the renderer keeps them in the iframe head as `<style>` elements until Storybook removes the story. Stories that ship the same CSS share one copy, which stays until the last story using it is removed
 - **Script Execution** — Manages client-side scripts and hydration
 
 **Key files:**
 - `src/render.tsx` — Main rendering logic and Canvas integration
-- `src/storyStyles.ts` — Moves each story's scoped CSS and imported stylesheets into the iframe head and removes it, with the story's markup, when Storybook removes the story, keeping CSS another story on the page still uses
+- `src/storyStyles.ts` — Puts each story's scoped CSS and imported stylesheets in the iframe head and removes it, with the story's markup, when Storybook removes the story, keeping CSS another story on the page still uses
+- `src/renderInfo.ts` — Describes each render for the [Astro panel](/guides/astro-panel/): its HTML, islands and stylesheets
 - `src/decorators.ts` — Composes a story's decorators into one tree, sent with the render request
 - `src/preset.ts` — Client-side preview annotations
 
@@ -65,7 +67,7 @@ Story File (.stories.jsx)
     ↓ [resolves slots and decorators; Astro Container API renders to HTML]
 @storybook-astro/renderer (render.tsx)
     ↓ [injects HTML into canvas]
-    ↓ [scoped and imported-stylesheet <style> elements arrive with the HTML and move to the iframe head; executes client scripts]
+    ↓ [puts the scoped CSS and imported stylesheets, sent next to the HTML, in the iframe head; executes client scripts]
 Storybook Canvas (rendered component)
 ```
 

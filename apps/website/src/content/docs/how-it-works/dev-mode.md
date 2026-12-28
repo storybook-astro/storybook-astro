@@ -15,11 +15,11 @@ In dev mode (`storybook dev`), Astro components are rendered on-demand through a
 
 4. **Container rendering** — The middleware's render handler (`astroRenderHandler.ts`) resolves the request's slots and decorators and renders them with Astro's Container API. The `patchCreateAstroCompat` wrapper bridges the Astro compiler v2/v3 calling convention difference.
 
-5. **HTML injection** — The rendered HTML string is sent back to the client and injected into Storybook's canvas.
+5. **HTML injection** — The rendered HTML is sent back to the client, with the story's CSS next to it, and injected into Storybook's canvas.
 
 6. **Hydration** — Client-side scripts are re-executed to add interactivity. This handles framework islands (e.g. React components inside Astro with `client:load`) and Alpine.js directives.
 
-7. **Style application** — The rendered HTML is preceded by `<style>` elements holding the scoped CSS Astro compiled for every component the story rendered, one per `<style>` block, so styles are scoped the way Astro scopes them, and the stylesheets imported by those components and the modules they import, as an Astro page ships them. The renderer moves them into the preview's `<head>` before injecting the HTML, and removes them, along with the story's markup, when Storybook removes the story. Stories that ship the same CSS, such as a Docs page's stories, share one copy of it, which stays until the last story using it is removed.
+7. **Style application** — The story's CSS is the scoped CSS Astro compiled for every component the story rendered, so styles are scoped the way Astro scopes them, and the stylesheets imported by those components and the modules they import, as an Astro page ships them. The renderer adds one `<style>` element per `<style>` block or stylesheet to the preview's `<head>` before injecting the HTML, and removes them, along with the story's markup, when Storybook removes the story. Stories that ship the same CSS, such as a Docs page's stories, share one copy of it, which stays until the last story using it is removed.
 
 8. **Framework delegation** — For non-Astro framework components (React, Solid, Vue, etc.), the renderer delegates directly to the framework-specific `renderToCanvas` *before* calling `storyFn()`. This ordering is critical — it lets reactive frameworks like Solid manage their own rendering lifecycle without orphaned effects.
 
@@ -30,6 +30,6 @@ In dev mode (`storybook dev`), Astro components are rendered on-demand through a
 Communication between the browser and server uses Vite's built-in HMR channel:
 
 - **Client side** (`renderer-dev.ts`, called from `render.tsx`): Sends `astro:render:request` events with the component module ID, props, slots and, for a decorated story, its decorator tree
-- **Server side** (`viteStorybookAstroMiddlewarePlugin.ts`): Listens for requests, invokes the Container API, and responds with `astro:render:response` containing the rendered HTML
+- **Server side** (`viteStorybookAstroMiddlewarePlugin.ts`): Listens for requests, invokes the Container API, and responds with `astro:render:response` containing the rendered HTML, the story's stylesheets and how long the render took, which the [Astro panel](/guides/astro-panel/) shows
 
 This approach avoids additional HTTP endpoints and reuses Vite's existing WebSocket connection.
