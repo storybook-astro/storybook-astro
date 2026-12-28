@@ -136,6 +136,48 @@ describe('lockNonTextSlotControls', () => {
     });
   });
 
+  test.each([
+    ['its row is hidden', { table: { disable: true } }, {}],
+    ['its control is off', { control: { disable: true } }, {}],
+    ['its row is conditional', { if: { arg: 'title' } }, {}],
+    ['the Controls panel only includes slots', {}, { controls: { include: ['slots'] } }],
+    ['the Controls panel excludes it', {}, { controls: { exclude: /^default$/ } }],
+    ['a Docs block excludes it', {}, { docs: { controls: { exclude: ['default'] } } }]
+  ])('keeps the slots row and its JSON editor for a slot the reader can\'t edit because %s', (_, row, parameters) => {
+    const key = slotArgName('default');
+    const argTypes = lockNonTextSlotControls({
+      argTypes: { ...slotArgTypes, [key]: { ...slotArgTypes[key], ...row } },
+      initialArgs: { slots: { default: '<p>Body</p>', footer: '<b>OK</b>' } },
+      parameters
+    } as never);
+
+    expect(argTypes.slots).toBeUndefined();
+  });
+
+  test('hides the slots row when a filter leaves every slot row in', () => {
+    const argTypes = lockNonTextSlotControls({
+      argTypes: slotArgTypes,
+      initialArgs: { slots: { default: '<p>Body</p>' } },
+      parameters: { controls: { exclude: ['title'] } }
+    } as never);
+
+    expect(argTypes.slots?.table).toEqual({ disable: true });
+  });
+
+  test('keeps the row of a documented prop named slots', () => {
+    const prop = { name: 'slots', type: { name: 'number' }, table: { type: { summary: 'number' } } };
+    const argTypes = lockNonTextSlotControls({
+      argTypes: { ...slotArgTypes, slots: prop },
+      initialArgs: { slots: { default: '<p>Body</p>' } }
+    } as never);
+
+    expect(argTypes.slots).toEqual({
+      ...prop,
+      control: { disable: true },
+      table: { type: { summary: 'number' }, disable: false }
+    });
+  });
+
   test('keeps the slots row and its JSON editor for a slot the docgen didn\'t find', () => {
     const argTypes = lockNonTextSlotControls({
       argTypes: slotArgTypes,
@@ -235,6 +277,18 @@ describe('with the Docgen Server on', () => {
       ...astroStory,
       argTypes: {},
       initialArgs: { slots: { default: '<p>A</p>', footer: '<b>OK</b>' } }
+    } as never);
+
+    expect(argTypes.slots).toEqual({ control: { disable: true }, table: { disable: true } });
+  });
+
+  test('hides the slots row when a story only adds to a slot row, whose control comes from the docgen', () => {
+    vi.stubGlobal('FEATURES', { docgenServer: true });
+
+    const argTypes = lockNonTextSlotControls({
+      ...astroStory,
+      argTypes: { [slotArgName('default')]: { name: 'default', description: 'Body' } },
+      initialArgs: { slots: { default: 'Hi' } }
     } as never);
 
     expect(argTypes.slots).toEqual({ control: { disable: true }, table: { disable: true } });

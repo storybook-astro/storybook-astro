@@ -191,8 +191,9 @@ need TypeScript installed, and `@storybook/addon-docs` unless the
 
 The `slots` row, which holds the whole `args.slots` object, is hidden when every
 slot a story fills has its own text control, since it would only repeat them. If
-any slot lacks one, such as a slot holding a component, the row stays with its
-JSON editor so that slot can still be edited. To choose yourself, set
+any slot lacks one, because it holds a component or you turned off, hid or
+filtered out its row, the `slots` row stays with its JSON editor so that slot
+can still be edited. To choose yourself, set
 `table.disable` in `argTypes` for the project, a component or a story: `true`
 always hides the row, and `false` keeps it, without the JSON editor when every
 slot has its own control. Hiding it changes nothing about how stories pass
@@ -204,6 +205,10 @@ export const argTypes = {
   slots: { table: { disable: true } },
 };
 ```
+
+A component with a real prop named `slots` keeps that prop's row. With the
+[Docgen Server](#moving-extraction-off-the-dev-server) on, Storybook Astro can't
+tell it apart, so set `table.disable` to `false` there.
 
 Each control is stored in a story arg named `slot-<name>`, for example
 `slot-footer`, which the renderer folds back into `args.slots`. You don't need to

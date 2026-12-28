@@ -11,7 +11,7 @@
 // Kept free of virtual-module imports, so the framework's static prerender and
 // testing runtime use the same fold as the canvas.
 
-import type { Args, ArgsEnhancer, ArgTypesEnhancer, Renderer } from 'storybook/internal/types';
+import type { Args, ArgsEnhancer, ArgTypes, ArgTypesEnhancer, Parameters, Renderer } from 'storybook/internal/types';
 
 const SLOT_ARG_PREFIX = 'slot-';
 
@@ -64,12 +64,13 @@ export function splitStoryArgs(args: Args, initialArgs?: Args): { props: Args; s
  * anything else that isn't text can't be edited as text, so its row keeps no
  * control.
  *
- * When the story fills at least one slot and every slot it fills has its own
- * text control, the inferred `slots` row is hidden too (#311): it only repeats
+ * When the story fills at least one slot and the reader can edit every slot it
+ * fills in the slot's own row, the inferred `slots` row is hidden too (#311): it only repeats
  * the per-slot rows, and a slot edited in one of those would override its JSON.
- * A slot without a text control, or `slots: {}`, keeps the row, since its JSON
- * editor is the only way to edit that content. A project that sets
- * `table: { disable: false }` on `slots` keeps the row, without the editor.
+ * A slot without such a row, or `slots: {}`, keeps the `slots` row, since its
+ * JSON editor is the only way to edit that content. The row also stays, without
+ * the editor, for a component with a documented prop named `slots`, and when a
+ * project sets `table: { disable: false }` on it.
  *
  * With the Docgen Server on, the preview never sees the component's docgen, so
  * an Astro story's slot rows aren't here yet. Each slot the story fills gets a
@@ -104,20 +105,56 @@ export const lockNonTextSlotControls: ArgTypesEnhancer<Renderer> = (context) => 
     }
   }
 
-  const everySlotHasTextControl = slotNames.every(
-    (slot) => argTypes[slotArgName(slot)] && !holdsNonText(initialSlots, slot)
+  const everySlotHasEditableRow = slotNames.every(
+    (slot) =>
+      !holdsNonText(initialSlots, slot) && isRowEditable(slotArgName(slot), argTypes, context.parameters)
   );
 
-  if (slotNames.length > 0 && everySlotHasTextControl) {
+  if (slotNames.length > 0 && everySlotHasEditableRow) {
+    // Storybook infers the row's type after this runs, so a type here is a
+    // documented prop's.
+    const isDocumentedProp = argTypes.slots?.type !== undefined;
+
     argTypes.slots = {
       ...argTypes.slots,
       control: { disable: true },
-      table: { disable: true, ...argTypes.slots?.table }
+      table: { disable: !isDocumentedProp, ...argTypes.slots?.table }
     };
   }
 
   return argTypes;
 };
+
+/**
+ * Whether the table shows a slot's row with its control. A project can turn off
+ * either one, make the row conditional or filter it out. A row without a
+ * `control` gets one from the docgen, which with the Docgen Server on only the
+ * manager sees.
+ */
+function isRowEditable(key: string, argTypes: ArgTypes, parameters: Parameters | undefined): boolean {
+  const row = argTypes[key];
+  const control = row?.control as { disable?: boolean } | undefined;
+
+  if (!row || row.if || row.table?.disable || control?.disable) {
+    return false;
+  }
+
+  const name = row.name ?? key;
+
+  // The filters of the Controls panel, and of the two Docs blocks.
+  const filters = [parameters?.controls, parameters?.docs?.controls, parameters?.docs?.argTypes];
+
+  return filters.every(
+    (filter) =>
+      (!filter?.include || matchesRowFilter(name, filter.include)) &&
+      (!filter?.exclude || !matchesRowFilter(name, filter.exclude))
+  );
+}
+
+/** As Storybook's `filterArgTypes` does, importing which would load its preview API on the server. */
+function matchesRowFilter(name: string, filter: string[] | string | RegExp): boolean {
+  return Array.isArray(filter) ? filter.includes(name) : name.match(filter) !== null;
+}
 
 /**
  * An `argsEnhancer`: starts each slot's control at the story's own content, so
