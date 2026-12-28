@@ -88,8 +88,10 @@ export function createRenderApi(renderPages: RenderPages) {
       return context.text(`No server render page for ${input.story?.id ?? input.component}`, 404);
     }
 
-    const renderStory = () =>
-      withStoryRules(input.story, async () => {
+    const renderStory = () => {
+      const startedAt = performance.now();
+
+      return withStoryRules(input.story, async () => {
         // The page reads the request from `locals`, which a rewrite keeps;
         // requested directly, without it, the page answers 404.
         (context.env.locals as Record<string, unknown>)[RENDER_REQUEST_LOCAL] = input;
@@ -97,8 +99,11 @@ export function createRenderApi(renderPages: RenderPages) {
         // A fresh request: Astro can't rewrite one whose body was already read.
         const response = await context.env.rewrite(new Request(new URL(page, context.req.url)));
 
-        return { status: response.status, html: await response.text() };
+        const html = await response.text();
+
+        return { status: response.status, html, elapsedMs: performance.now() - startedAt };
       });
+    };
     const result = renderQueue.then(renderStory, renderStory);
 
     renderQueue = result.then(
@@ -106,7 +111,7 @@ export function createRenderApi(renderPages: RenderPages) {
       () => undefined
     );
 
-    let rendered: { status: number; html: string };
+    let rendered: { status: number; html: string; elapsedMs: number };
 
     try {
       rendered = await result;
@@ -121,6 +126,12 @@ export function createRenderApi(renderPages: RenderPages) {
     // goes back as plain text, never as HTML on the Storybook origin.
     if (rendered.status !== 200) {
       return context.text(rendered.html, rendered.status as 500);
+    }
+
+    // For the Astro panel, and DevTools shows it too. Cloudflare Workers stop
+    // the clock while code runs, so a render without I/O measures zero there.
+    if (rendered.elapsedMs > 0) {
+      context.header('Server-Timing', `astro-render;dur=${rendered.elapsedMs.toFixed(1)}`);
     }
 
     // Astro starts every page with a doctype; the preview injects a fragment.

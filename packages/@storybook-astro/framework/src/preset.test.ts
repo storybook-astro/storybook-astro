@@ -8,6 +8,7 @@ import {
   experimental_storyDocsProvider,
   features as applyFeatures,
   isDocgenProviderEnabled,
+  managerEntries,
   usesAddonDocs,
   viteFinal
 } from './preset.ts';
@@ -1016,4 +1017,11 @@ describe('usesAddonDocs', () => {
   test('the addon counts when `disableAutoDocs` leaves the `docs` preset empty', async () => {
     expect(await usesAddonDocs(withPresets({ resolvedReact: { mdx: '/node_modules/@mdx-js/react' } }))).toBe(true);
   });
+});
+
+test("adds the Astro panel to the Storybook UI, keeping other addons' panels", () => {
+  expect(managerEntries(['/addon/manager.js'])).toEqual([
+    '/addon/manager.js',
+    fileURLToPath(new URL('./manager.js', import.meta.url))
+  ]);
 });

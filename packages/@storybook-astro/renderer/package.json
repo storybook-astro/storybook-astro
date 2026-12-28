@@ -69,6 +69,10 @@
       "types": "./dist/slotArgs.d.ts",
       "import": "./dist/slotArgs.js"
     },
+    "./storyFailures": {
+      "types": "./dist/storyFailures.d.ts",
+      "import": "./dist/storyFailures.js"
+    },
     "./storyStyles": {
       "types": "./dist/storyStyles.d.ts",
       "import": "./dist/storyStyles.js"

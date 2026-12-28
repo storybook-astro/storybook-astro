@@ -12,6 +12,7 @@ The community-supported Storybook framework for Astro. Build, test, and document
 - **Live preview** with hot module replacement during development
 - **Static or server builds**: pre-render stories for any static host, or deploy with an Astro adapter so Astro stories' Controls stay live
 - **Component hydration** and client-side interactivity
+- **Astro panel** with each story's server HTML, islands, stylesheets and render time
 
 ## Requirements
 

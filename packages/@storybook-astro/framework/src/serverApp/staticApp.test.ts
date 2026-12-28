@@ -27,7 +27,7 @@ describe('toStoryRender', () => {
       await storyRender('<!DOCTYPE html><link rel="stylesheet" href="/_astro/Card.css" media="print"><style>.a{b:c}</style><div class="card"></div>')
     ).toEqual({
       html: '<div class="card"></div>',
-      styles: [{ css: '.card{color:red}', attributes: 'media="print"' }, { css: '.a{b:c}' }]
+      styles: [{ css: '.card{color:red}', attributes: 'media="print"', source: 'Card.css' }, { css: '.a{b:c}' }]
     });
   });
 
@@ -43,7 +43,7 @@ describe('toStoryRender', () => {
 
     expect(await storyRender(`<link rel="stylesheet" href="/_astro/Price.css"><style>.x::after{content:"$'"}</style><p>$5</p>`)).toEqual({
       html: '<p>$5</p>',
-      styles: [{ css: ".price::before{content:'$'}" }, { css: `.x::after{content:"$'"}` }]
+      styles: [{ css: ".price::before{content:'$'}", source: 'Price.css' }, { css: `.x::after{content:"$'"}` }]
     });
   });
 

@@ -20,6 +20,7 @@ describe('createServerRenderer', () => {
       ok: true,
       status: 200,
       statusText: 'OK',
+      headers: new Headers(),
       text: async () => '<div>rendered</div>'
     }));
 
@@ -57,11 +58,23 @@ describe('createServerRenderer', () => {
     );
   });
 
+  test("reads the render's time from Server-Timing, among entries a host added", async () => {
+    const renderedWith = async (serverTiming: string) => {
+      vi.stubGlobal('fetch', async () => new Response('<p></p>', { headers: { 'Server-Timing': serverTiming } }));
+
+      return (await createServerRenderer().render(renderPayload)).serverMs;
+    };
+
+    expect(await renderedWith('cdn-cache;desc=MISS, astro-render;dur=42.5, edge;dur=3')).toBe(42.5);
+    expect(await renderedWith('edge;dur=3')).toBeUndefined();
+  });
+
   test('uses custom auth header without bearer prefix', async () => {
     const fetchMock = vi.fn(async () => ({
       ok: true,
       status: 200,
       statusText: 'OK',
+      headers: new Headers(),
       text: async () => '<div>ok</div>'
     }));
 

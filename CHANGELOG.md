@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- An "Astro" tab next to Controls and Actions shows what the server produced for an Astro story: its HTML before hydration, each island with its `client:*` directive and props, the stylesheets it ships in cascade order, and how long the render took (#162). It works in dev, static builds and server builds without setup, on Storybook 10 and 11. Set `parameters.astroPanel.disable` to hide it.
+
 ### Changed
 - The published packages no longer include their test files (#406).
 - A story's CSS travels next to its HTML instead of inside it, in dev, static builds and component tests (#235). A static build writes each story as `{ html, styles }` to `astro-story-renders.json`, in place of the HTML strings in `astro-prerendered-stories.json`, so a browser that cached the old file doesn't mix the two. Stories look the same.

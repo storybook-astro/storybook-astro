@@ -175,7 +175,7 @@ A story gets the CSS an Astro page would get for the components it renders: thei
 - **A stylesheet imported with `?raw`, `?url` or `?inline` is missing.** That's expected: those imports give you the CSS as a string or URL, as on an Astro page, and aren't applied.
 - **A style edit doesn't show in dev.** Reload the story. Editing a component's own `<style>` block or a stylesheet its frontmatter imports reruns the story, but editing a file a `<style>` block pulls in (a Sass partial it `@use`s, or a CSS file it `@import`s) doesn't yet ([#427](https://github.com/storybook-astro/storybook-astro/issues/427)), and neither does a change to a plugin's virtual stylesheet.
 
-To inspect what a story shipped, open the preview iframe in your browser's dev tools and look for the `<style data-storybook-astro-styles>` elements in its `<head>` (in server builds, the `link[data-storybook-astro-style]` elements). Their selectors should carry the same scope as the markup: a `data-astro-cid-*` attribute, or an `astro-*` class with `scopedStyleStrategy: 'class'` or `'where'`.
+To see which stylesheets a story ships and in what order, open its [Astro tab](/guides/astro-panel/). To inspect their CSS, open the preview iframe in your browser's dev tools and look for the `<style data-storybook-astro-styles>` elements in its `<head>` (in server builds, the `link[data-storybook-astro-style]` elements). Their selectors should carry the same scope as the markup: a `data-astro-cid-*` attribute, or an `astro-*` class with `scopedStyleStrategy: 'class'` or `'where'`.
 
 ---
 

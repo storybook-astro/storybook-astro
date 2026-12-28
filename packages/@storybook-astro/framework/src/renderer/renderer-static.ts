@@ -3,6 +3,7 @@ import type { RenderComponentInput, RenderResponseMessage, StoryRender } from '@
 const STORY_RENDERS_FILE = 'astro-story-renders.json';
 
 export const isStaticMode = true;
+export const renderMode = 'static';
 
 let prerenderedStoriesPromise: Promise<Record<string, StoryRender>> | undefined;
 

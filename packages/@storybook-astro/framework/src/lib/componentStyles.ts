@@ -250,7 +250,7 @@ export async function loadComponentStyles(
     const css = compiled.get(styleModuleId);
 
     if (css) {
-      stylesheets.push({ css, moduleId: styleModuleId });
+      stylesheets.push({ css, source: styleModuleId });
     } else if (
       css === undefined &&
       ASTRO_STYLE_MODULE.test(styleModuleId) &&

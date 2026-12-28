@@ -11,7 +11,8 @@ import {
 } from 'vite';
 import type {
   RenderRequestMessage,
-  RenderResponseMessage
+  RenderResponseMessage,
+  StoryStylesheet
 } from '@storybook-astro/renderer/types';
 import type { FrameworkOptions } from './types.ts';
 import type { Integration } from './integrations/index.ts';
@@ -28,6 +29,7 @@ import { vitePluginStoryModuleMocks } from './vitePluginStoryModuleMocks.ts';
 import { vitePluginNoClientDepOptimizer } from './vitePluginNoClientDepOptimizer.ts';
 import { ssrLoadModuleWithFsFallback } from './lib/ssr-load-module-with-fs-fallback.ts';
 import { loadComponentStyles } from './lib/componentStyles.ts';
+import { stylesheetSource } from './lib/stylesheetSource.ts';
 import { vitePluginCompiledStylesheets } from './lib/compiledStylesheets.ts';
 import { resolveRulesConfigFilePath } from './rules-options.ts';
 import {
@@ -96,7 +98,11 @@ export async function vitePluginStorybookAstroMiddleware(options: FrameworkOptio
       server.ws.on('astro:render:request', async (data: RenderRequestMessage['data']) => {
         try {
           const handler = await handlerPromise;
-          const { html, styles } = await handler(data);
+          const { html, styles, serverMs } = await handler(data);
+          const storyStyles = styles.map((style: StoryStylesheet) => ({
+            ...style,
+            source: style.source && stylesheetSource(style.source, resolveFrom)
+          }));
 
           // @font-face rules and :root CSS variable bindings must reach the
           // browser. The Astro Container API renders a component fragment, not
@@ -106,7 +112,8 @@ export async function vitePluginStorybookAstroMiddleware(options: FrameworkOptio
           server.ws.send('astro:render:response', {
             id: data.id,
             html,
-            styles: fontCss ? [{ css: fontCss }, ...styles] : styles
+            styles: fontCss ? [{ css: fontCss, source: 'Astro fonts' }, ...storyStyles] : storyStyles,
+            serverMs
           } satisfies RenderResponseMessage['data']);
         } catch (err) {
           const errorMessage = err instanceof Error ? err.message : String(err);
@@ -122,7 +129,8 @@ export async function vitePluginStorybookAstroMiddleware(options: FrameworkOptio
               '<pre style="white-space: pre-wrap; margin-top: 8px; font-size: 12px">' +
               errorMessage.replace(/</g, '&lt;').replace(/>/g, '&gt;') +
               '</pre></div>',
-            styles: []
+            styles: [],
+            error: errorMessage
           } satisfies RenderResponseMessage['data']);
         }
       });
