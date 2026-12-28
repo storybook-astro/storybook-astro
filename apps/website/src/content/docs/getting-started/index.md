@@ -11,6 +11,7 @@ Storybook Astro is the community-supported Storybook framework for Astro. It let
 - **Supports Astro + UI frameworks together** in one Storybook: Astro components alongside React, Vue, Svelte, Preact, Solid, and Alpine.js
 - **Hot module replacement** during development for fast iteration
 - **Static or server builds**: pre-render stories for any static host, or deploy with an Astro adapter so Astro stories' Controls stay live
+- **[Astro panel](/guides/astro-panel/)** with each story's server HTML, islands, stylesheets and render time
 - **Portable stories** for testing with Vitest
 
 ## Quick links
