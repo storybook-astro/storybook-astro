@@ -64,13 +64,13 @@ export function splitStoryArgs(args: Args, initialArgs?: Args): { props: Args; s
  * anything else that isn't text can't be edited as text, so its row keeps no
  * control.
  *
- * When the story fills at least one slot and the reader can edit every slot it
- * fills in the slot's own row, the inferred `slots` row is hidden too (#311): it only repeats
- * the per-slot rows, and a slot edited in one of those would override its JSON.
- * A slot without such a row, or `slots: {}`, keeps the `slots` row, since its
- * JSON editor is the only way to edit that content. The row also stays, without
- * the editor, for a component with a documented prop named `slots`, and when a
- * project sets `table: { disable: false }` on it.
+ * The inferred `slots` row holds all of `args.slots`, with a JSON editor. When
+ * the story fills at least one slot:
+ * - The JSON editor is locked if every filled slot has its own text control
+ *   somewhere, since an edit in that control would override the JSON.
+ * - The row is hidden too (#311) if those controls show everywhere, since it
+ *   then only repeats them. The row of a documented prop named `slots` stays,
+ *   and so does one a project sets `table: { disable: false }` on.
  *
  * With the Docgen Server on, the preview never sees the component's docgen, so
  * an Astro story's slot rows aren't here yet. Each slot the story fills gets a
@@ -102,58 +102,71 @@ export const lockNonTextSlotControls: ArgTypesEnhancer<Renderer> = (context) => 
       };
     } else if (argTypes[key] && !isText) {
       argTypes[key] = { ...argTypes[key], control: { disable: true } };
+    } else if (argTypes[key] && !argTypes[key].control && isAstroStory(context)) {
+      // A row the project only described, for a slot whose docgen row isn't
+      // here: the docgen missed it, or only the manager sees it.
+      argTypes[key] = { ...argTypes[key], control: { type: 'text' } };
     }
   }
 
-  const everySlotHasEditableRow = slotNames.every(
-    (slot) =>
-      !holdsNonText(initialSlots, slot) && isRowEditable(slotArgName(slot), argTypes, context.parameters)
-  );
+  const everySlot = (hasControl: typeof hasControlSomewhere) =>
+    slotNames.length > 0 &&
+    slotNames.every(
+      (slot) => !holdsNonText(initialSlots, slot) && hasControl(slotArgName(slot), argTypes, context.parameters)
+    );
 
-  if (slotNames.length > 0 && everySlotHasEditableRow) {
+  if (everySlot(hasControlSomewhere)) {
+    argTypes.slots = { ...argTypes.slots, control: { disable: true } };
+
     // Storybook infers the row's type after this runs, so a type here is a
     // documented prop's.
-    const isDocumentedProp = argTypes.slots?.type !== undefined;
-
-    argTypes.slots = {
-      ...argTypes.slots,
-      control: { disable: true },
-      table: { disable: !isDocumentedProp, ...argTypes.slots?.table }
-    };
+    if (everySlot(hasControlEverywhere) && !argTypes.slots.type) {
+      argTypes.slots.table = { disable: true, ...argTypes.slots.table };
+    }
   }
 
   return argTypes;
 };
 
-/**
- * Whether the table shows a slot's row with its control. A project can turn off
- * either one, make the row conditional or filter it out. A row without a
- * `control` gets one from the docgen, which with the Docgen Server on only the
- * manager sees.
- */
-function isRowEditable(key: string, argTypes: ArgTypes, parameters: Parameters | undefined): boolean {
+type RowFilter = { include?: string[] | string | RegExp; exclude?: string[] | string | RegExp };
+
+/** Whether the Controls panel or the Docs page's `Controls` block can show a row with its control. */
+function hasControlSomewhere(key: string, argTypes: ArgTypes, parameters: Parameters | undefined): boolean {
   const row = argTypes[key];
   const control = row?.control as { disable?: boolean } | undefined;
 
-  if (!row || row.if || row.table?.disable || control?.disable) {
+  if (!row || row.table?.disable || !control || control.disable) {
     return false;
   }
 
   const name = row.name ?? key;
 
-  // The filters of the Controls panel, and of the two Docs blocks.
-  const filters = [parameters?.controls, parameters?.docs?.controls, parameters?.docs?.argTypes];
+  // With the Docgen Server off, Storybook applies the panel's filter to Docs too.
+  return (
+    passesRowFilter(name, parameters?.controls) ||
+    (isDocgenServerOn() && passesRowFilter(name, parameters?.docs?.controls))
+  );
+}
 
-  return filters.every(
-    (filter) =>
-      (!filter?.include || matchesRowFilter(name, filter.include)) &&
-      (!filter?.exclude || !matchesRowFilter(name, filter.exclude))
+/** Whether a row with a control shows at all times, in the Controls panel and in both Docs blocks. */
+function hasControlEverywhere(key: string, argTypes: ArgTypes, parameters: Parameters | undefined): boolean {
+  const name = argTypes[key]?.name ?? key;
+
+  return (
+    hasControlSomewhere(key, argTypes, parameters) &&
+    !argTypes[key].if &&
+    [parameters?.controls, parameters?.docs?.controls, parameters?.docs?.argTypes].every((filter) =>
+      passesRowFilter(name, filter)
+    )
   );
 }
 
 /** As Storybook's `filterArgTypes` does, importing which would load its preview API on the server. */
-function matchesRowFilter(name: string, filter: string[] | string | RegExp): boolean {
-  return Array.isArray(filter) ? filter.includes(name) : name.match(filter) !== null;
+function passesRowFilter(name: string, { include, exclude }: RowFilter = {}): boolean {
+  const matches = (filter: string[] | string | RegExp) =>
+    Array.isArray(filter) ? filter.includes(name) : name.match(filter) !== null;
+
+  return (!include || matches(include)) && (!exclude || !matches(exclude));
 }
 
 /**

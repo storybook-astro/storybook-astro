@@ -136,22 +136,43 @@ describe('lockNonTextSlotControls', () => {
     });
   });
 
-  test.each([
-    ['its row is hidden', { table: { disable: true } }, {}],
-    ['its control is off', { control: { disable: true } }, {}],
-    ['its row is conditional', { if: { arg: 'title' } }, {}],
-    ['the Controls panel only includes slots', {}, { controls: { include: ['slots'] } }],
-    ['the Controls panel excludes it', {}, { controls: { exclude: /^default$/ } }],
-    ['a Docs block excludes it', {}, { docs: { controls: { exclude: ['default'] } } }]
-  ])('keeps the slots row and its JSON editor for a slot the reader can\'t edit because %s', (_, row, parameters) => {
-    const key = slotArgName('default');
-    const argTypes = lockNonTextSlotControls({
-      argTypes: { ...slotArgTypes, [key]: { ...slotArgTypes[key], ...row } },
+  /** A story with two text slots, whose default slot's row the project changed. */
+  const storyWith = (row: object, parameters: object = {}) =>
+    lockNonTextSlotControls({
+      argTypes: { ...slotArgTypes, [slotArgName('default')]: { ...slotArgTypes[slotArgName('default')], ...row } },
       initialArgs: { slots: { default: '<p>Body</p>', footer: '<b>OK</b>' } },
       parameters
     } as never);
 
-    expect(argTypes.slots).toBeUndefined();
+  test.each([
+    ['its row is hidden', { table: { disable: true } }, {}],
+    ['its control is off', { control: { disable: true } }, {}],
+    ['it has no control', { control: undefined }, {}],
+    ['Controls only includes slots', {}, { controls: { include: ['slots'] } }],
+    ['Controls excludes it', {}, { controls: { exclude: /^default$/ } }]
+  ])('keeps the slots row and its JSON editor for a slot that can\'t be edited because %s', (_, row, parameters) => {
+    expect(storyWith(row, parameters).slots).toBeUndefined();
+  });
+
+  test.each([
+    ['its row is conditional', { if: { arg: 'title' } }, {}],
+    ['the Docs Controls block excludes it', {}, { docs: { controls: { exclude: ['default'] } } }],
+    ['the Docs ArgTypes block excludes it', {}, { docs: { argTypes: { exclude: ['default'] } } }]
+  ])('keeps the slots row, without its JSON editor, for a slot only shown in some places because %s', (_, row, parameters) => {
+    // An edit in the slot's own control would override the JSON.
+    expect(storyWith(row, parameters).slots).toEqual({ control: { disable: true } });
+  });
+
+  test('with the Docgen Server on, locks the JSON editor for a slot only the Controls panel excludes', () => {
+    vi.stubGlobal('FEATURES', { docgenServer: true });
+
+    // Docs doesn't use the panel's filter then, so it still shows the slot's control.
+    expect(storyWith({}, { controls: { exclude: ['default'] } }).slots).toEqual({ control: { disable: true } });
+    expect(
+      storyWith({}, { controls: { exclude: ['default'] }, docs: { controls: { exclude: ['default'] } } }).slots
+    ).toBeUndefined();
+
+    vi.unstubAllGlobals();
   });
 
   test('hides the slots row when a filter leaves every slot row in', () => {
@@ -173,8 +194,7 @@ describe('lockNonTextSlotControls', () => {
 
     expect(argTypes.slots).toEqual({
       ...prop,
-      control: { disable: true },
-      table: { type: { summary: 'number' }, disable: false }
+      control: { disable: true }
     });
   });
 
@@ -282,8 +302,8 @@ describe('with the Docgen Server on', () => {
     expect(argTypes.slots).toEqual({ control: { disable: true }, table: { disable: true } });
   });
 
-  test('hides the slots row when a story only adds to a slot row, whose control comes from the docgen', () => {
-    vi.stubGlobal('FEATURES', { docgenServer: true });
+  test.each([true, false])('gives a slot the project only described a text control (Docgen Server: %s)', (docgenServer) => {
+    vi.stubGlobal('FEATURES', { docgenServer });
 
     const argTypes = lockNonTextSlotControls({
       ...astroStory,
@@ -291,6 +311,7 @@ describe('with the Docgen Server on', () => {
       initialArgs: { slots: { default: 'Hi' } }
     } as never);
 
+    expect(argTypes[slotArgName('default')]).toEqual({ name: 'default', description: 'Body', control: { type: 'text' } });
     expect(argTypes.slots).toEqual({ control: { disable: true }, table: { disable: true } });
   });
 
