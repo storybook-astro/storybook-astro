@@ -44,7 +44,7 @@ A stable version goes straight to `latest`, so there's no step between publishin
 - **`develop`** — Integration branch. Features and fixes merge here first. It's protected: a PR needs one approving review, and only `lukemcd` and `slawekkolodziej` can push to it directly (as the release commit does). Anyone else opens a PR.
 - **`1.x`** — The last 1.x release, for Astro 5 hotfixes after 2.0 dropped Astro 5. Protected like `develop`; a maintainer's own PR to it merges with the bypass once checks pass, without waiting for a second review. Never merges into `develop` or `main`, or they into it (the `Branch Protection` workflow, a required check, fails a PR that brings one line's commits into the other). PRs to it run the build and smoke checks.
 - **`feature/*`**, **`fix/*`** — Branched from `develop`. Hotfix `fix/*` branches come from `main`, and 1.x hotfix branches from `1.x`.
-- **`website/*`** — Website-only changes, branched from `main`.
+- **`docs/*`** — Website-only changes, branched from `main`. (Git can't create a `website/…` branch next to `website`.)
 
 Releases up to 1.14.0 used `release/*` branches. Current releases merge `develop` straight into `main` and `website`. Cut a release branch only when a release needs a freeze while `develop` takes work for the next version (see the start of the standard release in `docs/RELEASING.md`).
 
@@ -107,8 +107,13 @@ git push origin website
 
 **6. Tag on `main` and push**
 
+Run each command on its own and check its result: a tag pushed after a failed merge publishes from the previous commit.
+
 ```bash
 git checkout main
+git fetch origin
+git status -sb   # nothing ahead of or behind origin/main
+git show HEAD:packages/@storybook-astro/renderer/package.json | grep '"version"'   # the new version
 git tag v1.16.0
 git push origin v1.16.0
 ```
@@ -244,7 +249,7 @@ Follow `docs/RELEASING.md#if-the-workflow-fails`. In short:
 
 Manual publishing always uses `yarn npm publish`, never `npm publish`: Yarn resolves the framework's `workspace:*` renderer dependency to a real version. Always `rm -rf dist` before building, and `grep` `dist/` for a recent string to confirm the build is current.
 
-The workflow publishes through npm trusted publishing (no stored token; #467), from the `npm` GitHub environment that only `v*` tags can use. A failure on a "Publish" step shows as `YN0033: No authentication configured for request`, since Yarn drops a failed token exchange: check the trusted publisher settings on npmjs.com (environment `npm`), and `id-token: write` and `environment: npm` on the job. `1.x` tags run that branch's copy of the workflow, which works the same way (`docs/RELEASING.md#1x-tags`). Hotfixes branched from `v2.1.0` or earlier run an older `publish.yml` that uses the `NPM_TOKEN` secret, publishes to `beta` and then promotes. There, a 404 on a "Publish" step means that token has expired, and a rerun can't finish a partial publish (`docs/RELEASING.md#hotfixes-from-v210-or-earlier`).
+The workflow publishes through npm trusted publishing (no stored token; #467), from the `npm` GitHub environment that only `v*` tags can use. A failure on a "Publish" step shows as `YN0033: No authentication configured for request`, since Yarn drops a failed token exchange: check the trusted publisher settings on npmjs.com (environment `npm`), and `id-token: write` and `environment: npm` on the job. `1.x` tags run that branch's copy of the workflow, which works the same way (`docs/RELEASING.md#1x-tags`). A tag cut from `v2.1.0` or an earlier 2.x version can't publish, since its `publish.yml` needs an npm token that no longer exists: branch 2.x hotfixes from `v2.2.0` or later.
 
 ### Tagged the wrong commit
 
