@@ -1,9 +1,9 @@
 /** @jsxRuntime classic */
 // Storybook 10 doesn't give manager code `react/jsx-runtime`, so the line above
 // compiles the JSX to `React.createElement`, which every version provides.
-import React, { memo, useEffect, useRef, useState, type ReactNode } from 'react';
+import React, { memo, useEffect, useReducer, useRef, useState, type ReactNode } from 'react';
 import { AddonPanel, SyntaxHighlighter } from 'storybook/internal/components';
-import { addons, types, useChannel, useParameter, useStorybookApi, useStorybookState } from 'storybook/manager-api';
+import { addons, types, useChannel, useStorybookApi, useStorybookState } from 'storybook/manager-api';
 import { styled } from 'storybook/theming';
 import type { styled as Styled } from 'storybook/theming/emotion';
 import {
@@ -21,6 +21,11 @@ declare module 'storybook/theming' {
 
 // Highlighting 50 KB takes about a third of a second, and 200 KB over ten.
 const MAX_HIGHLIGHTED_LENGTH = 50_000;
+
+// The last render of each Storybook, by the ref it's composed through
+// (undefined for this one). Storybook keeps their canvases when moving between
+// them, so coming back to a story doesn't render it again.
+const lastRenders = new Map<string | undefined, AstroRenderInfo>();
 
 const Message = styled.p(({ theme }) => ({
   margin: 0,
@@ -77,16 +82,16 @@ function WhileVisible({ children }: { children: ReactNode }) {
 }
 
 function AstroPanel() {
-  const { storyId } = useStorybookState();
-  const api = useStorybookApi();
-  // The renderer sets 'astro' on every story that doesn't name another one.
-  const renderer = useParameter('renderer', 'astro');
-  const [info, setInfo] = useState<AstroRenderInfo>();
+  const { storyId, refId } = useStorybookState();
+  // The renderer sets 'astro' on every story that doesn't name another one. Not
+  // `useParameter`, which keeps the last story's value when one doesn't load.
+  const renderer = useStorybookApi().getCurrentParameter<string>('renderer') ?? 'astro';
+  const info = lastRenders.get(refId);
+  const [, showLastRender] = useReducer((count: number) => count + 1, 0);
 
-  useChannel({ [RENDER_INFO_EVENT]: setInfo });
-  // The story can render before the panel listens, so then read the event it
-  // missed. This runs after useChannel's effect, so no event falls in between.
-  useEffect(() => setInfo(api.getChannel()?.last(RENDER_INFO_EVENT)?.[0]), [api]);
+  useChannel({ [RENDER_INFO_EVENT]: () => showLastRender() });
+  // For a render that came in before useChannel's effect, just above, listened.
+  useEffect(() => showLastRender(), []);
 
   if (renderer !== 'astro') {
     return <Message>This story renders with {renderer}, not Astro, so there's nothing to show here.</Message>;
@@ -132,9 +137,14 @@ function AstroPanel() {
 // Highlighting is slow, and the panel rerenders on every change to Storybook's
 // UI state, so only new HTML is highlighted again.
 const StoryHtml = memo(function StoryHtml({ html }: { html: string }) {
+  const language = html.length > MAX_HIGHLIGHTED_LENGTH ? 'text' : 'html';
+
+  // SyntaxHighlighter renders the old code once more when it changes. The key
+  // stops it from highlighting HTML that was too long.
   return (
     <SyntaxHighlighter
-      language={html.length > MAX_HIGHLIGHTED_LENGTH ? 'text' : 'html'}
+      key={language}
+      language={language}
       copyable
       bordered
       padded
@@ -227,7 +237,12 @@ function formatBytes(bytes: number) {
   return bytes < 1024 ? `${bytes} B` : `${(bytes / 1024).toFixed(1)} KB`;
 }
 
-addons.register('storybook-astro', () => {
+addons.register('storybook-astro', (api) => {
+  // Storybook calls the listener with the event, which names its ref, as `this`.
+  api.on(RENDER_INFO_EVENT, function (this: { refId?: string }, info: AstroRenderInfo) {
+    lastRenders.set(this.refId, info);
+  });
+
   addons.add('storybook-astro/panel', {
     title: 'Astro',
     type: types.PANEL,

@@ -3,7 +3,8 @@ import {
   STORY_ERRORED,
   STORY_MISSING,
   STORY_RENDER_PHASE_CHANGED,
-  STORY_THREW_EXCEPTION
+  STORY_THREW_EXCEPTION,
+  STORY_UNCHANGED
 } from 'storybook/internal/core-events';
 import { addons } from 'storybook/internal/preview-api';
 import { renderMode } from 'virtual:storybook-astro-renderer';
@@ -55,9 +56,13 @@ export async function reportStoryFailures() {
   const channel = await addons.ready();
   let renderReported = false;
   let error: string | undefined;
+  let lastRender: AstroRenderInfo | undefined;
+  let configFailed = false;
 
-  channel.on(RENDER_INFO_EVENT, () => {
+  channel.on(RENDER_INFO_EVENT, (info: AstroRenderInfo) => {
     renderReported = true;
+    lastRender = info;
+    configFailed = false;
   });
   // Neither error event names its story. The `errored` phase that follows does.
   channel.on(STORY_THREW_EXCEPTION, ({ message }: { message: string }) => {
@@ -82,13 +87,25 @@ export async function reportStoryFailures() {
       reportFailedRender(storyId, "Storybook couldn't load this story. The canvas shows the error.");
     }
   });
-  // A preview that fails to start, as in `beforeAll`. The event doesn't name a
-  // story, and Storybook may not have selected one yet, but the iframe's URL does.
+  // A preview that fails to start, as in `beforeAll`, or a syntax error in any
+  // story file. The event doesn't name a story, and Storybook may not have
+  // selected one yet, but the iframe's URL does.
   channel.on(CONFIG_ERROR, (configError: Error) => {
     const storyId = new URLSearchParams(window.location.search).get('id');
 
     if (storyId) {
+      const renderBeforeError = lastRender;
+
       reportFailedRender(storyId, configError.message);
+      lastRender = renderBeforeError;
+      configFailed = true;
+    }
+  });
+  // Once that's fixed, Storybook shows a story it didn't change without
+  // rendering it again.
+  channel.on(STORY_UNCHANGED, (storyId: string) => {
+    if (configFailed && lastRender?.storyId === storyId) {
+      sendRenderInfo(lastRender);
     }
   });
 }

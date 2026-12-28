@@ -5,7 +5,8 @@ import {
   STORY_ERRORED,
   STORY_MISSING,
   STORY_RENDER_PHASE_CHANGED,
-  STORY_THREW_EXCEPTION
+  STORY_THREW_EXCEPTION,
+  STORY_UNCHANGED
 } from 'storybook/internal/core-events';
 import { addons } from 'storybook/internal/preview-api';
 import { beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
@@ -93,6 +94,30 @@ describe('a story that fails', () => {
     channel.emit(CONFIG_ERROR, new Error('beforeAll failed'));
 
     expect(infos[1]).toMatchObject({ storyId: 'card--default', html: '', error: 'beforeAll failed' });
+  });
+});
+
+describe('a story whose canvas comes back after a syntax error in another file', () => {
+  beforeEach(() => {
+    window.history.replaceState({}, '', '/iframe.html?id=card--default&viewMode=story');
+    enterPhase('loading');
+    finishRender();
+    channel.emit(CONFIG_ERROR, new Error('Unable to index'));
+    channel.emit(CONFIG_ERROR, new Error('Still unable to index'));
+    infos.length = 0;
+  });
+
+  test('gets its render back, since Storybook does not render it again', () => {
+    channel.emit(STORY_UNCHANGED, 'card--default');
+    channel.emit(STORY_UNCHANGED, 'card--default');
+
+    expect(infos).toEqual([expect.objectContaining({ storyId: 'card--default', html: '<p></p>' })]);
+  });
+
+  test("does not get another story's render", () => {
+    channel.emit(STORY_UNCHANGED, 'button--default');
+
+    expect(infos).toEqual([]);
   });
 });
 
