@@ -2,7 +2,6 @@
 import { Channel } from 'storybook/internal/channels';
 import {
   CONFIG_ERROR,
-  CURRENT_STORY_WAS_SET,
   SET_CURRENT_STORY,
   STORY_ERRORED,
   STORY_MISSING,
@@ -11,7 +10,7 @@ import {
   STORY_UNCHANGED
 } from 'storybook/internal/core-events';
 import { addons } from 'storybook/internal/preview-api';
-import { beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
 import { reportNonAstroRender, reportRender } from './reportRender.ts';
 import { reportStoryFailures } from './storyFailures.ts';
 import { RENDER_INFO_EVENT, type AstroRenderInfo } from './types.ts';
@@ -102,19 +101,61 @@ describe('a story that fails', () => {
   });
 });
 
-test('a preview that fails to start shows its error on each story selected', () => {
+describe('a story selected after a config error', () => {
   const selectStory = (storyId: string) => channel.emit(SET_CURRENT_STORY, { storyId, viewMode: 'story' });
 
-  // Opened without a story in the URL.
-  window.history.replaceState({}, '', '/iframe.html');
-  channel.emit(CONFIG_ERROR, new Error('beforeAll failed'));
-  selectStory('button--default');
-  selectStory('card--default');
+  beforeEach(() => {
+    vi.useFakeTimers();
+    window.history.replaceState({}, '', '/iframe.html');
+    channel.emit(CONFIG_ERROR, new Error('Unable to index'));
+  });
 
-  expect(infos).toEqual([
-    { storyId: 'button--default', error: 'beforeAll failed' },
-    { storyId: 'card--default', error: 'beforeAll failed' }
-  ]);
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  test('shows the error when Storybook does not start the story, as when the preview never started', () => {
+    selectStory('button--default');
+    vi.runAllTimers();
+    selectStory('card--default');
+    vi.runAllTimers();
+
+    expect(infos).toEqual([
+      { storyId: 'button--default', error: 'Unable to index' },
+      { storyId: 'card--default', error: 'Unable to index' }
+    ]);
+  });
+
+  test('does not show it when the story starts, however long its render takes', () => {
+    selectStory('card--default');
+    enterPhase('preparing');
+    vi.runAllTimers();
+    expect(infos).toEqual([]);
+
+    enterPhase('loading');
+    finishRender();
+    expect(infos).toEqual([expect.objectContaining({ html: '<p></p>' })]);
+  });
+
+  test('shows it for a story that does not start after one that did', () => {
+    selectStory('card--default');
+    enterPhase('preparing');
+    channel.emit(CONFIG_ERROR, new Error('No renderToCanvas'));
+    selectStory('button--default');
+    // The last story's render winds down.
+    enterPhase('aborted');
+    vi.runAllTimers();
+
+    expect(infos).toEqual([{ storyId: 'button--default', error: 'No renderToCanvas' }]);
+  });
+
+  test('shows it only for the story selected last', () => {
+    selectStory('button--default');
+    selectStory('card--default');
+    vi.runAllTimers();
+
+    expect(infos).toEqual([{ storyId: 'card--default', error: 'Unable to index' }]);
+  });
 });
 
 test('a preview that throws something other than an Error shows what it threw', () => {
@@ -171,21 +212,4 @@ test('a URL that names no story reports nothing', () => {
   channel.emit(STORY_MISSING);
 
   expect(infos).toEqual([]);
-});
-
-// Last, since the preview stays started for the rest of the file.
-test("a story selected after a syntax error in another file does not get that file's error", () => {
-  window.history.replaceState({}, '', '/iframe.html?id=card--docs&viewMode=docs');
-  channel.emit(CURRENT_STORY_WAS_SET, { storyId: 'card--docs', viewMode: 'docs' });
-  channel.emit(CONFIG_ERROR, new Error('Unable to index'));
-  infos.length = 0;
-
-  // The same whether the file is fixed by now or not: Storybook sends nothing
-  // about it to a Docs page, and renders the story either way.
-  channel.emit(SET_CURRENT_STORY, { storyId: 'card--default', viewMode: 'story' });
-  expect(infos).toEqual([]);
-
-  enterPhase('loading');
-  finishRender();
-  expect(infos).toEqual([expect.objectContaining({ html: '<p></p>' })]);
 });

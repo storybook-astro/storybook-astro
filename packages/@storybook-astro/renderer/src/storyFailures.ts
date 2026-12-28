@@ -4,7 +4,6 @@
 import type { Channel } from 'storybook/internal/channels';
 import {
   CONFIG_ERROR,
-  CURRENT_STORY_WAS_SET,
   SET_CURRENT_STORY,
   STORY_ERRORED,
   STORY_MISSING,
@@ -14,6 +13,9 @@ import {
 } from 'storybook/internal/core-events';
 import { addons } from 'storybook/internal/preview-api';
 import { RENDER_INFO_EVENT, type AstroRenderInfo } from './types.ts';
+
+// Storybook starts a selected story within a few milliseconds.
+const STORY_START_TIMEOUT_MS = 500;
 
 // `definePreview` and the renderer it loads both start the reporting.
 let isReporting = false;
@@ -70,7 +72,8 @@ function followStoryFailures(channel: Channel) {
   let error: string | undefined;
   let lastRender: AstroRenderInfo | undefined;
   let configError: string | undefined;
-  let previewStarted = false;
+  let selectedStoryId: string | undefined;
+  let waitForSelectedStory: ReturnType<typeof setTimeout> | undefined;
 
   channel.on(RENDER_INFO_EVENT, (info: AstroRenderInfo) => {
     renderReported = true;
@@ -85,6 +88,10 @@ function followStoryFailures(channel: Channel) {
     error = `${title}\n${description}`;
   });
   channel.on(STORY_RENDER_PHASE_CHANGED, ({ newPhase, storyId }: { newPhase: string; storyId: string }) => {
+    if (storyId === selectedStoryId) {
+      clearTimeout(waitForSelectedStory);
+    }
+
     if (newPhase === 'loading') {
       renderReported = false;
       error = undefined;
@@ -112,15 +119,19 @@ function followStoryFailures(channel: Channel) {
       reportConfigError(storyId, configError);
     }
   });
-  // Storybook only sends this once the preview has started.
-  channel.on(CURRENT_STORY_WAS_SET, () => {
-    previewStarted = true;
-  });
-  // Until then it renders no story, and the canvas shows the error for each one
-  // selected. Afterward it renders them despite an error in another file.
+  // After such an error Storybook may still render the stories selected next, as
+  // when it's in another file, or be unable to render any, as when the preview
+  // didn't start. Only a story it renders enters a phase.
   channel.on(SET_CURRENT_STORY, ({ storyId }: { storyId: string }) => {
-    if (configError !== undefined && !previewStarted) {
-      reportConfigError(storyId, configError);
+    clearTimeout(waitForSelectedStory);
+    selectedStoryId = storyId;
+
+    if (configError !== undefined) {
+      waitForSelectedStory = setTimeout(() => {
+        if (configError !== undefined) {
+          reportConfigError(storyId, configError);
+        }
+      }, STORY_START_TIMEOUT_MS);
     }
   });
   // Once that's fixed, Storybook shows a story it didn't change without
