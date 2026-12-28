@@ -195,7 +195,8 @@ any slot lacks one, because it holds a component or you turned off, hid or
 filtered out its row, the `slots` row stays with its JSON editor so that slot
 can still be edited. If a slot's control only shows in some places, such as in
 the Controls panel but not in Docs, the row stays without the editor, since an
-edit in the slot's control would override it. To choose yourself, set
+edit in the slot's control would override it. The same goes for a `slots` row
+you gave a description, name or category of its own. To choose yourself, set
 `table.disable` in `argTypes` for the project, a component or a story: `true`
 always hides the row, and `false` keeps it, without the JSON editor when every
 slot has its own control. Hiding it changes nothing about how stories pass

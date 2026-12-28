@@ -6,6 +6,11 @@ const slotArgTypes = {
   [slotArgName('footer')]: { name: 'footer', control: { type: 'text' } }
 };
 
+const astroStory = {
+  component: { isAstroComponentFactory: true },
+  parameters: { renderer: 'astro' }
+};
+
 describe('slotArgName', () => {
   test('is a key Storybook keeps in the URL', () => {
     // Storybook's validateArgs only writes keys matching this to the URL.
@@ -87,6 +92,7 @@ describe('splitStoryArgs', () => {
 describe('seedSlotArgs', () => {
   test('starts each slot control at the story\'s text content', () => {
     const seeded = seedSlotArgs({
+      ...astroStory,
       argTypes: slotArgTypes,
       initialArgs: { slots: { default: '<p>Body</p>', missing: 'not a slot the docgen found' } }
     } as never);
@@ -98,7 +104,18 @@ describe('seedSlotArgs', () => {
     const component = () => {};
 
     expect(
-      seedSlotArgs({ argTypes: slotArgTypes, initialArgs: { slots: { default: component } } } as never)
+      seedSlotArgs({ ...astroStory, argTypes: slotArgTypes, initialArgs: { slots: { default: component } } } as never)
+    ).toEqual({});
+  });
+
+  test('adds no args to a story Astro doesn\'t render, which would get them as unknown props', () => {
+    expect(
+      seedSlotArgs({
+        component: {},
+        parameters: { renderer: 'vue' },
+        argTypes: slotArgTypes,
+        initialArgs: { slots: { default: 'Hi' } }
+      } as never)
     ).toEqual({});
   });
 });
@@ -106,6 +123,7 @@ describe('seedSlotArgs', () => {
 describe('lockNonTextSlotControls', () => {
   test('removes the control from a slot whose story content isn\'t text', () => {
     const argTypes = lockNonTextSlotControls({
+      ...astroStory,
       argTypes: slotArgTypes,
       initialArgs: { slots: { default: [{ component: 'Card' }], footer: '<b>OK</b>' } }
     } as never);
@@ -116,6 +134,7 @@ describe('lockNonTextSlotControls', () => {
 
   test('hides the slots row when every slot has its own control', () => {
     const argTypes = lockNonTextSlotControls({
+      ...astroStory,
       argTypes: slotArgTypes,
       initialArgs: { slots: { default: '<p>Body</p>' } }
     } as never);
@@ -125,6 +144,7 @@ describe('lockNonTextSlotControls', () => {
 
   test('keeps the slots row, without its JSON editor, for a project that asks for it', () => {
     const argTypes = lockNonTextSlotControls({
+      ...astroStory,
       argTypes: { ...slotArgTypes, slots: { name: 'slots', table: { category: 'content', disable: false } } },
       initialArgs: { slots: { default: '<p>Body</p>' } }
     } as never);
@@ -139,6 +159,7 @@ describe('lockNonTextSlotControls', () => {
   /** A story with two text slots, whose default slot's row the project changed. */
   const storyWith = (row: object, parameters: object = {}) =>
     lockNonTextSlotControls({
+      ...astroStory,
       argTypes: { ...slotArgTypes, [slotArgName('default')]: { ...slotArgTypes[slotArgName('default')], ...row } },
       initialArgs: { slots: { default: '<p>Body</p>', footer: '<b>OK</b>' } },
       parameters
@@ -147,9 +168,6 @@ describe('lockNonTextSlotControls', () => {
   test.each([
     ['its row is hidden', { table: { disable: true } }, {}],
     ['its control is off', { control: { disable: true } }, {}],
-    ['it has no control', { control: undefined }, {}],
-    ['its control has no type', { control: { maxLength: 80 } }, {}],
-    ['Storybook infers no control for its type', { control: undefined, type: { name: 'function' } }, {}],
     ['Controls only includes slots', {}, { controls: { include: ['slots'] } }],
     ['Controls excludes it', {}, { controls: { exclude: /^default$/ } }]
   ])('keeps the slots row and its JSON editor for a slot that can\'t be edited because %s', (_, row, parameters) => {
@@ -176,6 +194,7 @@ describe('lockNonTextSlotControls', () => {
 
   test('hides the slots row when a filter leaves every slot row in', () => {
     const argTypes = lockNonTextSlotControls({
+      ...astroStory,
       argTypes: slotArgTypes,
       initialArgs: { slots: { default: '<p>Body</p>' } },
       parameters: { controls: { exclude: ['title'] } }
@@ -187,6 +206,7 @@ describe('lockNonTextSlotControls', () => {
   test('keeps the row of a documented prop named slots', () => {
     const prop = { name: 'slots', type: { name: 'number' }, table: { type: { summary: 'number' } } };
     const argTypes = lockNonTextSlotControls({
+      ...astroStory,
       argTypes: { ...slotArgTypes, slots: prop },
       initialArgs: { slots: { default: '<p>Body</p>' } }
     } as never);
@@ -197,8 +217,49 @@ describe('lockNonTextSlotControls', () => {
     });
   });
 
+  test.each([
+    ['a description', { description: 'What each slot is for' }],
+    ['a name', { name: 'content' }],
+    ['a category', { table: { category: 'content' } }]
+  ])('keeps a slots row the project gave %s, without its JSON editor', (_, row) => {
+    const slots = { name: 'slots', ...row };
+    const argTypes = lockNonTextSlotControls({
+      ...astroStory,
+      argTypes: { ...slotArgTypes, slots },
+      initialArgs: { slots: { default: '<p>Body</p>' } }
+    } as never);
+
+    expect(argTypes.slots).toEqual({ ...slots, control: { disable: true } });
+  });
+
+  test('hides a slots row the project only gave a control', () => {
+    const argTypes = lockNonTextSlotControls({
+      ...astroStory,
+      argTypes: { ...slotArgTypes, slots: { name: 'slots', control: { type: 'object' } } },
+      initialArgs: { slots: { default: '<p>Body</p>' } }
+    } as never);
+
+    expect(argTypes.slots).toEqual({ name: 'slots', control: { disable: true }, table: { disable: true } });
+  });
+
+  test('accepts Docs filters a story cleared with null', () => {
+    expect(storyWith({}, { docs: { controls: null, argTypes: null } }).slots.table).toEqual({ disable: true });
+  });
+
+  test.each([
+    ['a Vue component', { component: {}, parameters: { renderer: 'vue' } }],
+    ['no component', { component: undefined, parameters: {} }]
+  ])('leaves the args of a story Astro doesn\'t render alone: %s', (_, story) => {
+    const argTypes = { [slotArgName('header')]: { name: 'header' }, slots: { name: 'slots' } };
+
+    expect(
+      lockNonTextSlotControls({ ...story, argTypes, initialArgs: { slots: { header: 'Hi' } } } as never)
+    ).toEqual(argTypes);
+  });
+
   test('keeps the slots row and its JSON editor for a slot the docgen didn\'t find', () => {
     const argTypes = lockNonTextSlotControls({
+      ...astroStory,
       argTypes: slotArgTypes,
       initialArgs: { slots: { default: '<p>Body</p>', aside: '<p>Aside</p>' } }
     } as never);
@@ -208,6 +269,7 @@ describe('lockNonTextSlotControls', () => {
 
   test('keeps the slots row and its JSON editor for a slot holding an array, which has no text control', () => {
     const argTypes = lockNonTextSlotControls({
+      ...astroStory,
       argTypes: slotArgTypes,
       initialArgs: { slots: { default: ['<p>a</p>', '<p>b</p>'] } }
     } as never);
@@ -218,6 +280,7 @@ describe('lockNonTextSlotControls', () => {
 
   test('keeps the slots row and its JSON editor when the story fills no slots', () => {
     const argTypes = lockNonTextSlotControls({
+      ...astroStory,
       argTypes: {},
       initialArgs: { slots: {} }
     } as never);
@@ -230,10 +293,6 @@ describe('with the Docgen Server on', () => {
   // The preview gets no docgen on this path, so no `slot-<name>` argTypes: the
   // payload's rows reach the manager, which deep-merges the preview's rows over
   // them (#267). So the preview adds a row for each slot the story fills.
-  const astroStory = {
-    component: { isAstroComponentFactory: true },
-    parameters: { renderer: 'astro' }
-  };
 
   afterEach(() => {
     vi.unstubAllGlobals();
