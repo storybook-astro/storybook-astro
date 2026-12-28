@@ -10,7 +10,8 @@ import {
 } from 'storybook/internal/core-events';
 import { addons } from 'storybook/internal/preview-api';
 import { beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
-import { reportNonAstroRender, reportRender, reportStoryFailures } from './reportRender.ts';
+import { reportNonAstroRender, reportRender } from './reportRender.ts';
+import { reportStoryFailures } from './storyFailures.ts';
 import { RENDER_INFO_EVENT, type AstroRenderInfo } from './types.ts';
 
 vi.mock('virtual:storybook-astro-renderer', () => ({ renderMode: 'dev' }));
@@ -18,10 +19,12 @@ vi.mock('virtual:storybook-astro-renderer', () => ({ renderMode: 'dev' }));
 const channel = new Channel({ transport: { setHandler: () => {}, send: () => {} } });
 const infos: AstroRenderInfo[] = [];
 
-beforeAll(async () => {
+beforeAll(() => {
   addons.setChannel(channel);
   channel.on(RENDER_INFO_EVENT, (info: AstroRenderInfo) => infos.push(info));
-  await reportStoryFailures();
+  reportStoryFailures();
+  // As when `definePreview` and the renderer both start it.
+  reportStoryFailures();
 });
 
 beforeEach(() => {
@@ -46,7 +49,7 @@ describe('a story that fails', () => {
 
     expect(infos).toEqual([
       expect.objectContaining({ html: '<p></p>' }),
-      expect.objectContaining({ storyId: 'card--default', error: 'loader failed', html: '' })
+      { storyId: 'card--default', error: 'loader failed' }
     ]);
   });
 
@@ -72,11 +75,11 @@ describe('a story that fails', () => {
 
   test('after returning an HTML string keeps saying it rendered no Astro component', () => {
     enterPhase('loading');
-    reportNonAstroRender('card--default');
+    reportNonAstroRender('card--default', 'html');
     enterPhase('playing');
     throwException('play failed');
 
-    expect(infos).toEqual([expect.objectContaining({ notAstro: true })]);
+    expect(infos).toEqual([{ storyId: 'card--default', renderedWith: 'html' }]);
   });
 
   test('because its file no longer loads replaces the last render', () => {
@@ -84,7 +87,7 @@ describe('a story that fails', () => {
     finishRender();
     channel.emit(STORY_MISSING, 'card--default');
 
-    expect(infos[1]).toMatchObject({ storyId: 'card--default', html: '', error: expect.stringContaining('load') });
+    expect(infos[1]).toEqual({ storyId: 'card--default', error: expect.stringContaining('load') });
   });
 
   test('because the preview fails to start replaces the last render with its error', () => {
@@ -93,8 +96,34 @@ describe('a story that fails', () => {
     finishRender();
     channel.emit(CONFIG_ERROR, new Error('beforeAll failed'));
 
-    expect(infos[1]).toMatchObject({ storyId: 'card--default', html: '', error: 'beforeAll failed' });
+    expect(infos[1]).toEqual({ storyId: 'card--default', error: 'beforeAll failed' });
   });
+});
+
+test('a preview that throws something other than an Error shows what it threw', () => {
+  window.history.replaceState({}, '', '/iframe.html?id=card--default&viewMode=story');
+  channel.emit(CONFIG_ERROR, 'no API key');
+  channel.emit(CONFIG_ERROR, null);
+
+  expect(infos).toEqual([
+    { storyId: 'card--default', error: 'no API key' },
+    { storyId: 'card--default', error: 'null' }
+  ]);
+});
+
+test("line separators are escaped, since Storybook's manager drops messages that contain them", () => {
+  const island = `<astro-island component-export="Card" props='{"title":[0,"a\u2028b"]}' client="load"></astro-island>`;
+
+  reportRender('card--default', { id: '1', html: `<p>a\u2028b\u2029c</p>${island}`, styles: [] }, 5, document.head);
+  enterPhase('loading');
+  throwException('a\u2028b');
+
+  expect(infos[0]).toMatchObject({
+    html: expect.stringContaining('<p>a&#8232;b&#8233;c</p>'),
+    islands: [{ props: expect.stringContaining('a\\u2028b') }]
+  });
+  expect(infos[1]).toEqual({ storyId: 'card--default', error: 'a\\u2028b' });
+  expect(JSON.stringify(infos)).not.toMatch(/[\u2028\u2029]/);
 });
 
 describe('a story whose canvas comes back after a syntax error in another file', () => {

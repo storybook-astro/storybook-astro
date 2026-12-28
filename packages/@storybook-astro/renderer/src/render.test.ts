@@ -1112,7 +1112,9 @@ describe('telling the Astro panel about a render', () => {
     serverRespondsWith('card');
     await renderToCanvas(astroStory(), canvas);
 
-    expect(infos).toEqual([expect.objectContaining({ mode: 'static', serverMs: undefined, roundTripMs: undefined })]);
+    expect(infos).toEqual([expect.objectContaining({ mode: 'static' })]);
+    expect(infos[0]).not.toHaveProperty('serverMs');
+    expect(infos[0]).not.toHaveProperty('roundTripMs');
   });
 
   test('sends one event for two renders when a newer one takes the canvas over', async () => {
@@ -1141,12 +1143,30 @@ describe('telling the Astro panel about a render', () => {
     expect(infos).toEqual([]);
   });
 
-  test('sends nothing from a Docs page or for a framework story', async () => {
+  test('sends nothing from a Docs page', async () => {
     serverRespondsWith('card');
     await renderToCanvas(astroStory({ viewMode: 'docs' }), canvas);
-    await renderFrameworkStory(canvas, 'react', 'react story');
 
     expect(infos).toEqual([]);
+  });
+
+  test('names the framework that rendered the story', async () => {
+    const context = storyContext(() => null, { renderer: 'react', story: 'react story' });
+
+    context.storyContext.viewMode = 'story';
+    await renderToCanvas(context, canvas);
+
+    expect(infos).toEqual([{ storyId: 'card--default', renderedWith: 'react' }]);
+  });
+
+  test('describes a story Astro renders because its renderer is not a Storybook one', async () => {
+    const context = astroStory();
+
+    context.storyContext.parameters = { renderer: 'alpine' };
+    serverRespondsWith('card');
+    await renderToCanvas(context, canvas);
+
+    expect(infos).toEqual([expect.objectContaining({ html: '<div>card</div>' })]);
   });
 
   test('a story that returns an HTML string or a DOM node replaces the last render', async () => {
@@ -1158,8 +1178,8 @@ describe('telling the Astro panel about a render', () => {
     }
 
     expect(infos).toEqual([
-      expect.objectContaining({ storyId: 'card--default', notAstro: true, html: '' }),
-      expect.objectContaining({ storyId: 'card--default', notAstro: true, html: '' })
+      { storyId: 'card--default', renderedWith: 'html' },
+      { storyId: 'card--default', renderedWith: 'html' }
     ]);
   });
 
@@ -1167,8 +1187,6 @@ describe('telling the Astro panel about a render', () => {
     server.render.mockResolvedValueOnce({ html: '<pre>title is required</pre>', styles: [], error: 'title is required' });
     await renderToCanvas(astroStory(), canvas);
 
-    expect(infos).toEqual([
-      expect.objectContaining({ error: 'title is required', html: '', islands: [], styles: [] })
-    ]);
+    expect(infos).toEqual([{ storyId: 'card--default', error: 'title is required' }]);
   });
 });

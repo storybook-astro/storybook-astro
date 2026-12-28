@@ -1,4 +1,4 @@
-import type { AstroIslandInfo, AstroRenderInfo, AstroStylesheetInfo, StoryRender } from './types';
+import type { AstroIslandInfo, AstroRenderDetails, AstroStylesheetInfo, StoryRender } from './types';
 
 /**
  * Describes a render for the Astro panel, once the renderer has written it.
@@ -10,7 +10,7 @@ import type { AstroIslandInfo, AstroRenderInfo, AstroStylesheetInfo, StoryRender
 export function describeRender(
   response: StoryRender,
   head: HTMLHeadElement
-): Pick<AstroRenderInfo, 'html' | 'islands' | 'styles'> {
+): Pick<AstroRenderDetails, 'html' | 'islands' | 'styles'> {
   const template = document.createElement('template');
 
   template.innerHTML = response.html;

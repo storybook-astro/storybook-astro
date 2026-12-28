@@ -135,7 +135,10 @@ export type AstroStylesheetInfo = {
   bytes?: number;
 };
 
-export type AstroRenderInfo = {
+/** What the Astro panel shows for a story. */
+export type AstroRenderInfo = AstroRenderDetails | AstroRenderFailure | NonAstroRender;
+
+export type AstroRenderDetails = {
   storyId: string;
   mode: RenderMode;
   html: string;
@@ -145,10 +148,17 @@ export type AstroRenderInfo = {
   serverMs?: number;
   /** From sending the render request to having its response. Not set in a static build. */
   roundTripMs?: number;
-  /** Why the render failed. The other details are then empty. */
-  error?: string;
-  /** The story returned an HTML string or a DOM node. The other details are then empty. */
-  notAstro?: boolean;
+};
+
+export type AstroRenderFailure = {
+  storyId: string;
+  error: string;
+};
+
+export type NonAstroRender = {
+  storyId: string;
+  /** What rendered the story: a framework's name, or 'html' when it returned an HTML string or a DOM node. */
+  renderedWith: string;
 };
 
 export type RenderRequestMessage = {

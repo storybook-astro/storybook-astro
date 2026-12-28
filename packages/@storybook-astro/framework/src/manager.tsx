@@ -3,12 +3,13 @@
 // compiles the JSX to `React.createElement`, which every version provides.
 import React, { memo, useEffect, useReducer, useRef, useState, type ReactNode } from 'react';
 import { AddonPanel, SyntaxHighlighter } from 'storybook/internal/components';
-import { addons, types, useChannel, useStorybookApi, useStorybookState } from 'storybook/manager-api';
+import { addons, types, useChannel, useStorybookState } from 'storybook/manager-api';
 import { styled } from 'storybook/theming';
 import type { styled as Styled } from 'storybook/theming/emotion';
 import {
   RENDER_INFO_EVENT,
   type AstroIslandInfo,
+  type AstroRenderDetails,
   type AstroRenderInfo,
   type AstroStylesheetInfo
 } from '@storybook-astro/renderer/types';
@@ -83,9 +84,6 @@ function WhileVisible({ children }: { children: ReactNode }) {
 
 function AstroPanel() {
   const { storyId, refId } = useStorybookState();
-  // The renderer sets 'astro' on every story that doesn't name another one. Not
-  // `useParameter`, which keeps the last story's value when one doesn't load.
-  const renderer = useStorybookApi().getCurrentParameter<string>('renderer') ?? 'astro';
   const info = lastRenders.get(refId);
   const [, showLastRender] = useReducer((count: number) => count + 1, 0);
 
@@ -93,19 +91,22 @@ function AstroPanel() {
   // For a render that came in before useChannel's effect, just above, listened.
   useEffect(() => showLastRender(), []);
 
-  if (renderer !== 'astro') {
-    return <Message>This story renders with {renderer}, not Astro, so there's nothing to show here.</Message>;
-  }
-
   if (!info || info.storyId !== storyId) {
-    return <Message>This story hasn't rendered an Astro component yet.</Message>;
+    return <Message>This story hasn't rendered yet.</Message>;
   }
 
-  if (info.notAstro) {
-    return <Message>This story returned HTML, not an Astro component, so there's nothing to show here.</Message>;
+  if ('renderedWith' in info) {
+    return (
+      <Message>
+        {info.renderedWith === 'html'
+          ? 'This story returned HTML, not an Astro component'
+          : `This story renders with ${info.renderedWith}, not Astro`}
+        , so there's nothing to show here.
+      </Message>
+    );
   }
 
-  if (info.error !== undefined) {
+  if ('error' in info) {
     return (
       <>
         <Message>The last render failed.</Message>
@@ -216,7 +217,7 @@ function StylesTable({ styles }: { styles: AstroStylesheetInfo[] }) {
   );
 }
 
-function describeTiming({ mode, serverMs, roundTripMs }: AstroRenderInfo) {
+function describeTiming({ mode, serverMs, roundTripMs }: AstroRenderDetails) {
   if (mode === 'static') {
     return 'Static build: prerendered at build time.';
   }

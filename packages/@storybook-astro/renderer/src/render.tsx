@@ -17,7 +17,8 @@ import type {
 import { serializeAstroComponentMarkers } from './astroComponentMarker';
 import { isDecoratedTree } from './decoratedTree';
 import { splitStoryArgs } from './slotArgs.ts';
-import { reportFailedRender, reportNonAstroRender, reportRender, reportStoryFailures } from './reportRender.ts';
+import { reportNonAstroRender, reportRender } from './reportRender.ts';
+import { reportFailedRender, reportStoryFailures } from './storyFailures.ts';
 import {
   addStylesheetBeforeStoryStyles,
   putStoryStylesInHead,
@@ -258,6 +259,11 @@ export async function renderToCanvas(
     hideRenderLoadingIndicator(canvasElement);
     releaseCanvasHeight(canvasElement);
     showMain();
+
+    if (storyContext?.viewMode === 'story') {
+      reportNonAstroRender(storyContext.id, renderer);
+    }
+
     // A rerender that throws leaves the story the canvas held mounted, and
     // Storybook keeps that story's teardown, so it still unmounts it. On a
     // remount or a change of renderer, that story was already unmounted above.
@@ -375,7 +381,7 @@ export async function renderToCanvas(
   releaseCanvasHeight(canvasElement);
 
   if (storyContext?.viewMode === 'story' && (typeof element === 'string' || element instanceof window.Node)) {
-    reportNonAstroRender(storyContext.id);
+    reportNonAstroRender(storyContext.id, 'html');
   }
 
   if (typeof element === 'string') {
@@ -697,5 +703,5 @@ function isAstroServerUnavailableError(error: unknown): error is Error {
   }
 
   astroRenderer.init?.();
-  void reportStoryFailures();
+  reportStoryFailures();
 })();
