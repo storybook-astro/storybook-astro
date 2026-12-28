@@ -114,16 +114,29 @@ describe('lockNonTextSlotControls', () => {
     expect(argTypes[slotArgName('footer')].control).toEqual({ type: 'text' });
   });
 
-  test('removes the JSON editor from the slots row when every slot has its own control', () => {
+  test('hides the slots row when every slot has its own control', () => {
     const argTypes = lockNonTextSlotControls({
       argTypes: slotArgTypes,
       initialArgs: { slots: { default: '<p>Body</p>' } }
     } as never);
 
-    expect(argTypes.slots?.control).toEqual({ disable: true });
+    expect(argTypes.slots).toEqual({ control: { disable: true }, table: { disable: true } });
   });
 
-  test('keeps the JSON editor on the slots row for a slot the docgen didn\'t find', () => {
+  test('keeps the slots row, without its JSON editor, for a project that asks for it', () => {
+    const argTypes = lockNonTextSlotControls({
+      argTypes: { ...slotArgTypes, slots: { name: 'slots', table: { category: 'content', disable: false } } },
+      initialArgs: { slots: { default: '<p>Body</p>' } }
+    } as never);
+
+    expect(argTypes.slots).toEqual({
+      name: 'slots',
+      control: { disable: true },
+      table: { category: 'content', disable: false }
+    });
+  });
+
+  test('keeps the slots row and its JSON editor for a slot the docgen didn\'t find', () => {
     const argTypes = lockNonTextSlotControls({
       argTypes: slotArgTypes,
       initialArgs: { slots: { default: '<p>Body</p>', aside: '<p>Aside</p>' } }
@@ -132,7 +145,7 @@ describe('lockNonTextSlotControls', () => {
     expect(argTypes.slots).toBeUndefined();
   });
 
-  test('keeps the JSON editor on the slots row for a slot holding an array, which has no text control', () => {
+  test('keeps the slots row and its JSON editor for a slot holding an array, which has no text control', () => {
     const argTypes = lockNonTextSlotControls({
       argTypes: slotArgTypes,
       initialArgs: { slots: { default: ['<p>a</p>', '<p>b</p>'] } }
@@ -142,7 +155,7 @@ describe('lockNonTextSlotControls', () => {
     expect(argTypes.slots).toBeUndefined();
   });
 
-  test('keeps the JSON editor on the slots row when the story fills no slots', () => {
+  test('keeps the slots row and its JSON editor when the story fills no slots', () => {
     const argTypes = lockNonTextSlotControls({
       argTypes: {},
       initialArgs: { slots: {} }
@@ -215,7 +228,7 @@ describe('with the Docgen Server on', () => {
     });
   });
 
-  test('locks the slots JSON editor when every filled slot holds text, so a JSON edit is never silently overridden', () => {
+  test('hides the slots row when every filled slot holds text, so a JSON edit is never silently overridden', () => {
     vi.stubGlobal('FEATURES', { experimentalDocgenServer: true });
 
     const argTypes = lockNonTextSlotControls({
@@ -224,7 +237,7 @@ describe('with the Docgen Server on', () => {
       initialArgs: { slots: { default: '<p>A</p>', footer: '<b>OK</b>' } }
     } as never);
 
-    expect(argTypes.slots).toEqual({ control: { disable: true } });
+    expect(argTypes.slots).toEqual({ control: { disable: true }, table: { disable: true } });
   });
 
   test('keeps the slots JSON editor for a slot holding a component', () => {

@@ -65,11 +65,11 @@ export function splitStoryArgs(args: Args, initialArgs?: Args): { props: Args; s
  * control.
  *
  * When the story fills at least one slot and every slot it fills has its own
- * text control, the inferred `slots` row loses its JSON editor too: the
- * per-slot controls cover every slot, and a slot edited there would override
- * the JSON. A slot without a text control, or `slots: {}`, keeps the JSON
- * editor, since it's the only way to edit that content. The row stays in the
- * Docs table.
+ * text control, the inferred `slots` row is hidden too (#311): it only repeats
+ * the per-slot rows, and a slot edited in one of those would override its JSON.
+ * A slot without a text control, or `slots: {}`, keeps the row, since its JSON
+ * editor is the only way to edit that content. A project that sets
+ * `table: { disable: false }` on `slots` keeps the row, without the editor.
  *
  * With the Docgen Server on, the preview never sees the component's docgen, so
  * an Astro story's slot rows aren't here yet. Each slot the story fills gets a
@@ -109,7 +109,11 @@ export const lockNonTextSlotControls: ArgTypesEnhancer<Renderer> = (context) => 
   );
 
   if (slotNames.length > 0 && everySlotHasTextControl) {
-    argTypes.slots = { ...argTypes.slots, control: { disable: true } };
+    argTypes.slots = {
+      ...argTypes.slots,
+      control: { disable: true },
+      table: { disable: true, ...argTypes.slots?.table }
+    };
   }
 
   return argTypes;
