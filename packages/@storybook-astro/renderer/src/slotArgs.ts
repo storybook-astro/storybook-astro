@@ -11,7 +11,7 @@
 // Kept free of virtual-module imports, so the framework's static prerender and
 // testing runtime use the same fold as the canvas.
 
-import type { Args, ArgsEnhancer, ArgTypesEnhancer, Renderer } from 'storybook/internal/types';
+import type { Args, ArgsEnhancer, ArgTypes, ArgTypesEnhancer, InputType, Parameters, Renderer } from 'storybook/internal/types';
 
 const SLOT_ARG_PREFIX = 'slot-';
 
@@ -60,16 +60,19 @@ export function splitStoryArgs(args: Args, initialArgs?: Args): { props: Args; s
 }
 
 /**
- * An `argTypesEnhancer`: a slot whose story content is a component, an array or
- * anything else that isn't text can't be edited as text, so its row keeps no
- * control.
+ * An `argTypesEnhancer` for Astro stories, the only ones whose per-slot args
+ * are folded back into `slots`. A slot whose story content is a component, an
+ * array or anything else that isn't text can't be edited as text, so its row
+ * keeps no control.
  *
- * When the story fills at least one slot and every slot it fills has its own
- * text control, the inferred `slots` row loses its JSON editor too: the
- * per-slot controls cover every slot, and a slot edited there would override
- * the JSON. A slot without a text control, or `slots: {}`, keeps the JSON
- * editor, since it's the only way to edit that content. The row stays in the
- * Docs table.
+ * The inferred `slots` row holds all of `args.slots`, with a JSON editor. When
+ * the story fills at least one slot:
+ * - The JSON editor is locked if every filled slot has its own text control
+ *   somewhere, since an edit in that control would override the JSON.
+ * - The row is hidden too (#311) if those controls show everywhere, since it
+ *   then only repeats them. A row with content of its own stays, such as a
+ *   documented prop named `slots` or a description the project wrote, and so
+ *   does one a project sets `table: { disable: false }` on.
  *
  * With the Docgen Server on, the preview never sees the component's docgen, so
  * an Astro story's slot rows aren't here yet. Each slot the story fills gets a
@@ -82,18 +85,17 @@ export const lockNonTextSlotControls: ArgTypesEnhancer<Renderer> = (context) => 
   const initialSlots = context.initialArgs?.slots;
   const argTypes = { ...context.argTypes };
 
-  if (!isPlainObject(initialSlots)) {
+  if (!isPlainObject(initialSlots) || !isAstroStory(context)) {
     return argTypes;
   }
 
   const slotNames = Object.keys(initialSlots);
-  const addSlotRows = isDocgenServerOn() && isAstroStory(context);
 
   for (const slot of slotNames) {
     const key = slotArgName(slot);
     const isText = !holdsNonText(initialSlots, slot);
 
-    if (!argTypes[key] && addSlotRows) {
+    if (!argTypes[key] && isDocgenServerOn()) {
       argTypes[key] = {
         name: slot,
         table: { category: 'slots' },
@@ -101,19 +103,102 @@ export const lockNonTextSlotControls: ArgTypesEnhancer<Renderer> = (context) => 
       };
     } else if (argTypes[key] && !isText) {
       argTypes[key] = { ...argTypes[key], control: { disable: true } };
+    } else if (argTypes[key] && !isControlOff(argTypes[key]) && !hasInput(argTypes[key])) {
+      // A row the project wrote without saying which control to use, for a slot
+      // whose docgen row isn't here: the docgen missed it, or only the manager
+      // sees it.
+      argTypes[key] = { ...argTypes[key], control: { ...(argTypes[key].control as object | undefined), type: 'text' } };
     }
   }
 
-  const everySlotHasTextControl = slotNames.every(
-    (slot) => argTypes[slotArgName(slot)] && !holdsNonText(initialSlots, slot)
-  );
+  const everySlot = (hasControl: typeof hasControlSomewhere) =>
+    slotNames.length > 0 &&
+    slotNames.every(
+      (slot) => !holdsNonText(initialSlots, slot) && hasControl(slotArgName(slot), argTypes, context.parameters)
+    );
 
-  if (slotNames.length > 0 && everySlotHasTextControl) {
+  if (everySlot(hasControlSomewhere)) {
+    const hideRow = everySlot(hasControlEverywhere) && !hasOwnContent(argTypes.slots);
+
     argTypes.slots = { ...argTypes.slots, control: { disable: true } };
+
+    if (hideRow) {
+      argTypes.slots.table = { disable: true, ...argTypes.slots.table };
+    }
   }
 
   return argTypes;
 };
+
+type RowFilter = { include?: string[] | string | RegExp; exclude?: string[] | string | RegExp };
+
+/**
+ * Whether the `slots` row says more than Storybook's inferred one: it documents
+ * a prop, or the project wrote a description, name, category and so on.
+ * Storybook adds the inferred type after this runs, and names every row the
+ * project writes after its key.
+ */
+function hasOwnContent(row: InputType | undefined): boolean {
+  const { name = 'slots', control: _control, table, ...rest } = row ?? {};
+  const { disable: _disable, ...tableRest } = table ?? {};
+
+  return name !== 'slots' || [...Object.values(rest), ...Object.values(tableRest)].some((value) => value !== undefined);
+}
+
+function isControlOff(row: InputType): boolean {
+  return Boolean((row.control as { disable?: boolean } | undefined)?.disable);
+}
+
+/**
+ * Whether Storybook shows an input for a row: its control names one, or
+ * Storybook infers one from the row's type after this runs. It infers none for
+ * functions and symbols.
+ */
+function hasInput(row: InputType): boolean {
+  const control = row.control as { type?: string } | undefined;
+  const type = row.type as { name: string } | undefined;
+
+  return Boolean(control?.type || (type && type.name !== 'function' && type.name !== 'symbol'));
+}
+
+/**
+ * Whether a text slot's row shows with its control in at least one place. By now
+ * every such row has an input unless its control is off. `parameters.controls`
+ * filters the rows of the Controls panel and of the Docs blocks, which then
+ * apply their own filters to what's left.
+ */
+function hasControlSomewhere(key: string, argTypes: ArgTypes, parameters: Parameters | undefined): boolean {
+  const row = argTypes[key];
+
+  return (
+    Boolean(row) &&
+    !row.table?.disable &&
+    !isControlOff(row) &&
+    passesRowFilter(row.name ?? key, parameters?.controls)
+  );
+}
+
+/** Whether a row with a control shows at all times, in the Controls panel and in both Docs blocks. */
+function hasControlEverywhere(key: string, argTypes: ArgTypes, parameters: Parameters | undefined): boolean {
+  const name = argTypes[key]?.name ?? key;
+
+  return (
+    hasControlSomewhere(key, argTypes, parameters) &&
+    !argTypes[key].if &&
+    passesRowFilter(name, parameters?.docs?.controls) &&
+    passesRowFilter(name, parameters?.docs?.argTypes)
+  );
+}
+
+/** As Storybook's `filterArgTypes` does, importing which would load its preview API on the server. */
+function passesRowFilter(name: string, filter: RowFilter | null | undefined): boolean {
+  // A project can clear an inherited filter with `null`.
+  const { include, exclude } = filter ?? {};
+  const matches = (names: string[] | string | RegExp) =>
+    Array.isArray(names) ? names.includes(name) : name.match(names) !== null;
+
+  return (!include || matches(include)) && (!exclude || !matches(exclude));
+}
 
 /**
  * An `argsEnhancer`: starts each slot's control at the story's own content, so
@@ -122,6 +207,10 @@ export const lockNonTextSlotControls: ArgTypesEnhancer<Renderer> = (context) => 
 export const seedSlotArgs: ArgsEnhancer<Renderer> = (context) => {
   const storySlots = isPlainObject(context.initialArgs?.slots) ? context.initialArgs.slots : {};
   const seeded: Args = {};
+
+  if (!isAstroStory(context)) {
+    return seeded;
+  }
 
   for (const [slot, content] of Object.entries(storySlots)) {
     const key = slotArgName(slot);

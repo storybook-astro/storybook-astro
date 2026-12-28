@@ -181,16 +181,42 @@ slot, so you can edit a slot's HTML in the Controls panel instead of in a JSON
 object. Once you edit a slot's control, your edit wins over the same slot in
 `args.slots`. Until then `args.slots` decides, so a play function's
 `updateArgs({ slots })` still shows. A slot whose story content is a component,
-rather than a string, has no control, since it can't be edited as text. When
-every slot a story fills has its own text control, the `slots` row has no JSON
-editor, since an edit in a slot's control would override it. If any slot lacks
-a text control, the JSON editor stays so that slot can still be edited. Slot
+rather than a string, has no control, since it can't be edited as text. Slot
 HTML goes through the same [sanitization](/guides/sanitization/) as any string
 slot content, so attributes outside the allowlist, such as `data-*`, are
 removed. Slot rows come from the same extraction as the props table, so they
 need TypeScript installed, and `@storybook/addon-docs` unless the
 [Docgen Server](#moving-extraction-off-the-dev-server) is on (see
 [Turning extraction off](#turning-extraction-off)).
+
+The `slots` row, which holds the whole `args.slots` object, is hidden when every
+slot a story fills has its own text control, since it would only repeat them. If
+any slot lacks one, because it holds a component or you turned off, hid or
+filtered out its row, the `slots` row stays with its JSON editor so that slot
+can still be edited. If a slot's control only shows in some places, such as in
+the Controls panel but not in Docs, the row stays without the editor, since an
+edit in the slot's control would override it. The same goes for a `slots` row
+you gave a description, name or category of its own. To choose yourself, set
+`table.disable` in `argTypes` for the project, a component or a story: `true`
+always hides the row, and `false` keeps it, without the JSON editor when every
+slot has its own control. Hiding it changes nothing about how stories pass
+`args.slots`:
+
+```js
+// .storybook/preview.js
+export const argTypes = {
+  slots: { table: { disable: true } },
+};
+```
+
+Storybook Astro can't see the `include` and `exclude` props of the `<Controls>`
+and `<ArgTypes>` blocks. If an MDX page uses them to show only the `slots` row,
+as in `<Controls include={['slots']} />`, set `table.disable` to `false` for the
+component, or the table is empty.
+
+A component with a real prop named `slots` keeps that prop's row. With the
+[Docgen Server](#moving-extraction-off-the-dev-server) on, Storybook Astro can't
+tell it apart, so set `table.disable` to `false` there.
 
 Each control is stored in a story arg named `slot-<name>`, for example
 `slot-footer`, which the renderer folds back into `args.slots`. You don't need to
