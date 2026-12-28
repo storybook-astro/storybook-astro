@@ -12,6 +12,8 @@ export default defineConfig({
     'src/decorators.ts',
     'src/decoratedTree.ts',
     'src/storyStyles.ts',
+    // The framework's `definePreview` starts it before it loads the renderer.
+    'src/storyFailures.ts',
     'src/slotArgs.ts',
     // The framework's story docs provider builds AI agents' snippets with it.
     'src/docs/generateAstroSource.ts',
@@ -28,7 +30,7 @@ export default defineConfig({
     // resolved during isolated DTS compilation. Both are runtime-only entries
     // loaded by Vite/Storybook — they have no public API consumers needing DTS.
     // extractArgTypes.ts, preview-defaults.ts, decorators.ts, decoratedTree.ts,
-    // storyStyles.ts, slotArgs.ts and docs/generateAstroSource.ts are
+    // storyStyles.ts, storyFailures.ts, slotArgs.ts and docs/generateAstroSource.ts are
     // virtual-module-free, so the framework imports their types directly.
     entry: [
       'src/preset.ts',
@@ -38,6 +40,7 @@ export default defineConfig({
       'src/decorators.ts',
       'src/decoratedTree.ts',
       'src/storyStyles.ts',
+      'src/storyFailures.ts',
       'src/slotArgs.ts',
       'src/docs/generateAstroSource.ts',
       'src/docs/sourceDecorator.ts',

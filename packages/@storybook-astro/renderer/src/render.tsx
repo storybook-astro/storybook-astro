@@ -8,13 +8,20 @@ import type {
 } from 'storybook/internal/types';
 import { dedent } from 'ts-dedent';
 import 'astro:scripts/page.js';
-import type { AstroComponentFactory, AstroComponentSlot, AstroRenderer, SlotValue } from './types';
+import type {
+  AstroComponentFactory,
+  AstroComponentSlot,
+  AstroRenderer,
+  SlotValue
+} from './types';
 import { serializeAstroComponentMarkers } from './astroComponentMarker';
 import { isDecoratedTree } from './decoratedTree';
 import { splitStoryArgs } from './slotArgs.ts';
+import { reportNonAstroRender, reportRender } from './reportRender.ts';
+import { reportFailedRender, reportStoryFailures } from './storyFailures.ts';
 import {
   addStylesheetBeforeStoryStyles,
-  moveStoryStylesToHead,
+  putStoryStylesInHead,
   removeStoryStyles
 } from './storyStyles.ts';
 import {
@@ -252,6 +259,11 @@ export async function renderToCanvas(
     hideRenderLoadingIndicator(canvasElement);
     releaseCanvasHeight(canvasElement);
     showMain();
+
+    if (storyContext?.viewMode === 'story') {
+      reportNonAstroRender(storyContext.id, renderer);
+    }
+
     // A rerender that throws leaves the story the canvas held mounted, and
     // Storybook keeps that story's teardown, so it still unmounts it. On a
     // remount or a change of renderer, that story was already unmounted above.
@@ -367,6 +379,10 @@ export async function renderToCanvas(
   shownRenderByCanvas.delete(canvasElement);
   hideRenderLoadingIndicator(canvasElement);
   releaseCanvasHeight(canvasElement);
+
+  if (storyContext?.viewMode === 'story' && (typeof element === 'string' || element instanceof window.Node)) {
+    reportNonAstroRender(storyContext.id, 'html');
+  }
 
   if (typeof element === 'string') {
     canvasElement.innerHTML = element;
@@ -496,6 +512,7 @@ async function renderAstroToCanvas(
   const { props: componentArgs, slots } = splitStoryArgs(args, storyContext?.initialArgs);
   const decoratedTree = isDecoratedTree(element) ? element : undefined;
 
+  const requestedAt = performance.now();
   const response = await serverResponseUnlessAborted(astroRenderer.render({
     component: rootComponent.moduleId,
     args: serializeAstroComponentMarkers(componentArgs) as Record<string, unknown>,
@@ -509,6 +526,8 @@ async function renderAstroToCanvas(
         }
       : undefined
   }, { signal: abortSignal }), abortSignal);
+
+  const roundTripMs = performance.now() - requestedAt;
 
   // A newer render into this canvas started while this one waited on the
   // server, so this response is out of date.
@@ -528,18 +547,34 @@ async function renderAstroToCanvas(
   hideRenderLoadingIndicator(canvasElement);
   releaseCanvasHeight(canvasElement);
   astroRenderer.applyStyles?.();
-  canvasElement.innerHTML = prepareServerRenderedHtml(response.html, canvasElement, storyContext?.viewMode);
+  putStoryStylesInHead(response.styles, canvasElement);
+  canvasElement.innerHTML = hoistStylesheetLinks(response.html, canvasElement.ownerDocument, storyContext?.viewMode);
   shownRenderByCanvas.set(canvasElement, renderToken);
   invokeScriptTags(canvasElement);
+
+  // Story view only: the panel isn't there on a Docs page, which would send
+  // every story's HTML.
+  if (storyContext?.viewMode === 'story') {
+    if (response.error !== undefined) {
+      reportFailedRender(storyContext.id, response.error);
+    } else {
+      reportRender(storyContext.id, response, roundTripMs, canvasElement.ownerDocument.head);
+    }
+  }
 }
 
-/** Parses the server HTML response and hoists its stylesheet links and component CSS into the iframe head. */
-function prepareServerRenderedHtml(html: string, canvasElement: HTMLElement, viewMode?: string) {
-  const template = moveStoryStylesToHead(html, canvasElement);
+/**
+ * Server mode returns stylesheet links in the HTML. Keeps those in the iframe
+ * head, so Controls rerenders reuse them instead of refetching, and returns
+ * the rest of the HTML to write into the page. Moving the template's nodes
+ * instead would turn `<noscript>` content into live elements, since templates
+ * parse with scripting off.
+ */
+function hoistStylesheetLinks(html: string, document: Document, viewMode?: string) {
+  const template = document.createElement('template');
 
-  // Server mode returns stylesheet links in the HTML response. Keep those in
-  // the iframe head so controls rerenders can reuse them instead of refetching.
-  syncServerRenderedStylesheets(template.content, canvasElement.ownerDocument, viewMode);
+  template.innerHTML = html;
+  syncServerRenderedStylesheets(template.content, document, viewMode);
 
   return template.innerHTML;
 }
@@ -559,7 +594,11 @@ function syncServerRenderedStylesheets(
   viewMode?: string
 ) {
   const nextHrefs = new Set<string>();
-  const stylesheetLinks = Array.from(fragment.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]'));
+  // A template parses `<noscript>` content as elements, but a link in one only
+  // applies with JavaScript off, so it stays where it is.
+  const stylesheetLinks = Array.from(
+    fragment.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]')
+  ).filter((link) => !link.closest('noscript'));
 
   stylesheetLinks.forEach((link) => {
     const href = link.getAttribute('href');
@@ -664,4 +703,5 @@ function isAstroServerUnavailableError(error: unknown): error is Error {
   }
 
   astroRenderer.init?.();
+  reportStoryFailures();
 })();

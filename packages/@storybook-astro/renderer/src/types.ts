@@ -11,13 +11,6 @@ export {
 export type { AstroComponentMarker } from './astroComponentMarker';
 
 /**
- * Marks the `<style>` elements the render handler puts ahead of a story's
- * markup, one per component `<style>` block, so the renderer can move them
- * into the preview head (issue #224).
- */
-export const STORY_STYLE_ATTRIBUTE = 'data-storybook-astro-styles';
-
-/**
  * A child component placed in a slot together with its own props and slots — the
  * "configured component" slot value. After crossing the render boundary
  * `component` is a marker; in the testing/portable path it's a real factory. Its
@@ -91,12 +84,81 @@ export type RenderRequestOptions = {
   timeoutMs?: number;
 };
 
+/** One stylesheet a story ships, which the renderer puts in the iframe head as its own `<style>`. */
+export type StoryStylesheet = {
+  css: string;
+  /** The `<style>` element's own attributes as Astro wrote them, such as `media="print"`. */
+  attributes?: string;
+  /** Where the CSS came from, for the Astro panel: a source file in dev, a built file in a static build. */
+  source?: string;
+};
+
+/** A rendered story: its markup, and its CSS in cascade order (#235). */
+export type StoryRender = {
+  html: string;
+  /** Empty in server mode, whose HTML links its stylesheets. */
+  styles: StoryStylesheet[];
+};
+
 export type RenderResponseMessage = {
   type: 'astro:render:response';
-  data: {
+  data: StoryRender & {
     id: string;
-    html: string;
+    /** How long the server worked on the render, without the time it waited for other renders. */
+    serverMs?: number;
+    /** Dev answers a failed render with HTML that shows the error; this is its message. */
+    error?: string;
   };
+};
+
+export type RenderMode = 'dev' | 'static' | 'server';
+
+/** The preview sends the Astro panel an {@link AstroRenderInfo} after each render of a story. */
+export const RENDER_INFO_EVENT = 'storybook-astro/render-info';
+
+export type AstroIslandInfo = {
+  name: string;
+  /** Such as `client:visible`. */
+  directive: string;
+  /** What the directive was given, such as a media query. */
+  directiveValue?: string;
+  /** Known in dev, and for `client:only` in a build. */
+  framework?: string;
+  /** The props as indented JSON. */
+  props?: string;
+};
+
+export type AstroStylesheetInfo = {
+  source: string;
+  media?: string;
+  /** Unknown for a linked stylesheet, which the browser loads. */
+  bytes?: number;
+};
+
+/** What the Astro panel shows for a story. */
+export type AstroRenderInfo = AstroRenderDetails | AstroRenderFailure | NonAstroRender;
+
+export type AstroRenderDetails = {
+  storyId: string;
+  mode: RenderMode;
+  html: string;
+  islands: AstroIslandInfo[];
+  /** In cascade order. */
+  styles: AstroStylesheetInfo[];
+  serverMs?: number;
+  /** From sending the render request to having its response. Not set in a static build. */
+  roundTripMs?: number;
+};
+
+export type AstroRenderFailure = {
+  storyId: string;
+  error: string;
+};
+
+export type NonAstroRender = {
+  storyId: string;
+  /** What rendered the story: a framework's name, or 'html' when it returned an HTML string or a DOM node. */
+  renderedWith: string;
 };
 
 export type RenderRequestMessage = {

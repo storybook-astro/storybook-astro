@@ -52,6 +52,14 @@ export type ServerFrameworkOptions = BaseFrameworkOptions & {
      * `@astrojs/vercel`. Use the adapter version that matches your Astro.
      */
     adapter: AstroIntegration;
+    /**
+     * Lets scripts and islands in the built Storybook call the project's Astro
+     * actions. Off by default:
+     * anyone who can open the Storybook can call them, `authToken` doesn't
+     * cover them and the site's middleware doesn't run first. Rendering a
+     * component that imports `astro:actions` doesn't need this.
+     */
+    actions?: boolean;
   };
 };
 

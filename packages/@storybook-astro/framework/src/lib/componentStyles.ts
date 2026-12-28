@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs';
 import { isCSSRequest, normalizePath, type EnvironmentModuleNode, type ViteDevServer } from 'vite';
+import type { StoryStylesheet } from '@storybook-astro/renderer/types';
 import { compiledStylesheetsFor, isAppliedStylesheet } from './compiledStylesheets.ts';
 
 // The sub-module Astro's Vite plugin creates for each `<style>` block, e.g.
@@ -38,7 +39,7 @@ export type ComponentStyles = {
    * server ships them, so a stylesheet's `@import`, `@layer` and `@charset`
    * rules mean what they mean there.
    */
-  stylesheets: string[];
+  stylesheets: StoryStylesheet[];
   /** What couldn't be styled: a component missing from the module graph, or a `<style>` block the server didn't compile. */
   failures: Array<{ moduleId: string; error: unknown }>;
 };
@@ -243,13 +244,13 @@ export async function loadComponentStyles(
     }
   }
 
-  const stylesheets: string[] = [];
+  const stylesheets: StoryStylesheet[] = [];
 
   for (const [styleModuleId, styleModule] of styleModules) {
     const css = compiled.get(styleModuleId);
 
     if (css) {
-      stylesheets.push(css);
+      stylesheets.push({ css, source: styleModuleId });
     } else if (
       css === undefined &&
       ASTRO_STYLE_MODULE.test(styleModuleId) &&

@@ -15,6 +15,9 @@
 # The upgrade scenario installs the current @latest from npm first,
 # verifies it works, then upgrades to the local tarball and verifies again.
 # It requires the packages to already be published on npm (use after a beta publish).
+#
+# The `storybook dev` check needs Playwright's Chromium:
+#   npx playwright install chromium
 
 set -euo pipefail
 
@@ -27,6 +30,13 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 WORK_ROOT="$(mktemp -d /tmp/sb-smoke-XXXXXX)"
 FRAMEWORK_TGZ=""
 RENDERER_TGZ=""
+
+# npm 12 doesn't run dependencies' install scripts unless the project allows
+# them, so installing with it shows that a new project works without any (#469).
+# Node 22 and 24 still bundle an older npm.
+npm_install() {
+  npx --yes npm@12 install --no-package-lock --no-audit --no-fund "$@"
+}
 
 # ── Helpers ────────────────────────────────────────────────────────────────────
 # timeout(1) is GNU coreutils — not available on macOS without brew install coreutils.
@@ -79,7 +89,30 @@ pack_packages() {
   log "Packing framework..."
   yarn workspace @storybook-astro/framework pack --out "$FRAMEWORK_TGZ"
 
+  local tarball
+  for tarball in "$RENDERER_TGZ" "$FRAMEWORK_TGZ"; do
+    # Not `grep -q`: it stops reading early, which fails tar under pipefail
+    if tar -tzf "$tarball" | grep '\.test\.'; then
+      fail "$(basename "$tarball") contains test files"
+      exit 1
+    fi
+  done
+
   ok "Tarballs written to $WORK_ROOT"
+}
+
+# ── Checks ─────────────────────────────────────────────────────────────────────
+# Runs in the current directory, a project with its dependencies installed.
+check_project() {
+  log "Running storybook build..."
+  run_with_timeout 180 ./node_modules/.bin/storybook build --quiet --test \
+    || { fail "storybook build failed or timed out"; exit 1; }
+
+  log "Running component tests..."
+  ./node_modules/.bin/vitest run
+
+  log "Running storybook dev..."
+  node "$REPO_ROOT/scripts/smoke-dev.mjs" "$PWD"
 }
 
 # ── Scenario: fresh install ────────────────────────────────────────────────────
@@ -103,14 +136,9 @@ run_fresh() {
 
   log "Installing dependencies..."
   cd "$work_dir"
-  npm install --legacy-peer-deps --no-package-lock --silent
+  npm_install
 
-  log "Running storybook build..."
-  run_with_timeout 180 ./node_modules/.bin/storybook build --quiet --test \
-    || { fail "storybook build failed or timed out"; exit 1; }
-
-  log "Running component tests..."
-  ./node_modules/.bin/vitest run
+  check_project
 
   ok "Fresh install / Astro $astro_ver passed"
 }
@@ -130,9 +158,9 @@ run_upgrade() {
   # Phase 1: install from npm @latest
   log "Generating package.json (npm @latest)..."
   sed \
-    -e "s|file:__FRAMEWORK_TGZ__|@storybook-astro/framework@latest|g" \
-    -e "s|file:__RENDERER_TGZ__|@storybook-astro/renderer@latest|g" \
+    -e "s|file:__FRAMEWORK_TGZ__|latest|g" \
     "$work_dir/package.json.tmpl" > "$work_dir/package.json"
+  cd "$work_dir"
   # Remove the overrides block — not needed when installing from npm
   node -e "
     const fs = require('fs');
@@ -143,19 +171,16 @@ run_upgrade() {
   rm "$work_dir/package.json.tmpl"
 
   log "Installing @latest from npm..."
-  cd "$work_dir"
-  npm install --legacy-peer-deps --no-package-lock --silent
+  npm_install
 
   log "Verifying @latest works..."
-  run_with_timeout 180 ./node_modules/.bin/storybook build --quiet --test \
-    || { fail "storybook build failed on @latest — upgrade test cannot proceed"; exit 1; }
-  ./node_modules/.bin/vitest run
+  check_project
 
   ok "@latest verified"
 
   # Phase 2: upgrade to new tarball
   log "Upgrading to new tarball..."
-  npm install --legacy-peer-deps --no-package-lock --silent \
+  npm_install \
     "@storybook-astro/framework@file:$FRAMEWORK_TGZ"
 
   # Force renderer to the tarball via npm override in place
@@ -165,12 +190,10 @@ run_upgrade() {
     p.overrides = { '@storybook-astro/renderer': 'file:$RENDERER_TGZ' };
     fs.writeFileSync('package.json', JSON.stringify(p, null, 2));
   "
-  npm install --legacy-peer-deps --no-package-lock --silent
+  npm_install
 
   log "Verifying upgrade works..."
-  run_with_timeout 180 ./node_modules/.bin/storybook build --quiet --test \
-    || { fail "storybook build failed after upgrade"; exit 1; }
-  ./node_modules/.bin/vitest run
+  check_project
 
   ok "Upgrade / Astro $astro_ver passed"
 }
@@ -196,7 +219,13 @@ fi
 failed=()
 for ver in "${versions[@]}"; do
   for sc in "${scenarios[@]}"; do
-    if ! "run_${sc}" "$ver"; then
+    # Not `if ! run_…`: bash ignores `set -e` in a condition, so a failed
+    # install or test run would count as passed.
+    set +e
+    (set -e; "run_${sc}" "$ver")
+    status=$?
+    set -e
+    if [ $status -ne 0 ]; then
       failed+=("${sc}/astro${ver}")
     fi
   done

@@ -12,6 +12,7 @@ The community-supported Storybook framework for Astro. Build, test, and document
 - **Live preview** with hot module replacement during development
 - **Static or server builds**: pre-render stories for any static host, or deploy with an Astro adapter so Astro stories' Controls stay live
 - **Component hydration** and client-side interactivity
+- **Astro panel** with each story's server HTML, islands, stylesheets and render time
 
 ## Requirements
 
@@ -152,7 +153,7 @@ export default {
 
 `storybook build` supports two Astro render modes:
 
-- `static` (default): pre-renders Astro stories into `astro-prerendered-stories.json` and serves without a render server
+- `static` (default): pre-renders Astro stories into `astro-story-renders.json` and serves without a render server
 - `server`: renders Astro stories on request, so Controls work in production. `storybook build` also builds a render app with `astro build`, your `astro.config` and the Astro adapter you pass, and serves the Storybook UI from the same deployment
 
 ```javascript

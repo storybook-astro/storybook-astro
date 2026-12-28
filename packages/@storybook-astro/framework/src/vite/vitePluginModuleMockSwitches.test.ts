@@ -2,6 +2,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { refuseActionsMiddlewareSource } from '../serverApp/files.ts';
 import { collectModuleMocks, createSwitchModuleSource, vitePluginModuleMockSwitches, packageName } from './vitePluginModuleMockSwitches.ts';
 
 describe('createSwitchModuleSource', () => {
@@ -84,6 +85,31 @@ describe('createSwitchModuleSource', () => {
 
     apply(undefined);
     expect(switchModule.fetchStars()).toBe(66);
+  });
+
+  test("server mode still refuses action requests, and only those, while a story mocks Astro's actions module", async () => {
+    const { apply } = await loadSwitch(
+      `export const actions = {};
+export const getActionContext = ({ url }) => ({ action: url.includes('_action') ? {} : undefined });`,
+      ['actions', 'getActionContext']
+    );
+
+    await writeFile(
+      join(dir, 'middleware.mjs'),
+      refuseActionsMiddlewareSource().replace("'astro:actions'", JSON.stringify(join(dir, 'switch.mjs')))
+    );
+
+    const { onRequest } = await import(/* @vite-ignore */ join(dir, 'middleware.mjs'));
+    const next = () => new Response('rendered');
+    const request = async (url: string) => (await onRequest({ url }, next)).status;
+
+    // One mock leaves `getActionContext` out, the other says no request calls an action.
+    for (const exports of [{ actions: {} }, { actions: {}, getActionContext: () => ({}) }]) {
+      apply({ exports, replacement: '' });
+
+      expect(await request('/storybook-astro/render/0')).toBe(200);
+      expect(await request('/?_action=like')).toBe(403);
+    }
   });
 });
 

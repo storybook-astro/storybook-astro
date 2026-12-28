@@ -24,13 +24,15 @@ interface UserAstroConfigData {
   fonts: StorybookFontFamily[];
   vitePlugins: Plugin[];
   compileOptions: UserAstroCompileOptions;
+  hasAdapter: boolean;
 }
 
 const EMPTY: UserAstroConfigData = {
   integrations: [],
   fonts: [],
   vitePlugins: [],
-  compileOptions: {}
+  compileOptions: {},
+  hasAdapter: false
 };
 
 // Cache by resolveFrom — config rarely changes during a Storybook session and
@@ -93,13 +95,15 @@ async function readUserAstroConfig(
       vite?: { plugins?: unknown };
       scopedStyleStrategy?: unknown;
       compressHTML?: unknown;
+      adapter?: unknown;
     };
 
     return {
       integrations: extractIntegrations(config.integrations),
       fonts: extractFonts(config.fonts),
       vitePlugins: extractVitePlugins(config.vite?.plugins),
-      compileOptions: extractCompileOptions(config)
+      compileOptions: extractCompileOptions(config),
+      hasAdapter: Boolean(config.adapter)
     };
   } catch (err) {
     // Vite plugins are read once per render pipeline (see
@@ -235,6 +239,11 @@ export async function loadUserAstroCompileOptions(
   resolveFrom: string
 ): Promise<UserAstroCompileOptions> {
   return (await loadUserAstroConfigData(resolveFrom)).compileOptions;
+}
+
+/** Whether the project's `astro.config.*`, or the named config file, sets an adapter. */
+export async function userAstroConfigHasAdapter(resolveFrom: string, configFileName?: string): Promise<boolean> {
+  return (await loadUserAstroConfigData(resolveFrom, configFileName)).hasAdapter;
 }
 
 /**

@@ -1,11 +1,12 @@
 import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { AstroIntegration } from 'astro';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import {
   browserBuiltUrl,
+  buildServerApp,
   buildStoryApp,
   forStoryBuild,
   groupStoriesByFile,
@@ -14,6 +15,7 @@ import {
   withFrameworkIntegrations,
   withRelativeStylesheets
 } from './build.ts';
+import { refuseActionsMiddlewareSource } from './files.ts';
 import { PROJECT_ANNOTATIONS_KEY } from './vitePluginStoryAstroImports.ts';
 
 type SetupParams = Parameters<NonNullable<AstroIntegration['hooks']['astro:config:setup']>>[0];
@@ -59,6 +61,50 @@ describe('forStoryBuild', () => {
     expect(addRenderer).toHaveBeenCalledWith({ name: 'docs-renderer', serverEntrypoint: 'docs/server.js' });
   });
 
+  test('an integration can call the hook functions Astro hides, as @astrojs/mdx does (issue #422)', async () => {
+    const addPageExtension = vi.fn();
+    const mdx: AstroIntegration = {
+      name: '@astrojs/mdx',
+      hooks: {
+        'astro:config:setup': (params) => {
+          (params as unknown as { addPageExtension: (extension: string) => void }).addPageExtension('.mdx');
+        }
+      }
+    };
+    const params = Object.defineProperty({}, 'addPageExtension', { value: addPageExtension, enumerable: false });
+
+    await forStoryBuild(mdx).hooks['astro:config:setup']?.(params as unknown as SetupParams);
+
+    expect(addPageExtension).toHaveBeenCalledWith('.mdx');
+  });
+
+  test("an integration's locales apply without its routing, as Starlight sets them (issue #422)", async () => {
+    const starlight: AstroIntegration = {
+      name: '@astrojs/starlight',
+      hooks: {
+        'astro:config:setup': ({ updateConfig }) => {
+          updateConfig({
+            i18n: {
+              defaultLocale: 'en',
+              locales: ['en', 'fr'],
+              routing: { prefixDefaultLocale: true, redirectToDefaultLocale: false, fallbackType: 'redirect' }
+            }
+          });
+        }
+      }
+    };
+
+    const { updateConfig } = await runSetup(forStoryBuild(starlight));
+
+    expect(updateConfig).toHaveBeenCalledWith({
+      i18n: {
+        defaultLocale: 'en',
+        locales: ['en', 'fr'],
+        routing: { prefixDefaultLocale: false, redirectToDefaultLocale: false }
+      }
+    });
+  });
+
   test("an integration's page and head-inline scripts stay out of renders, but its other scripts don't", async () => {
     const alpine: AstroIntegration = {
       name: 'alpine',
@@ -101,6 +147,53 @@ describe('forStoryBuild', () => {
     expect(integrations).toHaveLength(1);
     expect(Object.keys(integrations[0].hooks)).toEqual(['astro:config:setup']);
     expect((await runSetup(integrations[0])).injectRoute).not.toHaveBeenCalled();
+  });
+});
+
+describe('integrations spliced into the config, as Starlight adds its sitemap', () => {
+  const sitemap: AstroIntegration = {
+    name: 'sitemap',
+    hooks: { 'astro:config:setup': ({ injectRoute }) => injectRoute({ pattern: '/s', entrypoint: './s.js' }), 'astro:build:done': vi.fn() }
+  };
+
+  test('are wrapped when setup ends, and the ones already in the list stay as they are', async () => {
+    const own: AstroIntegration = { name: 'own', hooks: { 'astro:build:done': vi.fn() } };
+    const starlight = forStoryBuild({
+      name: 'starlight',
+      hooks: { 'astro:config:setup': ({ config }) => void config.integrations.splice(1, 0, sitemap) }
+    } satisfies AstroIntegration);
+    const integrations = [starlight, own];
+
+    await starlight.hooks['astro:config:setup']?.({ config: { integrations } } as unknown as SetupParams);
+
+    expect(integrations.map(({ name }) => name)).toEqual(['starlight', 'sitemap', 'own']);
+    expect(integrations[0]).toBe(starlight);
+    expect(integrations[2]).toBe(own);
+    expect(Object.keys(integrations[1].hooks)).toEqual(['astro:config:setup']);
+    expect((await runSetup(integrations[1])).injectRoute).not.toHaveBeenCalled();
+  });
+
+  test('are wrapped before updateConfig, when Astro copies the list', async () => {
+    const integrations: AstroIntegration[] = [];
+    let copied: AstroIntegration[] = [];
+    const starlight = forStoryBuild({
+      name: 'starlight',
+      hooks: {
+        'astro:config:setup': ({ config, updateConfig }) => {
+          config.integrations.push(sitemap);
+          updateConfig({ vite: {} });
+        }
+      }
+    } satisfies AstroIntegration);
+
+    await starlight.hooks['astro:config:setup']?.({
+      config: { integrations },
+      updateConfig: () => {
+        copied = [...integrations];
+      }
+    } as unknown as SetupParams);
+
+    expect(Object.keys(copied[0].hooks)).toEqual(['astro:config:setup']);
   });
 });
 
@@ -393,11 +486,11 @@ export function mergeConfig(base, overrides) {
     await mkdir(join(projectDir, 'generated-src'));
   }
 
-  async function builtConfig(output: 'server' | 'static', adapter?: AstroIntegration) {
+  async function builtConfig(output: 'server' | 'static', adapter?: AstroIntegration, server = {}) {
     await buildStoryApp({
       projectDir,
       srcDir: join(projectDir, 'generated-src'),
-      frameworkOptions: { renderMode: output } as never,
+      frameworkOptions: { renderMode: output, ...(output === 'server' && { server }) } as never,
       overrides: { output, ...(adapter && { adapter }) }
     });
 
@@ -461,5 +554,64 @@ export function mergeConfig(base, overrides) {
       'later-reader': memory
     });
     expect(config?.session).toEqual({ driver: memory });
+  });
+
+  test("neither the project's nor an integration's prefetch setting reaches the stories", async () => {
+    useIntegrations([
+      { name: 'starlight', hooks: { 'astro:config:setup': ({ updateConfig }) => void updateConfig({ prefetch: { prefetchAll: true } }) } }
+    ]);
+    await writeProject('export default { prefetch: true, integrations: globalThis.testIntegrations };');
+
+    expect(await builtConfig('static')).toMatchObject({ prefetch: false });
+  });
+
+  test("the server app answers the action URLs the preview calls, whatever the site's `build.format`", async () => {
+    await writeProject("export default { build: { format: 'file' } };");
+    const staticDir = join(projectDir, 'storybook-static');
+
+    await mkdir(staticDir);
+    await writeFile(join(staticDir, 'index.json'), JSON.stringify({ entries: {} }));
+    await mkdir(dirname(storyAstroImportsFile(projectDir)), { recursive: true });
+    await writeFile(storyAstroImportsFile(projectDir), '{}');
+
+    await buildServerApp({
+      projectDir,
+      configDir: projectDir,
+      staticDir,
+      frameworkOptions: { renderMode: 'server', server: { adapter: { name: 'adapter', hooks: {} } } }
+    });
+
+    expect((globalThis as { builtConfig?: BuiltConfig }).builtConfig).toMatchObject({ build: { format: 'directory' } });
+  });
+
+  describe('in a project with actions', () => {
+    const generated = (file: string) => readFile(join(projectDir, 'generated-src', file), 'utf-8').catch(() => undefined);
+
+    beforeEach(async () => {
+      await writeProject('export default {};');
+      await mkdir(join(projectDir, 'src', 'actions'), { recursive: true });
+      await writeFile(join(projectDir, 'src', 'actions', 'index.ts'), 'export const server = {};');
+    });
+
+    test('a server build has them for components, by the name Astro looks for, and refuses requests that call one', async () => {
+      await builtConfig('server');
+
+      expect(await generated('actions/index.ts')).toMatch(/^export \{ server \} from /);
+      expect(await generated('middleware.js')).toBe(refuseActionsMiddlewareSource());
+    });
+
+    test('`server.actions` lets requests call them', async () => {
+      await builtConfig('server', undefined, { actions: true });
+
+      expect(await generated('actions/index.ts')).toBeDefined();
+      expect(await generated('middleware.js')).toBeUndefined();
+    });
+
+    test('a static build has neither', async () => {
+      await builtConfig('static');
+
+      expect(await generated('actions/index.ts')).toBeUndefined();
+      expect(await generated('middleware.js')).toBeUndefined();
+    });
   });
 });

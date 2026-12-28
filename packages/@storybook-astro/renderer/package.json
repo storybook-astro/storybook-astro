@@ -1,6 +1,6 @@
 {
   "name": "@storybook-astro/renderer",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "description": "Client-side renderer for Storybook Astro framework",
   "module": "./dist/preset.js",
   "type": "module",
@@ -20,6 +20,7 @@
   "files": [
     "dist",
     "src",
+    "!src/**/*.test.ts",
     "package.json",
     "README.md"
   ],
@@ -67,6 +68,10 @@
     "./slotArgs": {
       "types": "./dist/slotArgs.d.ts",
       "import": "./dist/slotArgs.js"
+    },
+    "./storyFailures": {
+      "types": "./dist/storyFailures.d.ts",
+      "import": "./dist/storyFailures.js"
     },
     "./storyStyles": {
       "types": "./dist/storyStyles.d.ts",

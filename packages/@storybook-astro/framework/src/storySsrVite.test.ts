@@ -48,6 +48,26 @@ describe('createStorySsrViteServer', () => {
     }
   }, 60_000);
 
+  test('starts for a project with Astro actions (issue #437)', async () => {
+    const packageDir = fileURLToPath(new URL('..', import.meta.url));
+    const fixtureDir = await mkdtemp(join(packageDir, '.vitest-ssr-fixture-'));
+
+    try {
+      await writeFile(
+        join(fixtureDir, 'package.json'),
+        JSON.stringify({ name: 'ssr-fixture', type: 'module', private: true })
+      );
+      await mkdir(join(fixtureDir, 'src', 'actions'), { recursive: true });
+      await writeFile(join(fixtureDir, 'src', 'actions', 'index.ts'), 'export const server = {};');
+
+      const viteServer = await createStorySsrViteServer({ integrations: [], resolveFrom: fixtureDir });
+
+      await viteServer.close();
+    } finally {
+      await rm(fixtureDir, { recursive: true, force: true });
+    }
+  }, 60_000);
+
   test('loads the integrations declared in the project astro.config, as dev does (issue #226)', async () => {
     const packageDir = fileURLToPath(new URL('..', import.meta.url));
     const fixtureDir = await mkdtemp(join(packageDir, '.vitest-ssr-fixture-'));

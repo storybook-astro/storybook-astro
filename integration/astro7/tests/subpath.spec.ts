@@ -39,6 +39,8 @@ test('an island story hydrates, loading its scripts and styles from the subpath'
 
   const yarnTab = page.getByRole('tab', { name: 'yarn' });
 
+  // Astro drops `ssr` once the island has hydrated; a click before that is lost.
+  await expect(page.locator('astro-island').filter({ has: yarnTab })).not.toHaveAttribute('ssr');
   await yarnTab.click();
   await expect(yarnTab).toHaveAttribute('aria-selected', 'true');
   expect(missed).toEqual([]);

@@ -7,7 +7,8 @@ export function higherVersion(a, b) {
   return compareVersions(a, b) >= 0 ? a : b;
 }
 
-function compareVersions(a, b) {
+// Negative when `a` is lower, positive when it is higher, 0 when they are equal.
+export function compareVersions(a, b) {
   const [coreA, preA] = splitPrerelease(a);
   const [coreB, preB] = splitPrerelease(b);
 

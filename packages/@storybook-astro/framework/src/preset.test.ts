@@ -8,6 +8,8 @@ import {
   experimental_storyDocsProvider,
   features as applyFeatures,
   isDocgenProviderEnabled,
+  managerEntries,
+  usesAddonDocs,
   viteFinal
 } from './preset.ts';
 /* eslint-enable camelcase */
@@ -1000,4 +1002,26 @@ describe('a framework configured without options (issue #370)', () => {
       );
     });
   });
+});
+
+describe('usesAddonDocs', () => {
+  const withPresets = (values: Record<string, unknown>) =>
+    ({ presets: { apply: async (key: string, initial?: unknown) => values[key] ?? initial } }) as unknown as Options;
+
+  test("a `docs` field in the main config doesn't count as the addon", async () => {
+    const react = { react: '/node_modules/react', reactDom: '/node_modules/react-dom' };
+
+    expect(await usesAddonDocs(withPresets({ docs: { defaultName: 'Docs' }, resolvedReact: react }))).toBe(false);
+  });
+
+  test('the addon counts when `disableAutoDocs` leaves the `docs` preset empty', async () => {
+    expect(await usesAddonDocs(withPresets({ resolvedReact: { mdx: '/node_modules/@mdx-js/react' } }))).toBe(true);
+  });
+});
+
+test("adds the Astro panel to the Storybook UI, keeping other addons' panels", () => {
+  expect(managerEntries(['/addon/manager.js'])).toEqual([
+    '/addon/manager.js',
+    fileURLToPath(new URL('./manager.js', import.meta.url))
+  ]);
 });

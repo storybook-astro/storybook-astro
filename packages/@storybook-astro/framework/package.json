@@ -1,6 +1,6 @@
 {
   "name": "@storybook-astro/framework",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "description": "Community-supported Storybook framework for Astro 6 & 7 components",
   "main": "./dist/index.js",
   "module": "./dist/index.js",
@@ -22,6 +22,7 @@
   "files": [
     "dist",
     "src",
+    "!src/**/*.test.ts",
     "preset.ts",
     "package.json",
     "README.md"
@@ -76,6 +77,7 @@
     "@storybook/vue3": "11.0.2",
     "@sveltejs/vite-plugin-svelte": "^5.0.3 || ^6.0.0",
     "@types/node": "^20.19.0",
+    "@types/react": "^18.3.20",
     "@vitejs/plugin-react": "^5.1.4",
     "@vitejs/plugin-vue": "^6.0.4",
     "@vitejs/plugin-vue-jsx": "^5.1.6",
@@ -83,6 +85,7 @@
     "alpinejs": "^3.14.9",
     "astro": "^6.4.8",
     "eslint": "^9.39.2",
+    "react": "^19.2.3",
     "tsup": "^8.5.1",
     "typescript": "^5.8.3",
     "vite-plugin-solid": "^2.11.10",

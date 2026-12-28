@@ -1,0 +1,9 @@
+---
+import Counter from './Counter.jsx';
+
+const { label = 'Island' } = Astro.props;
+---
+
+<section>
+  <Counter client:load label={label} />
+</section>

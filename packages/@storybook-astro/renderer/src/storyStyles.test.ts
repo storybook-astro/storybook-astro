@@ -1,12 +1,14 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, test } from 'vitest';
-import { addStylesheetBeforeStoryStyles, moveStoryStylesToHead, removeStoryStyles } from './storyStyles.ts';
+import { addStylesheetBeforeStoryStyles, putStoryStylesInHead, removeStoryStyles } from './storyStyles.ts';
+import type { StoryStylesheet } from './types.ts';
 
-const styleFor = (css: string) => `<style data-storybook-astro-styles>${css}</style>`;
-
-/** Renders one story's HTML into a canvas the way render.tsx does. */
-function renderInto(canvas: HTMLElement, html: string) {
-  canvas.innerHTML = moveStoryStylesToHead(html, canvas).innerHTML;
+/** Puts a render's CSS in the head for a canvas, the way render.tsx does. */
+function renderInto(canvas: HTMLElement, stylesheets: Array<string | StoryStylesheet>) {
+  putStoryStylesInHead(
+    stylesheets.map((stylesheet) => (typeof stylesheet === 'string' ? { css: stylesheet } : stylesheet)),
+    canvas
+  );
 }
 
 const headStyles = () => Array.from(document.head.querySelectorAll('style[data-storybook-astro-styles]'));
@@ -25,13 +27,12 @@ beforeEach(() => {
   document.body.innerHTML = '';
 });
 
-describe('moveStoryStylesToHead', () => {
-  test('leaves the story markup first and puts its CSS at the end of the head, in order', () => {
+describe('putStoryStylesInHead', () => {
+  test('puts a story\'s CSS at the end of the head, in order', () => {
     const canvas = createCanvas();
 
-    renderInto(canvas, `${styleFor('.page {}')}${styleFor('.card {}')}<div class="page"></div>`);
+    renderInto(canvas, ['.page {}', '.card {}']);
 
-    expect(canvas.innerHTML).toBe('<div class="page"></div>');
     expect(headCss()).toEqual(['.page {}', '.card {}']);
     expect(document.head.firstElementChild?.id).toBe('global');
   });
@@ -39,8 +40,8 @@ describe('moveStoryStylesToHead', () => {
   test('drops CSS deleted in an edit when the story rerenders', () => {
     const canvas = createCanvas();
 
-    renderInto(canvas, `${styleFor('.card { color: red; }')}<div></div>`);
-    renderInto(canvas, `${styleFor('.card {}')}<div></div>`);
+    renderInto(canvas, ['.card { color: red; }']);
+    renderInto(canvas, ['.card {}']);
 
     expect(headCss()).toEqual(['.card {}']);
   });
@@ -48,9 +49,9 @@ describe('moveStoryStylesToHead', () => {
   test('puts changed CSS after stylesheets added since the last render', () => {
     const canvas = createCanvas();
 
-    renderInto(canvas, `${styleFor('.card {}')}<div></div>`);
+    renderInto(canvas, ['.card {}']);
     document.head.insertAdjacentHTML('beforeend', '<style id="imported">.card { color: red; }</style>');
-    renderInto(canvas, `${styleFor('.card { color: blue; }')}<div></div>`);
+    renderInto(canvas, ['.card { color: blue; }']);
 
     expect(document.head.lastElementChild?.textContent).toBe('.card { color: blue; }');
   });
@@ -58,9 +59,9 @@ describe('moveStoryStylesToHead', () => {
   test('puts edited CSS and the CSS it still ships after stylesheets added since the last render', () => {
     const canvas = createCanvas();
 
-    renderInto(canvas, `${styleFor('.card {}')}${styleFor('.global {}')}<div></div>`);
+    renderInto(canvas, ['.card {}', '.global {}']);
     document.head.insertAdjacentHTML('beforeend', '<style id="island">.card { color: red; }</style>');
-    renderInto(canvas, `${styleFor('.card { color: blue; }')}${styleFor('.global {}')}<div></div>`);
+    renderInto(canvas, ['.card { color: blue; }', '.global {}']);
 
     expect(Array.from(document.head.children).map((element) => element.id || element.textContent)).toEqual([
       'global',
@@ -73,8 +74,8 @@ describe('moveStoryStylesToHead', () => {
   test('follows a rerender that ships the same stylesheets in a new order', () => {
     const canvas = createCanvas();
 
-    renderInto(canvas, `${styleFor('.a {}')}${styleFor('.b {}')}<div></div>`);
-    renderInto(canvas, `${styleFor('.b {}')}${styleFor('.a {}')}<div></div>`);
+    renderInto(canvas, ['.a {}', '.b {}']);
+    renderInto(canvas, ['.b {}', '.a {}']);
 
     expect(headCss()).toEqual(['.b {}', '.a {}']);
   });
@@ -82,7 +83,7 @@ describe('moveStoryStylesToHead', () => {
   test('keeps the last copy of a stylesheet a render ships twice, so it still wins ties', () => {
     const canvas = createCanvas();
 
-    renderInto(canvas, `${styleFor('.a {}')}${styleFor('.b {}')}${styleFor('.a {}')}<div></div>`);
+    renderInto(canvas, ['.a {}', '.b {}', '.a {}']);
 
     expect(headCss()).toEqual(['.b {}', '.a {}']);
   });
@@ -90,24 +91,31 @@ describe('moveStoryStylesToHead', () => {
   test('puts CSS in the head again when something moved its element out of the head', () => {
     const canvas = createCanvas();
 
-    renderInto(canvas, `${styleFor('.card {}')}<div></div>`);
+    renderInto(canvas, ['.card {}']);
     document.body.appendChild(headStyles()[0]);
-    renderInto(canvas, `${styleFor('.card {}')}${styleFor('.badge {}')}<div></div>`);
+    renderInto(canvas, ['.card {}', '.badge {}']);
 
     expect(headCss()).toEqual(['.card {}', '.badge {}']);
   });
 
   test('keeps the server\'s attributes on the style elements it adds', () => {
-    renderInto(createCanvas(), `<style data-storybook-astro-styles media="print">.card {}</style><div></div>`);
+    renderInto(createCanvas(), [{ css: '.card {}', attributes: 'media="print" id="paper"' }]);
 
     expect(headStyles()[0].getAttribute('media')).toBe('print');
+    expect(headStyles()[0].id).toBe('paper');
+  });
+
+  test('puts a "</style" inside the CSS in the head as it is', () => {
+    renderInto(createCanvas(), ['.quote::after { content: "</style>"; }', '.card {}']);
+
+    expect(headCss()).toEqual(['.quote::after { content: "</style>"; }', '.card {}']);
   });
 
   test('the same CSS for another media stays its own element, in one render and across canvases', () => {
-    const print = `<style data-storybook-astro-styles media="print">.card {}</style>`;
+    const print = { css: '.card {}', attributes: 'media="print"' };
 
-    renderInto(createCanvas(), `${styleFor('.card {}')}${print}<div></div>`);
-    renderInto(createCanvas(), `${print}<div></div>`);
+    renderInto(createCanvas(), ['.card {}', print]);
+    renderInto(createCanvas(), [print]);
 
     expect(headStyles().map((style) => style.getAttribute('media'))).toEqual([null, 'print']);
   });
@@ -116,21 +124,20 @@ describe('moveStoryStylesToHead', () => {
     const cardCanvas = createCanvas();
     const badgeCanvas = createCanvas();
 
-    renderInto(cardCanvas, `${styleFor('.card {}')}<div>first</div>`);
-    renderInto(badgeCanvas, `${styleFor('.badge {}')}<span></span>`);
-    renderInto(cardCanvas, `${styleFor('.card {}')}<div>second</div>`);
+    renderInto(cardCanvas, ['.card {}']);
+    renderInto(badgeCanvas, ['.badge {}']);
+    renderInto(cardCanvas, ['.card {}']);
 
     expect(headCss()).toEqual(['.card {}', '.badge {}']);
-    expect(cardCanvas.innerHTML).toBe('<div>second</div>');
   });
 
   test('gives each story on a Docs page its own CSS', () => {
     const cardCanvas = createCanvas();
     const badgeCanvas = createCanvas();
 
-    renderInto(cardCanvas, `${styleFor('.card {}')}<div></div>`);
-    renderInto(badgeCanvas, `${styleFor('.badge {}')}<span></span>`);
-    renderInto(cardCanvas, `${styleFor('.card { color: blue; }')}<div></div>`);
+    renderInto(cardCanvas, ['.card {}']);
+    renderInto(badgeCanvas, ['.badge {}']);
+    renderInto(cardCanvas, ['.card { color: blue; }']);
 
     expect(headCss()).toEqual(['.badge {}', '.card { color: blue; }']);
   });
@@ -139,8 +146,8 @@ describe('moveStoryStylesToHead', () => {
     const firstCard = createCanvas();
     const secondCard = createCanvas();
 
-    renderInto(firstCard, `${styleFor('.card {}')}<div>first</div>`);
-    renderInto(secondCard, `${styleFor('.card {}')}<div>second</div>`);
+    renderInto(firstCard, ['.card {}']);
+    renderInto(secondCard, ['.card {}']);
 
     expect(headCss()).toEqual(['.card {}']);
   });
@@ -152,8 +159,8 @@ describe('moveStoryStylesToHead', () => {
     const buttonCanvas = createCanvas();
     const linkCanvas = createCanvas();
 
-    renderInto(buttonCanvas, `${styleFor('a { color: inherit; }')}${styleFor('a { color: red; }')}<a></a>`);
-    renderInto(linkCanvas, `${styleFor('a { color: inherit; }')}<a></a>`);
+    renderInto(buttonCanvas, ['a { color: inherit; }', 'a { color: red; }']);
+    renderInto(linkCanvas, ['a { color: inherit; }']);
 
     expect(headCss()).toEqual(['a { color: inherit; }', 'a { color: red; }']);
   });
@@ -162,9 +169,9 @@ describe('moveStoryStylesToHead', () => {
     const firstCard = createCanvas();
     const secondCard = createCanvas();
 
-    renderInto(firstCard, `${styleFor('.card {}')}<div></div>`);
-    renderInto(secondCard, `${styleFor('.card {}')}<div></div>`);
-    renderInto(firstCard, `${styleFor('.card { color: blue; }')}<div></div>`);
+    renderInto(firstCard, ['.card {}']);
+    renderInto(secondCard, ['.card {}']);
+    renderInto(firstCard, ['.card { color: blue; }']);
 
     expect(headCss()).toEqual(['.card {}', '.card { color: blue; }']);
   });
@@ -172,10 +179,10 @@ describe('moveStoryStylesToHead', () => {
   test('keeps CSS the canvas still ships in place when other CSS changes', () => {
     const canvas = createCanvas();
 
-    renderInto(canvas, `${styleFor('.global {}')}${styleFor('.card {}')}<div></div>`);
+    renderInto(canvas, ['.global {}', '.card {}']);
     const globalStyle = headStyles()[0];
 
-    renderInto(canvas, `${styleFor('.global {}')}${styleFor('.card { color: blue; }')}<div></div>`);
+    renderInto(canvas, ['.global {}', '.card { color: blue; }']);
 
     expect(headStyles()[0]).toBe(globalStyle);
     expect(headCss()).toEqual(['.global {}', '.card { color: blue; }']);
@@ -185,8 +192,8 @@ describe('moveStoryStylesToHead', () => {
     const buttonCanvas = createCanvas();
     const pageCanvas = createCanvas();
 
-    renderInto(buttonCanvas, `${styleFor('.button {}')}<button></button>`);
-    renderInto(pageCanvas, `${styleFor('.global {}')}${styleFor('.button {}')}<div></div>`);
+    renderInto(buttonCanvas, ['.button {}']);
+    renderInto(pageCanvas, ['.global {}', '.button {}']);
 
     expect(headCss()).toEqual(['.global {}', '.button {}']);
   });
@@ -194,8 +201,8 @@ describe('moveStoryStylesToHead', () => {
   test('keeps an edited global stylesheet ahead of the component CSS that overrides it', () => {
     const canvas = createCanvas();
 
-    renderInto(canvas, `${styleFor('a { color: inherit; }')}${styleFor('a { color: red; }')}<a></a>`);
-    renderInto(canvas, `${styleFor('a { color: inherit; x: 1; }')}${styleFor('a { color: red; }')}<a></a>`);
+    renderInto(canvas, ['a { color: inherit; }', 'a { color: red; }']);
+    renderInto(canvas, ['a { color: inherit; x: 1; }', 'a { color: red; }']);
 
     expect(headCss()).toEqual(['a { color: inherit; x: 1; }', 'a { color: red; }']);
   });
@@ -204,9 +211,9 @@ describe('moveStoryStylesToHead', () => {
     const buttonCanvas = createCanvas();
     const otherButtonCanvas = createCanvas();
 
-    renderInto(buttonCanvas, `${styleFor('.global {}')}${styleFor('.button {}')}<button></button>`);
-    renderInto(otherButtonCanvas, `${styleFor('.button {}')}<button></button>`);
-    renderInto(buttonCanvas, `${styleFor('.global { color: red; }')}${styleFor('.button {}')}<button></button>`);
+    renderInto(buttonCanvas, ['.global {}', '.button {}']);
+    renderInto(otherButtonCanvas, ['.button {}']);
+    renderInto(buttonCanvas, ['.global { color: red; }', '.button {}']);
 
     expect(headCss()).toEqual(['.global { color: red; }', '.button {}']);
   });
@@ -215,8 +222,8 @@ describe('moveStoryStylesToHead', () => {
     const buttonCanvas = createCanvas();
     const linkCanvas = createCanvas();
 
-    renderInto(buttonCanvas, `${styleFor('.global {}')}${styleFor('.button {}')}<button></button>`);
-    renderInto(linkCanvas, `${styleFor('.reset {}')}${styleFor('.global {}')}${styleFor('.link {}')}<a></a>`);
+    renderInto(buttonCanvas, ['.global {}', '.button {}']);
+    renderInto(linkCanvas, ['.reset {}', '.global {}', '.link {}']);
 
     expect(headCss()).toEqual(['.reset {}', '.global {}', '.button {}', '.link {}']);
   });
@@ -225,10 +232,10 @@ describe('moveStoryStylesToHead', () => {
     const otherCanvas = createCanvas();
     const canvas = createCanvas();
 
-    renderInto(otherCanvas, `${styleFor('.theme {}')}${styleFor('.reset {}')}<div></div>`);
+    renderInto(otherCanvas, ['.theme {}', '.reset {}']);
     renderInto(
       canvas,
-      `${styleFor('.card {}')}${styleFor('.reset {}')}${styleFor('.badge {}')}${styleFor('.theme {}')}<div></div>`
+      ['.card {}', '.reset {}', '.badge {}', '.theme {}']
     );
 
     const css = headCss();
@@ -242,10 +249,10 @@ describe('moveStoryStylesToHead', () => {
     const otherCanvas = createCanvas();
     const canvas = createCanvas();
 
-    renderInto(otherCanvas, `${styleFor('.reset {}')}${styleFor('.theme {}')}${styleFor('.global {}')}<div></div>`);
+    renderInto(otherCanvas, ['.reset {}', '.theme {}', '.global {}']);
     renderInto(
       canvas,
-      `${styleFor('.global {}')}${styleFor('.reset {}')}${styleFor('.card {}')}${styleFor('.theme {}')}<div></div>`
+      ['.global {}', '.reset {}', '.card {}', '.theme {}']
     );
 
     const css = headCss();
@@ -258,8 +265,8 @@ describe('moveStoryStylesToHead', () => {
     const linkCanvas = createCanvas();
     const cardCanvas = createCanvas();
 
-    renderInto(linkCanvas, `${styleFor('.reset {}')}${styleFor('.link {}')}<a></a>`);
-    renderInto(cardCanvas, `${styleFor('.card {}')}${styleFor('.link {}')}${styleFor('.reset {}')}<div></div>`);
+    renderInto(linkCanvas, ['.reset {}', '.link {}']);
+    renderInto(cardCanvas, ['.card {}', '.link {}', '.reset {}']);
 
     const css = headCss();
 
@@ -273,8 +280,8 @@ describe('removeStoryStyles', () => {
     const firstCard = createCanvas();
     const secondCard = createCanvas();
 
-    renderInto(firstCard, `${styleFor('.card {}')}<div></div>`);
-    renderInto(secondCard, `${styleFor('.card {}')}<div></div>`);
+    renderInto(firstCard, ['.card {}']);
+    renderInto(secondCard, ['.card {}']);
     removeStoryStyles(firstCard);
 
     expect(headCss()).toEqual(['.card {}']);
@@ -288,8 +295,8 @@ describe('removeStoryStyles', () => {
     const cardCanvas = createCanvas();
     const badgeCanvas = createCanvas();
 
-    renderInto(cardCanvas, `${styleFor('.card {}')}<div></div>`);
-    renderInto(badgeCanvas, `${styleFor('.badge {}')}<span></span>`);
+    renderInto(cardCanvas, ['.card {}']);
+    renderInto(badgeCanvas, ['.badge {}']);
     removeStoryStyles(cardCanvas);
 
     expect(headCss()).toEqual(['.badge {}']);
@@ -299,7 +306,7 @@ describe('removeStoryStyles', () => {
 
 describe('addStylesheetBeforeStoryStyles', () => {
   test('puts a stylesheet ahead of the story CSS, so the story CSS wins ties', () => {
-    renderInto(createCanvas(), `${styleFor('.card {}')}<div></div>`);
+    renderInto(createCanvas(), ['.card {}']);
 
     const link = document.createElement('link');
 

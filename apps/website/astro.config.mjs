@@ -69,6 +69,7 @@ export default defineConfig({
             { label: 'Styling', slug: 'guides/styling' },
             { label: 'Images', slug: 'guides/images' },
             { label: 'Testing Stories', slug: 'guides/testing' },
+            { label: 'Astro Panel', slug: 'guides/astro-panel' },
             { label: 'Sanitization', slug: 'guides/sanitization' },
             { label: 'Troubleshooting', slug: 'guides/troubleshooting' },
             { label: 'Migrating to 2.0', slug: 'guides/migrating-to-2' },
