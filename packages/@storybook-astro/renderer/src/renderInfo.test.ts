@@ -112,7 +112,8 @@ describe('styles', () => {
         html: '<style>.b{}</style><link rel="stylesheet" href="./_astro/Card.B1x2.css?v=1" media="print"><p></p>',
         styles: [
           { css: '.a{content:"é"}', source: 'src/Card.astro', attributes: 'media="(min-width: 40em)" id="card"' },
-          { css: 'astro-island{display:contents}' }
+          { css: 'astro-island,astro-slot,astro-static-slot{display:contents}' },
+          { css: 'astro-island{height:100%}' }
         ]
       },
       headWith('<link rel="stylesheet" media="print" data-storybook-astro-style="./_astro/Card.B1x2.css?v=1">')
@@ -121,7 +122,8 @@ describe('styles', () => {
     expect(styles).toEqual([
       { source: 'Card.B1x2.css', media: 'print' },
       { source: 'src/Card.astro', media: '(min-width: 40em)', bytes: 16 },
-      { source: 'Astro islands', media: undefined, bytes: 30 },
+      { source: 'Astro islands', media: undefined, bytes: 59 },
+      { source: 'Inline', media: undefined, bytes: 25 },
       { source: 'Inline', media: undefined, bytes: 4 }
     ]);
   });
@@ -152,7 +154,7 @@ describe('HTML', () => {
 
   test("leaves out Astro's island scripts, from Astro 6 and 7, and their style", () => {
     const astro6 =
-      '<style>astro-island,astro-slot{display:contents}</style>' +
+      '<style>astro-island,astro-slot,astro-static-slot{display:contents}</style>' +
       '<script>(()=>{var e=async t=>{};(self.Astro||(self.Astro={})).load=e;window.dispatchEvent(new Event("astro:load"));})();</script>' +
       '<script>(()=>{customElements.get("astro-island")||customElements.define("astro-island",f)})();</script>';
     const astro7 = '<script>(function(){customElements.get(`astro-island`)||customElements.define(`astro-island`,f)})();</script>';
@@ -161,7 +163,7 @@ describe('HTML', () => {
   });
 
   test("keeps the story's own scripts and styles", () => {
-    const html = '<style>.a{}</style><script>document.querySelector("astro-island")</script><script type="module" src="/a.js"></script>';
+    const html = '<style>.a{}</style><style>astro-island{height:100%}</style><script>document.querySelector("astro-island")</script><script type="module" src="/a.js"></script>';
 
     expect(htmlOf(html)).toBe(html);
   });

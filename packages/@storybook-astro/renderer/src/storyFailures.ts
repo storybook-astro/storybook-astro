@@ -4,6 +4,7 @@
 import type { Channel } from 'storybook/internal/channels';
 import {
   CONFIG_ERROR,
+  SET_CURRENT_STORY,
   STORY_ERRORED,
   STORY_MISSING,
   STORY_RENDER_PHASE_CHANGED,
@@ -67,12 +68,12 @@ function followStoryFailures(channel: Channel) {
   let renderReported = false;
   let error: string | undefined;
   let lastRender: AstroRenderInfo | undefined;
-  let configFailed = false;
+  let configError: string | undefined;
 
   channel.on(RENDER_INFO_EVENT, (info: AstroRenderInfo) => {
     renderReported = true;
     lastRender = info;
-    configFailed = false;
+    configError = undefined;
   });
   // Neither error event names its story. The `errored` phase that follows does.
   channel.on(STORY_THREW_EXCEPTION, ({ message }: { message: string }) => {
@@ -100,22 +101,35 @@ function followStoryFailures(channel: Channel) {
   // A preview that fails to start, as in `beforeAll`, or a syntax error in any
   // story file. The event doesn't name a story, and Storybook may not have
   // selected one yet, but the iframe's URL does.
-  channel.on(CONFIG_ERROR, (configError: unknown) => {
+  channel.on(CONFIG_ERROR, (thrown: unknown) => {
     const storyId = new URLSearchParams(window.location.search).get('id');
 
-    if (storyId) {
-      const renderBeforeError = lastRender;
+    configError = (thrown as Error | null)?.message ?? String(thrown);
 
-      reportFailedRender(storyId, (configError as Error | null)?.message ?? String(configError));
-      lastRender = renderBeforeError;
-      configFailed = true;
+    if (storyId) {
+      reportConfigError(storyId, configError);
+    }
+  });
+  // The canvas keeps showing that error for every story, until one renders.
+  channel.on(SET_CURRENT_STORY, ({ storyId }: { storyId: string }) => {
+    if (configError !== undefined) {
+      reportConfigError(storyId, configError);
     }
   });
   // Once that's fixed, Storybook shows a story it didn't change without
   // rendering it again.
   channel.on(STORY_UNCHANGED, (storyId: string) => {
-    if (configFailed && lastRender?.storyId === storyId) {
+    if (configError !== undefined && lastRender?.storyId === storyId) {
       sendRenderInfo(lastRender);
     }
   });
+
+  // Keeps the render and the error, which listening to its own report clears.
+  function reportConfigError(storyId: string, message: string) {
+    const renderBeforeError = lastRender;
+
+    reportFailedRender(storyId, message);
+    lastRender = renderBeforeError;
+    configError = message;
+  }
 }

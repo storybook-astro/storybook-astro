@@ -27,6 +27,10 @@ export function describeRender(
 // every site.
 const ISLAND_SCRIPT = /customElements\.get\(["'`]astro-island["'`]\)|\(self\.Astro\|\|\(self\.Astro=\{\}\)\)/;
 
+// The rule Astro adds to a page with islands, whole, so a project's own
+// `astro-island` CSS isn't taken for it.
+const ISLAND_CSS = /^\s*astro-island,astro-slot(?:,astro-static-slot)?\{display:contents\}\s*$/;
+
 const OPENING_TAG = /^<[a-zA-Z](?:"[^"]*"|'[^']*'|[^'">])*>/;
 
 // A comment, an element whose content is text, or any other opening tag. Each
@@ -50,7 +54,7 @@ function withoutAstroInternals(html: string) {
       return '';
     }
 
-    if (tag.startsWith('<style>astro-island')) {
+    if (tag.startsWith('<style>') && ISLAND_CSS.test(tag.slice('<style>'.length, -'</style>'.length))) {
       return '';
     }
 
@@ -140,11 +144,8 @@ function describeStylesheets(
 }
 
 function describeCss(css: string, source?: string, media?: string | null): AstroStylesheetInfo {
-  // Astro adds `astro-island{display:contents}` to a page with islands.
-  const inlineSource = css.trimStart().startsWith('astro-island') ? 'Astro islands' : 'Inline';
-
   return {
-    source: source ?? inlineSource,
+    source: source ?? (ISLAND_CSS.test(css) ? 'Astro islands' : 'Inline'),
     media: media ?? undefined,
     bytes: new TextEncoder().encode(css).length
   };

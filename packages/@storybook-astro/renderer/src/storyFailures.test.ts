@@ -2,6 +2,7 @@
 import { Channel } from 'storybook/internal/channels';
 import {
   CONFIG_ERROR,
+  SET_CURRENT_STORY,
   STORY_ERRORED,
   STORY_MISSING,
   STORY_RENDER_PHASE_CHANGED,
@@ -98,6 +99,28 @@ describe('a story that fails', () => {
 
     expect(infos[1]).toEqual({ storyId: 'card--default', error: 'beforeAll failed' });
   });
+});
+
+test('a preview that fails to start shows its error on each story, until one renders', () => {
+  const selectStory = (storyId: string) => channel.emit(SET_CURRENT_STORY, { storyId, viewMode: 'story' });
+
+  // Opened without a story in the URL.
+  window.history.replaceState({}, '', '/iframe.html');
+  channel.emit(CONFIG_ERROR, new Error('beforeAll failed'));
+  selectStory('button--default');
+  selectStory('card--default');
+
+  expect(infos).toEqual([
+    { storyId: 'button--default', error: 'beforeAll failed' },
+    { storyId: 'card--default', error: 'beforeAll failed' }
+  ]);
+
+  enterPhase('loading');
+  finishRender();
+  infos.length = 0;
+  selectStory('button--default');
+
+  expect(infos).toEqual([]);
 });
 
 test('a preview that throws something other than an Error shows what it threw', () => {

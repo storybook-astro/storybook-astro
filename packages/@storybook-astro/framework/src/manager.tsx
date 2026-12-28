@@ -91,6 +91,15 @@ function AstroPanel() {
   // For a render that came in before useChannel's effect, just above, listened.
   useEffect(() => showLastRender(), []);
 
+  if (refId && !info) {
+    return (
+      <Message>
+        The Storybook this story comes from hasn't sent any Astro render details. Only Storybook Astro 2.2 and later
+        sends them.
+      </Message>
+    );
+  }
+
   if (!info || info.storyId !== storyId) {
     return <Message>This story hasn't rendered yet.</Message>;
   }
