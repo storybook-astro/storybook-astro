@@ -4,6 +4,7 @@
 import type { Channel } from 'storybook/internal/channels';
 import {
   CONFIG_ERROR,
+  CURRENT_STORY_WAS_SET,
   SET_CURRENT_STORY,
   STORY_ERRORED,
   STORY_MISSING,
@@ -69,6 +70,7 @@ function followStoryFailures(channel: Channel) {
   let error: string | undefined;
   let lastRender: AstroRenderInfo | undefined;
   let configError: string | undefined;
+  let previewStarted = false;
 
   channel.on(RENDER_INFO_EVENT, (info: AstroRenderInfo) => {
     renderReported = true;
@@ -110,9 +112,14 @@ function followStoryFailures(channel: Channel) {
       reportConfigError(storyId, configError);
     }
   });
-  // The canvas keeps showing that error for every story, until one renders.
+  // Storybook only sends this once the preview has started.
+  channel.on(CURRENT_STORY_WAS_SET, () => {
+    previewStarted = true;
+  });
+  // Until then it renders no story, and the canvas shows the error for each one
+  // selected. Afterward it renders them despite an error in another file.
   channel.on(SET_CURRENT_STORY, ({ storyId }: { storyId: string }) => {
-    if (configError !== undefined) {
+    if (configError !== undefined && !previewStarted) {
       reportConfigError(storyId, configError);
     }
   });
