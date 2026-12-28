@@ -11,7 +11,7 @@
 // Kept free of virtual-module imports, so the framework's static prerender and
 // testing runtime use the same fold as the canvas.
 
-import type { Args, ArgsEnhancer, ArgTypes, ArgTypesEnhancer, Parameters, Renderer } from 'storybook/internal/types';
+import type { Args, ArgsEnhancer, ArgTypes, ArgTypesEnhancer, InputType, Parameters, Renderer } from 'storybook/internal/types';
 
 const SLOT_ARG_PREFIX = 'slot-';
 
@@ -102,10 +102,11 @@ export const lockNonTextSlotControls: ArgTypesEnhancer<Renderer> = (context) => 
       };
     } else if (argTypes[key] && !isText) {
       argTypes[key] = { ...argTypes[key], control: { disable: true } };
-    } else if (argTypes[key] && !argTypes[key].control && isAstroStory(context)) {
-      // A row the project only described, for a slot whose docgen row isn't
-      // here: the docgen missed it, or only the manager sees it.
-      argTypes[key] = { ...argTypes[key], control: { type: 'text' } };
+    } else if (argTypes[key] && !isControlOff(argTypes[key]) && !hasInput(argTypes[key]) && isAstroStory(context)) {
+      // A row the project wrote without saying which control to use, for a slot
+      // whose docgen row isn't here: the docgen missed it, or only the manager
+      // sees it.
+      argTypes[key] = { ...argTypes[key], control: { ...(argTypes[key].control as object | undefined), type: 'text' } };
     }
   }
 
@@ -130,21 +131,36 @@ export const lockNonTextSlotControls: ArgTypesEnhancer<Renderer> = (context) => 
 
 type RowFilter = { include?: string[] | string | RegExp; exclude?: string[] | string | RegExp };
 
-/** Whether the Controls panel or the Docs page's `Controls` block can show a row with its control. */
+function isControlOff(row: InputType): boolean {
+  return Boolean((row.control as { disable?: boolean } | undefined)?.disable);
+}
+
+/**
+ * Whether Storybook shows an input for a row: its control names one, or
+ * Storybook infers one from the row's type after this runs. It infers none for
+ * functions and symbols.
+ */
+function hasInput(row: InputType): boolean {
+  const control = row.control as { type?: string } | undefined;
+  const type = row.type as { name: string } | undefined;
+
+  return Boolean(control?.type || (type && type.name !== 'function' && type.name !== 'symbol'));
+}
+
+/**
+ * Whether a row shows with its control in at least one place. `parameters.controls`
+ * filters the rows of the Controls panel and of the Docs blocks, which then
+ * apply their own filters to what's left.
+ */
 function hasControlSomewhere(key: string, argTypes: ArgTypes, parameters: Parameters | undefined): boolean {
   const row = argTypes[key];
-  const control = row?.control as { disable?: boolean } | undefined;
 
-  if (!row || row.table?.disable || !control || control.disable) {
-    return false;
-  }
-
-  const name = row.name ?? key;
-
-  // With the Docgen Server off, Storybook applies the panel's filter to Docs too.
   return (
-    passesRowFilter(name, parameters?.controls) ||
-    (isDocgenServerOn() && passesRowFilter(name, parameters?.docs?.controls))
+    Boolean(row) &&
+    !row.table?.disable &&
+    !isControlOff(row) &&
+    hasInput(row) &&
+    passesRowFilter(row.name ?? key, parameters?.controls)
   );
 }
 
@@ -155,9 +171,8 @@ function hasControlEverywhere(key: string, argTypes: ArgTypes, parameters: Param
   return (
     hasControlSomewhere(key, argTypes, parameters) &&
     !argTypes[key].if &&
-    [parameters?.controls, parameters?.docs?.controls, parameters?.docs?.argTypes].every((filter) =>
-      passesRowFilter(name, filter)
-    )
+    passesRowFilter(name, parameters?.docs?.controls) &&
+    passesRowFilter(name, parameters?.docs?.argTypes)
   );
 }
 

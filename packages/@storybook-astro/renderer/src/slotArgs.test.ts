@@ -148,6 +148,8 @@ describe('lockNonTextSlotControls', () => {
     ['its row is hidden', { table: { disable: true } }, {}],
     ['its control is off', { control: { disable: true } }, {}],
     ['it has no control', { control: undefined }, {}],
+    ['its control has no type', { control: { maxLength: 80 } }, {}],
+    ['Storybook infers no control for its type', { control: undefined, type: { name: 'function' } }, {}],
     ['Controls only includes slots', {}, { controls: { include: ['slots'] } }],
     ['Controls excludes it', {}, { controls: { exclude: /^default$/ } }]
   ])('keeps the slots row and its JSON editor for a slot that can\'t be edited because %s', (_, row, parameters) => {
@@ -163,14 +165,11 @@ describe('lockNonTextSlotControls', () => {
     expect(storyWith(row, parameters).slots).toEqual({ control: { disable: true } });
   });
 
-  test('with the Docgen Server on, locks the JSON editor for a slot only the Controls panel excludes', () => {
-    vi.stubGlobal('FEATURES', { docgenServer: true });
+  test.each([true, false])('keeps the JSON editor when Controls only includes slots (Docgen Server: %s)', (docgenServer) => {
+    vi.stubGlobal('FEATURES', { docgenServer });
 
-    // Docs doesn't use the panel's filter then, so it still shows the slot's control.
-    expect(storyWith({}, { controls: { exclude: ['default'] } }).slots).toEqual({ control: { disable: true } });
-    expect(
-      storyWith({}, { controls: { exclude: ['default'] }, docs: { controls: { exclude: ['default'] } } }).slots
-    ).toBeUndefined();
+    // Storybook applies this filter to the Docs blocks as well, so the slot's own control shows nowhere.
+    expect(storyWith({}, { controls: { include: ['slots'] } }).slots).toBeUndefined();
 
     vi.unstubAllGlobals();
   });
@@ -297,6 +296,33 @@ describe('with the Docgen Server on', () => {
       ...astroStory,
       argTypes: {},
       initialArgs: { slots: { default: '<p>A</p>', footer: '<b>OK</b>' } }
+    } as never);
+
+    expect(argTypes.slots).toEqual({ control: { disable: true }, table: { disable: true } });
+  });
+
+  test.each([
+    ['a control without a type', { control: { maxLength: 80 } }, { control: { maxLength: 80, type: 'text' } }],
+    ['a type Storybook infers no control for', { type: { name: 'function' } }, { control: { type: 'text' } }],
+    ['its own type', { type: { name: 'enum', value: ['A', 'B'] } }, {}],
+    ['its own type and a control without one', { type: { name: 'string' }, control: { maxLength: 80 } }, {}],
+    ['its control turned off', { control: { disable: true } }, {}]
+  ])('gives a slot row a text control only when Storybook would show no input: %s', (_, row, added) => {
+    const key = slotArgName('default');
+    const argTypes = lockNonTextSlotControls({
+      ...astroStory,
+      argTypes: { [key]: { name: 'default', ...row } },
+      initialArgs: { slots: { default: 'A' } }
+    } as never);
+
+    expect(argTypes[key]).toEqual({ name: 'default', ...row, ...added });
+  });
+
+  test('hides the slots row for a slot whose control Storybook infers from its type', () => {
+    const argTypes = lockNonTextSlotControls({
+      ...astroStory,
+      argTypes: { [slotArgName('default')]: { name: 'default', type: { name: 'enum', value: ['A', 'B'] } } },
+      initialArgs: { slots: { default: 'A' } }
     } as never);
 
     expect(argTypes.slots).toEqual({ control: { disable: true }, table: { disable: true } });
