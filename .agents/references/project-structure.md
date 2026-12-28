@@ -15,6 +15,8 @@ storybook-astro/
 │   │   │       ├── preset.ts                 # viteFinal and core config
 │   │   │       ├── middleware.ts             # Astro Container, handlerFactory
 │   │   │       ├── astroRenderHandler.ts     # Render handler, slot and decorator trees
+│   │   │       ├── manager.tsx               # Astro panel in the Storybook UI
+│   │   │       ├── serverApp/                # Astro apps that storybook build builds
 │   │   │       ├── vitePlugin*.ts / vite*.ts # Vite plugins
 │   │   │       ├── lib/                      # componentStyles, compiledStylesheets, ...
 │   │   │       ├── docgen/                   # Prop tables from .astro frontmatter
@@ -28,6 +30,7 @@ storybook-astro/
 │   │           ├── render.tsx            # render(), renderToCanvas()
 │   │           ├── decorators.ts         # applyDecorators
 │   │           ├── storyStyles.ts        # Puts story CSS in the iframe head
+│   │           ├── renderInfo.ts, reportRender.ts, storyFailures.ts  # What the Astro panel shows
 │   │           ├── renderLoadingIndicator.ts
 │   │           ├── slotArgs.ts           # Per-slot controls
 │   │           ├── extractArgTypes.ts

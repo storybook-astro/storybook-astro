@@ -6,7 +6,7 @@ Step-by-step guide for publishing a new version of `@storybook-astro/framework` 
 
 **Who publishes**: Maintainers who can push a `v*` tag. The publish workflow publishes both packages through npm trusted publishing, which needs no stored token: npm trusts `publish.yml` in this repository for `@storybook-astro/framework` and `@storybook-astro/renderer` (#467). Its `publish` job runs in the `npm` GitHub environment, which only `v*` tags can use.
 
-A tag runs the `publish.yml` in the tagged commit, and a [hotfix branched](#hotfix-while-a-canary-is-on-main) from `v2.1.0` or earlier still runs an older one that publishes with the `NPM_TOKEN` secret. The secret is a granular npm token that expires after at most 90 days. An expired one fails "Publish renderer" with a `404`. Renew it on npmjs.com (read and write access to both `@storybook-astro` packages), set it with `pbpaste | gh secret set NPM_TOKEN`, then rerun the job.
+A tag runs the `publish.yml` in the tagged commit. The one in `v2.1.0` and earlier 2.x tags needs an npm token that no longer exists (both packages disallow tokens), so a tag cut from that code can't publish. Branch 2.x hotfixes from `v2.2.0` or later. `1.x` has the current workflow.
 
 **What gets published**: Only `packages/@storybook-astro/framework` and `packages/@storybook-astro/renderer`. The website, integration examples, and component library are not published.
 
@@ -135,6 +135,15 @@ git push origin website
 The `website` branch is what Cloudflare deploys to storybook-astro.org. Standard releases always merge to both.
 
 ### 7. Tag on `main` and push
+
+Check that the merge into `main` went through before you tag. A tag on the previous commit starts a publish from the wrong code:
+
+```bash
+git checkout main
+git fetch origin
+git status -sb   # "## main...origin/main", with nothing ahead or behind
+git show HEAD:packages/@storybook-astro/renderer/package.json | grep '"version"'   # the new version
+```
 
 ```bash
 git tag v1.0.4
@@ -302,7 +311,7 @@ Branch from the latest stable tag instead of `main`, and publish from the fix br
 1. Branch from the stable tag: `git checkout -b fix/describe-the-bug v1.15.0`
 2. Fix, validate, bump the patch version and update both changelogs, as in steps 2 and 3
 3. Open a PR to `main` and wait for its checks, but don't merge it yet
-4. Tag the fix branch and push the tag: `git tag v1.15.1 && git push origin v1.15.1`. This is the one case where the tag isn't on `main`. From `v2.1.0` or earlier, the tag runs the older publish workflow: see [Hotfixes from v2.1.0 or earlier](#hotfixes-from-v210-or-earlier) if it fails
+4. Tag the fix branch and push the tag: `git tag v1.15.1 && git push origin v1.15.1`. This is the one case where the tag isn't on `main`.
 5. Verify the publish as in [step 8](#8-verify-the-publish) of the standard release
 6. Merge the fix branch, not `main`, into `website`: `git checkout website && git pull origin website && git merge --no-ff fix/describe-the-bug && git push origin website`
 7. Merge the `main` PR, keeping the canary's version numbers in `package.json` where they conflict. Get the fix into `develop` as in step 4
@@ -376,7 +385,7 @@ As in hotfix step 8.
 
 Changes to `apps/website/` only — documentation updates, styling, copy — do **not** need a release:
 
-- Branch from `main` (e.g. `website/update-docs`)
+- Branch from `main` (e.g. `docs/update-guides`; Git can't create a `website/…` branch next to the `website` branch)
 - Open PRs targeting both `main` and `website`
 - Merge `main` first, then `website` — CloudFlare deploys from `website` automatically, no version bump or publish needed
 
@@ -403,7 +412,7 @@ Run `yarn smoke 6 fresh` locally to reproduce.
 
 ### Publish step failed (after smoke passed)
 
-If trusted publishing fails, Yarn doesn't say so: it drops the failed token exchange and stops a "Publish" step with `YN0033: No authentication configured for request`, without contacting npm. Check the trusted publisher settings of both packages on npmjs.com (GitHub Actions, `storybook-astro/storybook-astro`, workflow `publish.yml`, environment `npm`) and that the job still has `id-token: write` and `environment: npm`. A step that sets `YARN_NPM_AUTH_TOKEN` skips trusted publishing and uses that token instead. [Hotfixes from `v2.1.0` or earlier](#hotfixes-from-v210-or-earlier) run an older workflow that doesn't use trusted publishing.
+If trusted publishing fails, Yarn doesn't say so: it drops the failed token exchange and stops a "Publish" step with `YN0033: No authentication configured for request`, without contacting npm. Check the trusted publisher settings of both packages on npmjs.com (GitHub Actions, `storybook-astro/storybook-astro`, workflow `publish.yml`, environment `npm`) and that the job still has `id-token: write` and `environment: npm`. A step that sets `YARN_NPM_AUTH_TOKEN` skips trusted publishing and uses that token instead.
 
 Once the cause is fixed, use **Re-run failed jobs** on the workflow run. It publishes the same tested build and skips a package that's already on npm, so it also finishes a release that stopped after the renderer. Don't use "Re-run all jobs": the `build` job refuses a version npm already has. If a newer release shipped in the meantime, the rerun stops at "Check that the dist-tag still applies" instead of moving the dist-tag back.
 
@@ -422,15 +431,6 @@ yarn npm publish --tag latest --access public
 #### 1.x tags
 
 `1.x` has its own copy of this workflow, which also uses trusted publishing, so the steps above apply. When you publish by hand from a `1.x` tag, follow the `docs/RELEASING.md` on that branch: a stable version goes to `latest-1` and a pre-release to `<label>-1`. Never move `latest` to a 1.x version.
-
-#### Hotfixes from v2.1.0 or earlier
-
-These tags run the older workflow, which publishes to `beta` with `NPM_TOKEN` and then promotes both packages to `latest`. If nothing was published, renew the token and rerun. Once the renderer is out, a rerun fails, so finish by hand: publish the framework from the tag with the commands above, if it's missing, then move `latest` for any package that isn't there yet:
-
-```bash
-npm dist-tag add @storybook-astro/renderer@2.1.1 latest
-npm dist-tag add @storybook-astro/framework@2.1.1 latest
-```
 
 > **Always use `yarn npm publish`**, not `npm publish`. Yarn resolves the `workspace:*` renderer reference to the actual version at publish time. Raw `npm publish` publishes `workspace:*` verbatim, breaking installs for consumers.
 

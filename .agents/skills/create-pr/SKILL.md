@@ -19,7 +19,7 @@ Storybook Astro uses Gitflow-inspired branching. See `docs/RELEASING.md` for the
 | `1.x` | The last 1.x release, for Astro 5 hotfixes now that 2.0 drops Astro 5. Protected like `develop`. |
 | `feature/*` | Feature branches off `develop` (e.g., `feature/vue-slots`) |
 | `fix/*` | Bug fix branches off `develop`. Hotfixes branch off `main` instead, and 1.x hotfixes off `1.x`. |
-| `website/*` | Website-only changes, branched off `main`. PRs go to `main`, then `website`. |
+| `docs/*` | Docs changes, off `develop`. Website-only ones branch off `main`, with PRs to `main`, then `website`. (Git can't create a `website/…` branch next to `website`.) |
 | `release/*` | Only when a release needs a freeze while `develop` moves on (see `docs/RELEASING.md`). Releases normally merge `develop` directly. |
 
 `develop` is protected: a PR needs one approving review, and a push dismisses stale approvals. The `Branch Protection` workflow rejects any PR from `main` into `develop`.
