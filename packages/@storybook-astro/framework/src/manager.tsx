@@ -23,6 +23,16 @@ declare module 'storybook/theming' {
 // Highlighting 50 KB takes about a third of a second, and 200 KB over ten.
 const MAX_HIGHLIGHTED_LENGTH = 50_000;
 
+// By the name stories use in `parameters.renderer`, and Solid's Astro package.
+const FRAMEWORK_NAMES = new Map([
+  ['react', 'React'],
+  ['preact', 'Preact'],
+  ['vue', 'Vue'],
+  ['svelte', 'Svelte'],
+  ['solid', 'Solid'],
+  ['solid-js', 'Solid']
+]);
+
 // The last render of each Storybook, by the ref it's composed through
 // (undefined for this one). Storybook keeps their canvases when moving between
 // them, so coming back to a story doesn't render it again.
@@ -109,7 +119,7 @@ function AstroPanel() {
       <Message>
         {info.renderedWith === 'html'
           ? 'This story returned HTML, not an Astro component'
-          : `This story renders with ${info.renderedWith}, not Astro`}
+          : `This story renders with ${frameworkName(info.renderedWith)}, not Astro`}
         , so there's nothing to show here.
       </Message>
     );
@@ -189,7 +199,7 @@ function IslandsTable({ islands }: { islands: AstroIslandInfo[] }) {
           <tr key={index}>
             <td>
               {name}
-              {framework && ` (${framework})`}
+              {framework && ` (${frameworkName(framework)})`}
             </td>
             <td>
               <code>{directiveValue === undefined ? directive : `${directive}="${directiveValue}"`}</code>
@@ -237,6 +247,10 @@ function describeTiming({ mode, serverMs, roundTripMs }: AstroRenderDetails) {
   ].filter(Boolean);
 
   return `${mode === 'dev' ? 'Dev server' : 'Server build'}: ${times.join(', ')}.`;
+}
+
+function frameworkName(name: string) {
+  return FRAMEWORK_NAMES.get(name) ?? name;
 }
 
 function formatMs(ms: number) {

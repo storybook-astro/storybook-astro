@@ -30,5 +30,5 @@ test('the Astro panel follows the story, and has a message for a React story', a
 
   // Storybook keeps the tab selected, so without a message the addon area would be blank.
   await page.goto('/?path=/story/react-counter--default');
-  await expect(page.getByText('This story renders with react, not Astro')).toBeVisible();
+  await expect(page.getByText('This story renders with React, not Astro')).toBeVisible();
 });
